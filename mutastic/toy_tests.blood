@@ -1,0 +1,335 @@
+namespace mutastic.toy
+
+// A toy `blood`, and a toy `git`, for tests that run whole commands in memory. The toy reads the
+// package as it stands in the copy, mutant and all, and works its tests out: so what catches a
+// mutant, what's reached and what's printed is worked out too, not written down. It knows a few
+// words of Blood: `fn`, `let`, `if`, `while`, `match`, `return`, `assert`, `dbg`, calls, and
+// whole numbers, bools and text.
+//
+// It does what the real one does that a run has to stand:
+// - `*` doesn't compile, nor `dbg` in a function named `quiet…`
+// - code that goes on too long runs out of time, and one below 0 traps
+// - a run that prints over 60 lines stops, with no test's result
+// - a test whose name has `lonely` in it fails when it isn't run alone
+//
+// A file /toy/NAME answers in place of the command NAME, whatever it's asked: `version`, `check`,
+// `test`, `getconf`. Git says what's in /git/ARGUMENTS, with `_` for `/`, and fails where there's
+// no such file.
+
+struct Token { text: str, file: str, line: u64, ns: str }
+@derive(Eq)
+enum Value { Number { n: u64 }, Bool { yes: bool }, Text { s: str }, Nothing }
+struct Stop { kind: str, why: str }
+struct Case { name: str, file: str, at: u64 }
+
+/// The code, where each function and test in it is, and how the run goes.
+struct Machine {
+    tokens: Vec<Token> = [], functions: Map<str, u64> = Map.new(), tests: Vec<Case> = []
+    at: u64 = 0, steps: u64 = 0, said: str = "", returned: Option<Value> = .None
+}
+
+priv fn is(v: Value, yes: bool) -> bool { v == Value.Bool { yes } }
+priv fn stopped(kind: str, why: str) -> Stop { Stop { kind: kind.clone(), why: why.clone() } }
+
+priv fn Value.text(v: Value) -> str {
+    match v { .Number { n } => "$n", .Bool { yes } => "$yes", .Text { s } => "\"$s\"", .Nothing => "()" }
+}
+
+priv fn in_word(c: u8) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' }
+
+/// Takes a file's words in: its functions and tests by name, each with where it is.
+priv fn Machine.read(mut m: Machine, path: str, text: str) {
+    let (ns, line, i, skip) = ("", 1u64, 0u64, false)
+    while i < text.len() {
+        let c = text.byte(i)
+        let from = i
+        i += 1
+        if c == '\n' { line += 1; continue }
+        if c == ' ' || c == ',' || c == ';' { continue }
+        if text[from..].starts_with("//") { while i < text.len() && text.byte(i) != '\n' { i += 1 }; continue }
+        if c == '"' { while text.byte(i) != '"' { i += 1 }; i += 1 }
+        else if in_word(c) { while i < text.len() && in_word(text.byte(i)) { i += 1 } }
+        else { for two in ["==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "=>", "->"] { if text[from..].starts_with(two) { i = from + 2 } } }
+        let word = text[from..i].clone()
+        let n = m.tokens.len()
+        let before = if n == 0 { "" } else { m.tokens[n - 1].text.clone() }
+        if before == "namespace" { ns = word.clone() }
+        if before == "fn" { m.functions.insert("$ns.$word", n) }
+        if word == "@" { skip = true }
+        if before == "test" { if !skip { m.tests.push(Case { name: "$ns.${word[1..word.len() - 1]}", file: path.clone(), at: n + 1 }) }; skip = false }
+        m.tokens.push(Token { text: word, file: path.clone(), line, ns: ns.clone() })
+    }
+}
+
+priv fn Machine.word(m: Machine) -> str { if m.at < m.tokens.len() { m.tokens[m.at].text.clone() } else { "" } }
+/// Goes past `text`, which has to be next.
+priv fn Machine.past(mut m: Machine, text: str) fails { Stop } {
+    if m.word() != text { fail stopped("Failed", "the toy wanted $text and read ${m.word()} at ${m.tokens[std.num.min(m.at, m.tokens.len() - 1)].line}") }
+    m.at += 1
+}
+priv fn Machine.take(mut m: Machine) -> str { let w = m.word(); m.at += 1; w }
+
+const LEVELS: [str; 5] = ["||", "&&", "== != < <= > >=", "+ -", "/ %"]
+
+/// What an operator makes of two values.
+priv fn worked(op: str, a: Value, b: Value) -> Value fails { Stop } {
+    let (.Number { n: x }, .Number { n: y }) = (a.clone(), b.clone()) else {
+        return .Bool { yes: match op { "&&" | "==" => a == b, "||" | "!=" => a != b, _ => false } }
+    }
+    if op == "-" && y > x { fail stopped("Failed", "blood trap: integer_overflow in shop:shop at shop.blood:1") }
+    if (op == "/" || op == "%") && y == 0 { fail stopped("Failed", "blood trap: divide_by_zero in shop:shop at shop.blood:1") }
+    match op {
+        "+" => .Number { n: x + y }
+        "-" => .Number { n: x - y }
+        "/" => .Number { n: x / y }
+        "%" => .Number { n: x % y }
+        "==" => .Bool { yes: x == y }
+        "!=" => .Bool { yes: x != y }
+        "<" => .Bool { yes: x < y }
+        "<=" => .Bool { yes: x <= y }
+        ">" => .Bool { yes: x > y }
+        _ => .Bool { yes: x >= y }
+    }
+}
+
+/// An expression. Where it isn't `live`, it's read and does nothing.
+priv fn Machine.value(mut m: Machine, mut names: Map<str, Value>, level: u64, live: bool) -> Value fails { Stop } {
+    m.steps += 1
+    if m.steps > 4000 { fail stopped("Timeout", "case timed out after 2000 ms") }
+    if level == LEVELS.len() { return m.single(mut names, live)? }
+    let left = m.value(mut names, level + 1, live)?
+    while LEVELS[level].split(" ").contains(m.word()) {
+        let op = m.take()
+        let settled = (op == "&&" && is(left, false)) || (op == "||" && is(left, true))
+        let right = m.value(mut names, level + 1, live && !settled)?
+        if live && !settled { left = if op == "&&" || op == "||" { right } else { worked(op, left, right)? } }
+    }
+    left
+}
+
+priv fn Machine.single(mut m: Machine, mut names: Map<str, Value>, live: bool) -> Value fails { Stop } {
+    let token = m.tokens[m.at].clone()
+    let word = token.text.clone()
+    match word {
+        "!" => { m.at += 1; let v = m.single(mut names, live)?; return .Bool { yes: is(v, false) } }
+        "(" => { m.at += 1; let v = m.value(mut names, 0, live)?; m.past(")")?; return v }
+        "{" => return m.block(mut names, live)?
+        "if" => return m.choice(mut names, live)?
+        "match" => return m.arms(mut names, live)?
+        "true" => { m.at += 1; return .Bool { yes: true } }
+        "false" => { m.at += 1; return .Bool { yes: false } }
+        _ => ()
+    }
+    m.at += 1
+    if word.starts_with("\"") { return .Text { s: word[1..word.len() - 1].clone() } }
+    if word.byte(0) >= '0' && word.byte(0) <= '9' { return .Number { n: std.num.parse_u64(word.replace("u64", "")) ?? 0 } }
+    if m.word() != "(" {
+        if live && !names.contains(word) { fail stopped("Failed", "the toy knows no $word") }
+        return names.lookup(word) ?? .Nothing
+    }
+    m.at += 1
+    let given: Vec<Value> = []
+    while m.word() != ")" { let v = m.value(mut names, 0, live)?; given.push(v) }
+    m.at += 1
+    if !live { return .Nothing }
+    if word == "dbg" { m.said.push("${token.file}:${token.line}: ${given[0].text()}\n"); return given[0].clone() }
+    m.called(if word.contains(".") { word } else { "${token.ns}.$word" }, given)?
+}
+
+/// Calls a function with some values.
+priv fn Machine.called(mut m: Machine, name: str, given: Vec<Value>) -> Value fails { Stop } {
+    let back = m.at
+    let .Some(at) = m.functions.lookup(name) else { fail stopped("Failed", "the toy knows no $name()") }
+    m.at = at + 2
+    let own: Map<str, Value> = Map.new()
+    for v in given { let p = m.take(); m.past(":")?; m.at += 1; own.insert(p, v.clone()) }
+    while m.word() != "{" { m.at += 1 }
+    let out = m.block(mut own, true)?
+    out = std.mem.take(mut m.returned) ?? out
+    m.at = back
+    out
+}
+
+/// A block's statements, and its last value.
+priv fn Machine.block(mut m: Machine, mut names: Map<str, Value>, live: bool) -> Value fails { Stop } {
+    m.past("{")?
+    let last: Value = .Nothing
+    while m.word() != "}" {
+        let on = live && m.returned is .None
+        let next = m.statement(mut names, on)?
+        if on { last = next }
+    }
+    m.at += 1
+    last
+}
+
+priv fn Machine.statement(mut m: Machine, mut names: Map<str, Value>, live: bool) -> Value fails { Stop } {
+    let token = m.tokens[m.at].clone()
+    let word = token.text.clone()
+    let after = m.tokens[m.at + 1].text.clone()
+    if word == "let" {
+        m.at += 2
+        if m.word() == ":" { m.at += 2 }
+        m.past("=")?
+        let v = m.value(mut names, 0, live)?
+        if live { names.insert(after, v) }
+        return .Nothing
+    }
+    if word == "return" {
+        m.at += 1
+        let v = m.value(mut names, 0, live)?
+        if live && m.returned is .None { m.returned = .Some(v) }
+        return .Nothing
+    }
+    if word == "assert" {
+        m.at += 1
+        let holds = is(m.value(mut names, 0, live)?, true)
+        if live && !holds { fail stopped("Failed", "blood failure: assert failed in shop:shop.tests (${token.file}:${token.line})") }
+        return .Nothing
+    }
+    if word == "while" {
+        let top = m.at + 1
+        loop {
+            m.at = top
+            let on = is(m.value(mut names, 0, live)?, true) && live && m.returned is .None
+            let _ = m.block(mut names, on)?
+            if !on { return .Nothing }
+        }
+    }
+    if after == "=" || after == "+=" || after == "-=" {
+        m.at += 2
+        let v = m.value(mut names, 0, live)?
+        if live { names.insert(word.clone(), if after == "=" { v } else { worked(after[..1], names.lookup(word) ?? .Nothing, v)? }) }
+        return .Nothing
+    }
+    m.value(mut names, 0, live)?
+}
+
+priv fn Machine.choice(mut m: Machine, mut names: Map<str, Value>, live: bool) -> Value fails { Stop } {
+    m.past("if")?
+    let yes = is(m.value(mut names, 0, live)?, true)
+    let out = m.block(mut names, live && yes)?
+    if m.word() != "else" { return out }
+    m.at += 1
+    let other = m.single(mut names, live && !yes)?
+    if yes { out } else { other }
+}
+
+priv fn Machine.arms(mut m: Machine, mut names: Map<str, Value>, live: bool) -> Value fails { Stop } {
+    m.past("match")?
+    let on = m.value(mut names, 0, live)?
+    m.past("{")?
+    let out: Option<Value> = .None
+    while m.word() != "}" {
+        let any = m.word() == "_"
+        let is_it = if any { m.at += 1; true } else { m.value(mut names, 0, live)? == on }
+        m.past("=>")?
+        let chosen = live && is_it && out is .None
+        let v = m.value(mut names, 0, chosen)?
+        if chosen { out = .Some(v) }
+    }
+    m.at += 1
+    out ?? .Nothing
+}
+
+/// What the toy's compiler has against the code, each where it is.
+priv fn Machine.wrong(m: Machine) -> Vec<str> {
+    let out: Vec<str> = []
+    let name = ""
+    for i in 0..m.tokens.len() {
+        let t = m.tokens[i]
+        if t.text == "fn" { name = m.tokens[i + 1].text.clone() }
+        let why = if t.text == "*" { "no_operator: the toy has no *" } else if t.text == "dbg" && name.starts_with("quiet") { "no_output: $name says nothing" } else { continue }
+        out.push("[check] rejected $why ($name) at ${t.file}:${t.line}:1 (expr 0)\n --> ${t.file}:${t.line}:1\n  |\n")
+    }
+    // Several are said together, and not where each is.
+    if out.len() > 1 && out[0].contains("no_operator") { ["[check] rejected too_many: ${out.len()} errors\n"] } else { out }
+}
+
+/// Runs a test, and gives how it stopped, why, and what it printed.
+priv fn Machine.ran(mut m: Machine, c: Case, alone: bool) -> (str, str, str) {
+    m.at = c.at; m.steps = 0; m.said = ""; m.returned = .None
+    let names: Map<str, Value> = Map.new()
+    let went = try { let _ = m.block(mut names, true)?; ("Complete", "") } catch { Stop { kind, why } => (kind, why) }
+    if c.name.contains("lonely") && !alone { went = ("Failed", "blood failure: assert failed in shop:${c.name}") }
+    let said = m.said.clone()
+    // What a test printed comes before how it failed.
+    if went.0 == "Failed" { ("Failed", "$said${went.1}\n", "") } else { (went.0.clone(), went.1.clone(), said) }
+}
+
+priv fn quoted(text: str) -> str { std.json.encode(text) }
+
+/// `blood test`, on the tests `-k` names or on all.
+priv fn Machine.test_run(mut m: Machine, args: Vec<str>) -> str {
+    let named: Vec<str> = []
+    for i in 1..args.len() { if args[i - 1] == "-k" { named.push(args[i].clone()) } }
+    let cases = m.tests.filter { c => named.len() == 0 || named.contains(c.name) }
+    let went: Vec<(str, str, str)> = []
+    let lines: u64 = 0
+    let failed = false
+    for c in cases {
+        if failed && args.contains("--fail-fast") { went.push(("Skipped", "", "")); continue }
+        let one = m.ran(c, cases.len() == 1)
+        failed = failed || one.0 != "Complete"
+        lines += one.2.lines().len()
+        went.push(one)
+    }
+    if args.contains("--slowest") {
+        let out = "slowest tests ${cases.len()}:\n"
+        for i in 0..cases.len() { out.push("  ${i + 1} ms  ${cases[i].name}\n") }
+        return out
+    }
+    let out: Vec<str> = []
+    for i in 0..cases.len() {
+        let (stop, why, said) = if args.contains("--show-output") && lines > 60 { ("Gap", "", "") } else { went[i].clone() }
+        let seen = if args.contains("--list") { "null" } else { "{\"stop\":${quoted(stop)},\"detail\":${quoted(why)},\"stderr\":${quoted(said)}}" }
+        out.push("{\"name\":${quoted(cases[i].name)},\"path\":${quoted(cases[i].file)},\"refusal\":\"\",\"observation\":$seen}")
+    }
+    "{\"choices\":[${std.text.join(out, ",")}],\"ok\":${!failed}}\n"
+}
+
+/// The packages of the copy, each with where it is in it.
+priv fn members(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.exists("$dir/package.blood")? { return [""] }
+    let parts = std.sys.Fs.read_text("$dir/workspace.blood")?.split("\"")
+    let out: Vec<str> = []
+    for i in 0..parts.len() { if i % 2 == 1 { out.push("${parts[i]}/") } }
+    out
+}
+
+/// What a command line says; `.None` when it fails.
+priv fn answer(program: str, args: Vec<str>, dir: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if program == "git" || args.contains("git") {
+        let from = if program == "git" { 0 } else { 2 }
+        let file = "/git/${std.text.join(args.slice(from, args.len()), " ").replace("/", "_")}"
+        return if std.sys.Fs.exists(file)? { .Some(std.sys.Fs.read_text(file)?) } else { .None }
+    }
+    let verb = program.clone()
+    for a in args { if verb == "env" && has(["--version", "load", "check", "test"], a) { verb = a.replace("--", "") } }
+    if std.sys.Fs.exists("/toy/$verb")? { return .Some(std.sys.Fs.read_text("/toy/$verb")?) }
+    if verb == "getconf" { return .Some("8\n") }
+    if verb == "version" { return .Some("blood 0.0.26 (toy)\n") }
+    for i in 1..args.len() { if args[i - 1] == "--db" { std.sys.Fs.make_dir_all(args[i])?; std.sys.Fs.write("${args[i]}/store", std.bytes.of_str(dir))? } }
+    if verb == "load" { return .Some("ok: load\n") }
+    let m = Machine {}
+    for at in members(dir)? {
+        let (code, tests) = mutastic.sources("$dir/$at")?
+        for paths in [code, tests] { for path in paths { m.read("$at$path", std.sys.Fs.read_text("$dir/$at$path")?) } }
+    }
+    if verb == "test" { return .Some(m.test_run(args)) }
+    let wrong = m.wrong()
+    .Some("{\"ok\":${wrong.len() == 0},\"diagnostics\":${std.json.encode(wrong)}}\n")
+}
+priv fn has(words: [str], word: str) -> bool { for w in words { if w == word { return true } }; false }
+
+pub layer Toy: std.sys.Process needs { std.sys.Fs } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let said = try { answer(cmd.program, cmd.args, cmd.cwd)? } catch { std.Malformed { .. } => .None, _ => ? }
+        std.sys.Output { status: .Code { code: if said is .Some(_) { 0 } else { 1 } }, stdout: said ?? "", stderr: "", elapsed_ms: 3 }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "" }
+    fn pid() -> u32 { 1 }
+    fn kill(_pid: u64, _sig: i32) {}
+    fn ignore_sigpipe() {}
+    fn exit(_code: u8) {}
+}

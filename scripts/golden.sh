@@ -1,27 +1,33 @@
 #!/bin/sh
-# Writes the texts mutastic/golden_tests.blood expects again, from what the code says now. Review
-# the change as code: each is what someone reads.
+# Writes the texts golden_tests.blood and stories_tests.blood in mutastic/ expect again, from what
+# the code says now. Review the change as code: each is what someone reads.
 set -eu
 cd "$(dirname "$0")/.."
 exec python3 -I - <<'PY'
 import re, subprocess, pathlib
-path = pathlib.Path("mutastic/golden_tests.blood")
-text = path.read_text()
-head = text[: text.index("// Written by scripts/golden.sh")].rstrip() + "\n"
-names = re.findall(r"priv fn (\w+)_said\(\) -> str", head)
-asks = "\n".join(f'    let _ = dbg("@@{n}@@${{{n}_said()}}@@end@@")' for n in names)
-path.write_text(f'{head}\n// Written by scripts/golden.sh.\ntest "said" {{\n{asks}\n    assert false\n}}\n')
-try:
-    said = subprocess.run(["blood", "test", "mutastic.golden.said"], capture_output=True, text=True)
-    found = dict(re.findall(r"@@(\w+)@@(.*?)@@end@@", said.stdout + said.stderr, re.S))
-    if set(found) != set(names):
-        raise SystemExit(said.stdout + said.stderr)
-except BaseException:
-    path.write_text(text)
-    raise
-out = head + "\n// Written by scripts/golden.sh.\n"
-for n in names:
-    literal = found[n].replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$")
-    out += f'\nconst {n.upper()}: str = "{literal}"\ntest "{n.replace("_", " ")}" {{ assert {n}_said() == {n.upper()} }}\n'
-path.write_text(out)
+for name in ["golden", "stories"]:
+    path = pathlib.Path(f"mutastic/{name}_tests.blood")
+    text = path.read_text()
+    mark = "\n// Written by scripts/golden.sh.\n"
+    head = text.split(mark)[0].rstrip() + "\n"
+    # One that `needs` files gets a project's worth of its own, in memory.
+    names = re.findall(r"priv fn (\w+)_said\(\) -> str( needs)?", head)
+    def test(needs, body): return f"provide {{ std.sys.MemFs }} {{ {body} }}" if needs else body
+    def said(n, needs): return f"{n}_said()" + ("?" if needs else "")
+    asks = "\n".join('test "said %s" { %s }' % (n, test(needs, f'let _ = dbg("@@{n}@@${{{said(n, needs)}}}@@end@@")')) for n, needs in names)
+    path.write_text(f'{head}{mark}{asks}\n')
+    try:
+        went = subprocess.run(["blood", "test", f"mutastic.{name}", "-k", "said ", "--show-output"], capture_output=True, text=True)
+        found = dict(re.findall(r"@@(\w+)@@(.*?)@@end@@", went.stdout + went.stderr, re.S))
+        if set(found) != {n for n, _ in names}:
+            raise SystemExit(went.stdout + went.stderr)
+    except BaseException:
+        path.write_text(text)
+        raise
+    out = head + mark
+    for n, needs in names:
+        literal = found[n].replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$")
+        body = test(needs, f"assert {said(n, needs)} == {n.upper()}")
+        out += f'\nconst {n.upper()}: str = "{literal}"\ntest "{n.replace("_", " ")}" {{ {body} }}\n'
+    path.write_text(out)
 PY
