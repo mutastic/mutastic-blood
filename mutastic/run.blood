@@ -84,7 +84,7 @@ pub fn Slot.blood(slot: Slot, arguments: [str], limit_s: u64, fresh: bool) -> Sa
     }
 }
 
-priv fn text_at(v: std.json.Value, key: str) -> str {
+pub fn text_at(v: std.json.Value, key: str) -> str {
     match v.get_view(key) { .Some(x) => x.as_str() ?? "", .None => "" }
 }
 
@@ -334,6 +334,8 @@ pub struct Asked {
     /// The most seconds one mutant's tests may take: `timeout-ceiling:`.
     pub ceiling: Option<u64> = .None
     /// Whether each phase and mutant is an event on stdout as it finishes.
+    /// Whether the tests run even with no mutant to run them against.
+    pub tests_always: bool = false
     pub events: bool = false
     /// Whether to say on stderr how the run goes.
     pub progress: bool = true
@@ -362,7 +364,12 @@ pub struct Run {
 
 /// Why mutastic couldn't run: the kind of failure, as the editions' contract names it, and its words.
 @derive(Show)
-pub struct Failed { pub code: str, pub why: str }
+pub struct Failed {
+    pub code: str
+    pub why: str
+    /// The tests that fail with no mutant in, each with how.
+    pub failing: Vec<(str, str)> = []
+}
 
 /// A line of `blood test --slowest`, `  2 ms  shop.tests.a sale charges`: the test and its time.
 priv fn test_time(line: str) -> Option<(str, u64)> {
@@ -604,13 +611,21 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
     // One that fails with the others and passes alone would make a mutant look caught, so it judges
     // none.
     let steady: Vec<Reach> = []
+    let failing: Vec<(str, str)> = []
     for r in reaches {
         if r.passed { steady.push(r.clone()); continue }
         if passes(plain_slot, r.name) {
             std.sys.Stdio.eprintln("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
             continue
         }
-        fail Failed { code: "red-baseline", why: "${r.name} fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: ${r.detail}\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"${r.name}\"" }
+        // What the recording made it print comes before how it failed.
+        let from = r.detail.find("blood failure: ") ?? r.detail.find("blood trap: ") ?? 0
+        failing.push((r.name.clone(), r.detail[from..].trim().clone()))
+    }
+    if failing.len() > 0 {
+        let (name, detail) = failing[0].clone()
+        let more = if failing.len() == 1 { "" } else { "\n${failing.len() - 1} more fail${if failing.len() == 2 { "s" } else { "" }} too:\n  ${std.text.join(failing.slice(1, failing.len()).map { f => f.0.clone() }, "\n  ")}" }
+        fail Failed { code: "red-baseline", why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"", failing }
     }
     Recorded { reaches: steady, left_out, bases, tests }
 }
@@ -630,7 +645,7 @@ priv fn covering(found: Found, recorded: Recorded, index: u64) -> Vec<str> {
 }
 
 priv fn say(asked: Asked, event: str) needs { std.sys.Stdio } { if asked.events { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } } }
-priv fn since(from_ns: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - from_ns) / 1_000_000 }
+pub fn since(from_ns: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - from_ns) / 1_000_000 }
 
 priv fn tell(asked: Asked, line: str) needs { std.sys.Stdio } { if asked.progress { std.sys.Stdio.eprintln("mutastic: $line") } }
 
@@ -653,7 +668,7 @@ pub fn run(asked: Asked) -> Run
         if found.mutants[i].skipped is .Some(why) { results.push(Result_ { mutant: i, status: .Ignored, reason: why.clone() }) } else { live.push(i) }
     }
     done.stale = read_entries(p.dir(), IGNORES)?.filter { e => !holds(found, e) }.map { e => e.id.clone() }
-    if live.len() == 0 {
+    if live.len() == 0 && !asked.tests_always {
         say(asked, run_started(p))
         for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
         done.results = move results; done.found = move found
@@ -754,7 +769,7 @@ pub fn work_dir(p: Project) -> str { std.path.join(p.dir(), ".blood/mutastic") }
 
 /// Blood keeps its own store in `.blood`, which a project ignores already; where one doesn't, the
 /// work directory says it's not to be committed.
-priv fn ignore_work(p: Project) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn ignore_work(p: Project) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write_atomic(std.path.join(work_dir(p), ".gitignore"), std.bytes.of_str("*\n"))?
 }
 

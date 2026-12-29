@@ -1,7 +1,7 @@
 namespace mutastic
 
 /// What git prints in `dir`; `.None` when it fails.
-priv fn git(dir: str, arguments: [str]) -> Option<str> needs { std.sys.Process } {
+pub fn git(dir: str, arguments: [str]) -> Option<str> needs { std.sys.Process } {
     let cmd = std.sys.command("git")
     for a in arguments { std.sys.arg(mut cmd, a) }
     std.sys.in_dir(mut cmd, dir)
@@ -58,4 +58,38 @@ pub fn changed_since(dir: str, since: str) -> Vec<Lines> needs { std.sys.Process
     let .Some(fresh) = git(dir, ["ls-files", "--others", "--exclude-standard", "--", "."]) else { fail Failed { code: "git", why: "git couldn't list new files" } }
     for name in fresh.lines() { if name.trim() != "" { out.push(Lines { file: name.trim().clone(), first: 1, last: 10_000_000 }) } }
     out
+}
+
+/// The commit HEAD is on.
+pub fn head(dir: str) -> str needs { std.sys.Process } fails { Failed } {
+    if git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]) is .Some(commit) { return commit.trim().clone() }
+    fail Failed { code: "git", why: "the gate keeps the commit a task starts from, and this directory isn't in a git repository with one. To make it one, with its files as the first commit:\n  git init && git add -A && git commit -m start" }
+}
+
+/// The files as git would commit them now, new ones included and ignored ones not: the same hash
+/// for the same files, or nothing where git can't say. An index of its own leaves the project's
+/// alone, and one with no times in it makes git read every file.
+pub fn tree_of(p: Project) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let index = "${work_dir(p)}/gate-index"
+    if std.sys.Fs.exists(index)? { std.sys.Fs.remove(index)? }
+    let said = ""
+    for step in ["read-tree HEAD", "add --all", "write-tree"] {
+        let cmd = std.sys.command("env")
+        std.sys.arg(mut cmd, "GIT_INDEX_FILE=$index")
+        std.sys.arg(mut cmd, "git")
+        for a in step.split(" ") { std.sys.arg(mut cmd, a) }
+        std.sys.in_dir(mut cmd, p.dir())
+        std.sys.timeout(mut cmd, 60_000_000_000)
+        let out = std.sys.Process.run_status(cmd)?
+        if !(out.status is .Code { code: 0 }) { said = ""; break }
+        said = out.stdout.trim().clone()
+    }
+    if std.sys.Fs.exists(index)? { std.sys.Fs.remove(index)? }
+    said
+}
+
+/// Whether the files are the commit's, every one: a task that changed nothing broke no test.
+pub fn untouched(p: Project, base: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let tree = tree_of(p)?
+    tree != "" && git(p.dir(), ["rev-parse", "$base^{tree}"]) == .Some("$tree\n")
 }

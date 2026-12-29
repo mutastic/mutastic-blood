@@ -26,6 +26,9 @@ pub struct Config {
     /// Where each of `operators` is written, for an error about it.
     pub operators_from: Vec<str> = []
     pub exclude_tests: Vec<LeftOut> = []
+    /// `gate:`'s operators, and where each is written: a gated task's, in place of `operators`.
+    pub gate_operators: Vec<str> = []
+    pub gate_operators_from: Vec<str> = []
     /// The most one mutant's tests may take, in seconds.
     pub timeout_ceiling: Option<u64> = .None
     /// The file it adds to, by its path from this one's directory, and the line that says so.
@@ -34,7 +37,8 @@ pub struct Config {
 
 const SECTIONS: [str; 9] = ["extends", "rules", "plugins", "filters", "operators", "exclude-tests", "gate", "build", "timeout-ceiling"]
 /// The sections the other editions read, and this one doesn't yet.
-const NOT_YET: [str; 4] = ["plugins", "filters", "gate", "build"]
+const NOT_YET: [str; 3] = ["plugins", "filters", "build"]
+const GATE_SHAPE: str = "gate: takes operators:, a list under it:\n  gate:\n    operators:\n      - stronger"
 const ARID: [str; 2] = ["mutastic:capacity", "mutastic:output"]
 
 /// Whether `text` is what `pattern` names: `**` is any depth, `*` one name.
@@ -123,7 +127,7 @@ priv fn not_a_section(line: str) -> str {
     }
     match closest(key, SECTIONS.to_vec()) {
         .Some(x) => "$key: isn't a section. There's one called $x:."
-        .None => "$key: isn't a section; the sections are extends:, rules:, operators:, exclude-tests: and timeout-ceiling:"
+        .None => "$key: isn't a section; the sections are extends:, rules:, operators:, exclude-tests:, gate: and timeout-ceiling:"
     }
 }
 
@@ -143,6 +147,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
     // Whether the last rule or test has its reason, and an `arid:` list being read, by its indent.
     let owed = ""
     let arid_under: Option<u64> = .None
+    let in_gate = false
     let ended = name.clone()
     for numbered in folded(text, name)? {
         let (number, line) = numbered.clone()
@@ -174,6 +179,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
             if has(NOT_YET, key) { fail Failed { code: "config", why: "$at: the Blood edition doesn't read $key: yet. Take it out to run" } }
             if !line.ends_with(":") || !has(SECTIONS, key) { fail Failed { code: "config", why: "$at: ${not_a_section(line)}" } }
             section = key
+            in_gate = false
             continue
         }
         if section == "" { fail Failed { code: "config", why: "$at: a list item needs a section above it" } }
@@ -202,6 +208,13 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
             if owed == "" { fail Failed { code: "config", why: "$at: the test `${out.exclude_tests[which].name}` has one `reason:`" } }
             out.exclude_tests[which].reason = value_of(item[7..])
             if out.exclude_tests[which].reason != "" { owed = "" }
+            continue
+        }
+        if section == "gate" {
+            if item == "operators:" && !in_gate { in_gate = true; continue }
+            if !in_gate || !listed || value_of(item[2..]) == "" { fail Failed { code: "config", why: "$at: $GATE_SHAPE" } }
+            out.gate_operators.push(value_of(item[2..]))
+            out.gate_operators_from.push(at)
             continue
         }
         if !listed { fail Failed { code: "config", why: "$at: expected a list item, `- …`" } }
@@ -238,6 +251,7 @@ pub fn Config.over(own: Config, parent: Config) -> Config {
     for r in parent.rules { if !(out.rules.any { x => x == r }) { out.rules.push(r.clone()) } }
     for t in parent.exclude_tests { if !(out.exclude_tests.any { x => x.name == t.name }) { out.exclude_tests.push(t.clone()) } }
     if out.operators.len() == 0 { out.operators = parent.operators.clone(); out.operators_from = parent.operators_from.clone() }
+    if out.gate_operators.len() == 0 { out.gate_operators = parent.gate_operators.clone(); out.gate_operators_from = parent.gate_operators_from.clone() }
     if out.timeout_ceiling is .None { out.timeout_ceiling = parent.timeout_ceiling }
     out
 }

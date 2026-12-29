@@ -683,6 +683,21 @@ priv fn mark_twins(mut found: Found) {
     }
 }
 
+/// The tests written in a file, or none when the parser refuses it.
+pub fn tests_in(text: str) -> Option<Vec<Written>> {
+    let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { return .None } }
+    let c = Code { text: text.clone(), tree }
+    let out: Vec<Written> = []
+    for item in c.tree.items {
+        let .Test { body, .. } = item.kind else { continue }
+        out.push(Written {
+            name: "${item.ns}.${item.name}", body: fingerprint_of([plain(c.of(c.span(body)))]),
+            skipped: item.attrs.any { a => a.path == "skip" },
+        })
+    }
+    .Some(out)
+}
+
 /// The mutants of `files`, each a path and its text.
 pub fn find(files: Vec<(str, str)>, operators: [str]) -> Found {
     let found = Found {}

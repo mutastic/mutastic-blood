@@ -16,7 +16,7 @@ cp -R samples/pricing "$work/pricing"
 rm -rf "$work/pricing/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -59,4 +59,27 @@ printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\n
 expect configured run --format=full
 printf 'rules:\n  - skip: pricing.Pricing.discount\n' > "$work/pricing/mutastic.yaml"
 expect config-refused run
+# An agent's task, in a repository of its own.
+rm -rf "$work/pricing"
+cp -R samples/pricing "$work/pricing"
+rm -rf "$work/pricing/.blood"
+(cd "$work/pricing" && git init -q && git add -A && git -c user.name=mutastic -c user.email=mutastic@localhost commit -qm start)
+expect gate-none gate check
+expect gate-open gate open
+expect gate-untouched gate check
+sed 's/total >= 100/total >= 110/' samples/pricing/pricing.blood > "$work/pricing/pricing.blood"
+expect gate-held gate check
+printf '\ntest "ten percent at the edge" {\n    assert pricing.Pricing.new().discount(110) == 11\n    assert pricing.Pricing.new().discount(109) == 0\n}\n' >> "$work/pricing/pricing_tests.blood"
+expect gate-passed gate check
+sed 's/total \/ 10/total \/ 5/' samples/pricing/pricing.blood > "$work/pricing/pricing.blood"
+expect gate-red gate check
+cp samples/pricing/pricing_tests.blood samples/pricing/pricing.blood "$work/pricing/"
+expect gate-taken gate check
+expect gate-close gate close
+echo '{"session_id":"one"}' > "$work/in.json"
+exec < "$work/in.json"
+expect gate-hook-open gate open --hook=claude
+sed 's/total >= 100/total >= 110/' samples/pricing/pricing.blood > "$work/pricing/pricing.blood"
+expect gate-hook-check gate check --hook=claude < "$work/in.json"
+expect gate-hook-again gate check --hook=claude < "$work/in.json"
 exit $failed

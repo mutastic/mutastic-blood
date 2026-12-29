@@ -70,11 +70,16 @@ dist/mutastic run samples/pricing
 | `mutastic explain ID [DIR]` | Say everything known of one mutant |
 | `mutastic ignore ID --reason=WHY` | Record a decision not to test one |
 | `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
+| `mutastic gate open\|check\|close [DIR]` | Hold a coding agent's task until its changed lines are tested |
 | `mutastic mutants [DIR]` | List the mutants without running anything |
 
 `mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
-code scanning. On GitHub Actions a run marks the first misses on a pull request's lines. `mutastic <command> --help` lists the
-options.
+code scanning. On GitHub Actions a run marks the first misses on a pull request's lines.
+`--format=jsonl` prints an event a line, for a tool. `mutastic <command> --help` lists the options.
+
+`gate open` keeps where a coding agent's task starts, and `gate check` says whether it's done: the
+tests pass, each mutant on the lines it changed is caught or proposed for a person to ignore, and it
+took no test away. With `--hook=claude` both answer as a Claude Code hook.
 
 ## Configuration
 
@@ -90,6 +95,9 @@ exclude-tests:
   - test: shop.tests.old prices
     reason: until the pricing change lands
 timeout-ceiling: 2m
+gate:
+  operators:        # a gated task's, in place of the ones above
+    - stronger
 ```
 
 `mutate:` takes back a skip mutastic makes itself, and `extends:` adds to another file. A line it
@@ -105,9 +113,8 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-The coding agent gate, `init`, shards, `--confirm-catches`, `--kill-matrix`, and
-`mutastic.yaml`'s `plugins:`, `filters:`, `gate:`, `build:` and `output:` rules. The other editions have them, and this one will
-too.
+`init`, shards, `--confirm-catches`, `--kill-matrix`, and `mutastic.yaml`'s `plugins:`, `filters:`,
+`build:` and `output:` rules. The other editions have them, and this one will too.
 
 ## Commit messages
 

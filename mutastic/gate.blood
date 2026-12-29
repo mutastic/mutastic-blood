@@ -1,0 +1,386 @@
+namespace mutastic
+
+// A coding agent's task, held to what mutastic says of the lines it changed.
+//
+// `gate open` keeps where the task starts: the commit, the ignores, the baseline and the tests.
+// `gate check` asks whether it's done: the tests pass, each mutant on the lines changed since is
+// caught or proposed for a person to ignore, the task ignored none itself, and it took no test
+// away. If not, it says what's left. With `--hook=claude` it answers as a Claude Code hook does,
+// and after `--tries` lets the agent stop, with what's left the person's.
+//
+// The tests are read with Blood's own parser, so counting them builds nothing.
+
+/// Where the open task is kept, in the package's work directory.
+const GATE: str = "gate.json"
+/// How long the last check's run took.
+const LAST_CHECK: str = "gate-check.json"
+/// Seconds a hooked check may take, and what the agents' plugins allow a hook.
+const BUDGET: str = "MUTASTIC_GATE_BUDGET"
+const ALLOWED_S: u64 = 600
+const NO_REWRITE: str = "Never change production code to make a mutant go away: tell the person."
+
+/// A test as its source has it. `body` is its body's fingerprint, whatever its layout.
+@derive(Eq, std.Json)
+pub struct Written { pub name: str, pub body: str, pub skipped: bool }
+
+/// Where a task started, and how its checks have gone.
+@derive(Eq, std.Json)
+pub struct Task {
+    /// The agent's session that opened it, when a hook did.
+    pub session: str = ""
+    pub base: str
+    pub ignored: Vec<str> = []
+    pub baselined: Vec<str> = []
+    /// The tests `mutastic.yaml` left out.
+    pub excluded: Vec<str> = []
+    pub tests: Vec<Written> = []
+    /// The operators every check runs, as they were chosen.
+    pub operators: str = "defaults"
+    /// How often the agent has been sent back since the last pass, and the files as they were then.
+    pub blocks: u64 = 0
+    pub tree: str = ""
+    /// The tests that failed at a check.
+    pub red: Vec<Written> = []
+    /// The ignores when a hooked check last let the agent stop, until the next prompt: one made
+    /// after it is the person's.
+    pub stopped: Option<Vec<str>> = .None
+}
+
+@derive(Copy, std.Json)
+struct LastCheck { took_ms: u64 }
+
+/// Whether the task is done, and what to say: to the agent when it isn't, else to the person.
+pub struct Answer { pub passes: bool, pub text: str, pub red: Vec<Written> = [] }
+priv fn passed(text: str) -> Answer { Answer { passes: true, text: text.clone() } }
+priv fn held(text: str) -> Answer { Answer { passes: false, text: "mutastic gate: $text" } }
+
+/// A new prompt: the ignores the person made since the agent stopped are the task's to start from.
+/// One the agent made in its turn stays the agent's.
+pub fn Task.prompted(t: Task, now: [str]) -> Task {
+    let out = t.clone()
+    if t.stopped is .Some(stopped) {
+        out.ignored = now.to_vec().filter { id => has(t.ignored, id) || !has(stopped, id) }
+        out.stopped = .None
+    }
+    out
+}
+
+/// Whether the agent was sent back, and has changed nothing since.
+pub fn Task.unchanged(t: Task, tree: str) -> bool { t.blocks > 0 && t.tree != "" && t.tree == tree }
+
+/// The failed tests no longer there, by name or by body: a rename keeps a test's body.
+pub fn gone(red: Vec<Written>, now: Vec<Written>) -> Vec<str> {
+    red.filter { r => !(now.any { n => n.name == r.name || n.body == r.body }) }.map { r => r.name.clone() }
+}
+
+/// What a Claude Code hook answers: a block, whose reason is the agent's next instruction, or a
+/// message for the person.
+pub fn hook_answer(a: Answer) -> str {
+    let o = std.json.object()
+    if a.passes { o.push("systemMessage", told(a.text)) } else { o.push("decision", told("block")); o.push("reason", told(a.text)) }
+    o.finish().encode()
+}
+
+/// The session a hook's input names, or none.
+pub fn session_of(input: str) -> str { match try std.json.Value.parse(input) { .Ok(v) => text_at(v, "session_id"), .Err(_) => "" } }
+
+/// The files a diff takes an assertion out of: every mutant is caught by a test made to fit a wrong
+/// change, so the score can't show it.
+pub fn loosened(diff: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let file = ""
+    for line in diff.lines() {
+        if line.starts_with("--- ") { file = if line.starts_with("--- a/") { line[6..].trim().clone() } else { "" }; continue }
+        if !line.starts_with("-") || !file.ends_with(".blood") || out.contains(file) { continue }
+        let code = line[1..].trim()
+        if !code.starts_with("//") && code.contains("assert") { out.push(file.clone()) }
+    }
+    out
+}
+
+/// Every mutant that holds the gate, and apart from them those that wait on a person.
+pub fn held_by(missed: Vec<str>, uncovered: Vec<str>, waiting: Vec<str>, operators: str) -> str {
+    let n = missed.len() + uncovered.len()
+    let parts: Vec<str> = []
+    if missed.len() > 0 { parts.push("missed: ${std.text.join(missed, ", ")}") }
+    if uncovered.len() > 0 { parts.push("no test reaches: ${std.text.join(uncovered, ", ")}") }
+    parts.push("operators: $operators")
+    let proposed = if waiting.len() == 0 { "" } else { " Proposed, waiting on a person, and not holding it: ${std.text.join(waiting, ", ")}." }
+    "$n mutant${if n == 1 { "" } else { "s" }} on the lines the task changed ${if n == 1 { "holds" } else { "hold" }} it, so it isn't done (${std.text.join(parts, "; ")}).$proposed For each card: write the test, and run its `done when` before you move on; for a line no test reaches, write a test that reaches it; if a case can't happen, propose ignoring it, for a person to accept. $NO_REWRITE"
+}
+
+/// Tests that fail with no mutant in. One there when the task started was most likely broken by the
+/// change, and rewriting what it expects would pass a wrong change: the agent is told to ask.
+pub fn red_said(failing: Vec<(str, str)>, before: Vec<Written>, fence: str) -> str {
+    let old: u64 = 0
+    let named = ""
+    for f in failing {
+        let there = before.any { b => b.name == f.0 }
+        if there { old += 1 }
+        named.push("${f.0}${if there { " (there when the task started)" } else { "" }}\n  ${f.1.replace("\n", "\n  ")}\n")
+    }
+    let what = if old == 0 {
+        " Make them pass first, unless the spec or plan is what's wrong, in which case say so and stop. Either way, leave a failing test in place: the gate doesn't pass a task by taking it away"
+    } else {
+        "\n\n${if old == 1 { "One was" } else { "$old were" }} there when the task started, marked so below: if ${if old == 1 { "it" } else { "they" }} passed then, the task's change broke ${if old == 1 { "it" } else { "them" }}. Find out whether the change or the test is wrong. Don't change what a test expects, or take it away, to make it pass unless the task asked for that behaviour, and if you're not sure, ask"
+    }
+    "the tests named below fail without any mutant.$what\n\n${fenced(named, fence)}"
+}
+
+/// What a task did itself that's a person's to decide, or a test it took away: these hold it
+/// whatever its mutants say.
+pub fn overstepped(t: Task, ignored: [str], baselined: [str], excluded: [str], now: Vec<Written>, fence: str) -> Option<Answer> {
+    let lost = gone(t.red, now)
+    if lost.len() > 0 {
+        let one = lost.len() == 1
+        return .Some(held("${if one { "the test named below" } else { "the ${lost.len()} tests named below" }} failed at an earlier check, and ${if one { "it's" } else { "they're" }} gone now. Put ${if one { "it" } else { "them" }} back: the gate doesn't pass a task by taking a failing test away. Leave a failing test in place and make the code pass it, unless the spec or plan is what's wrong, in which case say so and stop\n\n${fenced("${std.text.join(lost, "\n")}\n", fence)}"))
+    }
+    let own = ignored.to_vec().filter { id => !has(t.ignored, id) }
+    if own.len() > 0 {
+        return .Some(held("the task ignored ${std.text.join(own, ", ")} itself, and whether a mutant is worth a test is a person's call. Take it back with `mutastic ignore --remove ID`, and propose it instead: `mutastic ignore ID --propose --as=KIND --reason=\"…\"`"))
+    }
+    let left_out = excluded.to_vec().filter { name => !has(t.excluded, name) }
+    if left_out.len() > 0 {
+        let one = left_out.len() == 1
+        return .Some(held("the task left out ${std.text.join(left_out, ", ")} under exclude-tests: in mutastic.yaml itself, which takes ${if one { "a test" } else { "tests" }} away, and leaving a test out is a person's call. Take ${if one { "it" } else { "them" }} back out of the list and leave the test in place: find out whether the change or the test is wrong, then tell the person, or propose leaving it out, for them to decide"))
+    }
+    let added = baselined.to_vec().filter { id => !has(t.baselined, id) }
+    if added.len() > 0 {
+        return .Some(held("the task added ${std.text.join(added, ", ")} to $BASELINE itself, and whether a miss is the project's backlog is a person's call. Take ${if added.len() == 1 { "it" } else { "them" }} out, and write the test, or propose ignoring it: `mutastic ignore ID --propose --as=KIND --reason=\"…\"`"))
+    }
+    let (ran, skipped) = shape(t.tests)
+    let (runs, skips) = shape(now)
+    if runs < ran || skips > skipped {
+        return .Some(held("fewer tests run than when the task started ($ran, $skipped skipped; now $runs, $skips skipped). Put them back: the gate doesn't pass a change by taking tests away"))
+    }
+    .None
+}
+
+/// How many tests run, and how many are marked `@skip`.
+priv fn shape(tests: Vec<Written>) -> (u64, u64) {
+    let skipped = tests.filter { t => t.skipped }.len()
+    (tests.len() - skipped, skipped)
+}
+
+/// `catch all 5 mutants`.
+priv fn catches(caught: u64, scored: u64) -> str {
+    if scored == 1 { return if caught == 1 { "catch the only mutant" } else { "don't catch the only mutant" } }
+    if caught == scored { "catch all $scored mutants" } else { "catch $caught of the $scored mutants" }
+}
+
+priv fn gate_file(p: Project) -> str { "${work_dir(p)}/$GATE" }
+
+priv fn read_task(p: Project) -> Option<Task> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(gate_file(p))? { return .None }
+    let text = std.sys.Fs.read_text(gate_file(p))?
+    try std.json.decode<Task>(text)
+}
+
+priv fn keep(p: Project, t: Task) needs { std.sys.Fs } fails { std.sys.IoError } { write_text(gate_file(p), "${std.json.encode(t)}\n")? }
+
+/// The package's tests, as its sources have them. A file the parser refuses builds nothing either.
+priv fn written_tests(p: Project) -> Vec<Written> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Failed } {
+    let out: Vec<Written> = []
+    let (code, tests) = sources(p.dir())?
+    for paths in [code, tests] {
+        for path in paths {
+            let .Some(some) = tests_in(std.sys.Fs.read_text(std.path.join(p.dir(), path))?) else {
+                fail Failed { code: "build-failed", why: "Blood's parser refuses $path, so its tests can't be read. Fix it, and check it compiles:\n  blood check" }
+            }
+            for t in some { out.push(t.clone()) }
+        }
+    }
+    out
+}
+
+priv fn ids_in(p: Project, name: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Failed } { read_entries(p.dir(), name)?.map { e => e.id.clone() } }
+priv fn baselined_in(p: Project) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { match read_baseline(p.dir())? { .Some(b) => b.missed.clone(), .None => [] } }
+
+/// The operators a task that opens now would run, as they're written.
+priv fn gate_operators(line: Line, config: Config) -> str fails { Failed } {
+    if line.given("--operators") is .Some(given) { let _ = operators_of(given)?; return given }
+    if config.gate_operators.len() == 0 {
+        let _ = operators_for(line, config)?
+        return if config.operators.len() == 0 { "defaults" } else { std.text.join(config.operators, ",") }
+    }
+    for i in 0..config.gate_operators.len() { let _ = named_in(config.gate_operators[i], config.gate_operators_from[i])? }
+    std.text.join(config.gate_operators, ",")
+}
+
+priv fn same(a: Vec<str>, b: Vec<str>) -> bool { a.len() == b.len() && a.all { x => b.contains(x) } }
+
+/// `gate open`, `gate check` or `gate close`.
+pub fn gate_command(line: Line) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    let hooked = line.has("--hook")
+    if hooked && line.given("--hook") != .Some("claude") { fail Failed { code: "option-value", why: "--hook takes claude, not ${line.given("--hook") ?? ""}" } }
+    let tries = line.number("--tries", 3, 1, 100)?
+    // A hook runs wherever the agent is: with no Blood package there, there's nothing to gate.
+    let p = try { project(line.dir)? } catch { Failed { code, why } => { if hooked { return 0 }; fail Failed { code, why } }, _ => ? }
+    let session = if hooked { session_of(input()?) } else { "" }
+    match line.command {
+        "gate open" => gate_open(line, p, session)?
+        "gate check" => gate_check(line, p, hooked, tries)?
+        _ => {
+            let open = std.sys.Fs.exists(gate_file(p))?
+            if open { std.sys.Fs.remove(gate_file(p))? }
+            if !hooked { std.sys.Stdio.write_out(if open { "mutastic gate: closed\n" } else { "mutastic gate: none open here\n" })? }
+            0
+        }
+    }
+}
+
+/// All of standard input.
+priv fn input() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let all = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut all)? > 0 { }
+    all.to_str() ?? ""
+}
+
+/// Keeps where the task starts: with a hook, once for each session.
+priv fn gate_open(line: Line, p: Project, session: str) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
+    if session != "" && read_task(p)? is .Some(open) && open.session == session {
+        if open.stopped is .Some(_) { keep(p, open.prompted(ids_in(p, IGNORES)?))? }
+        return 0
+    }
+    let config = read_config(p)?
+    let operators = gate_operators(line, config)?
+    let base = head(p.dir())?
+    std.sys.Fs.make_dir_all(work_dir(p))?
+    ignore_work(p)?
+    keep(p, Task {
+        session: session.clone(), base: base.clone(), ignored: ids_in(p, IGNORES)?, baselined: baselined_in(p)?,
+        excluded: config.exclude_tests.map { t => t.name.clone() }, tests: written_tests(p)?, operators: operators.clone(),
+    })?
+    let dir = if line.dir == "." { "" } else { " ${shell(line.dir)}" }
+    let chosen = if same(operators_of(operators)?, operators_for(Line { command: "run" }, config)?) { "" } else { " --operators=${shell(operators)}" }
+    let last = if line.has("--hook") { "the gate checks them when you finish, so you needn't run `mutastic gate check` yourself" } else { "`mutastic gate check$dir` says when it's done" }
+    std.sys.Stdio.write_out("mutastic gate: this task is gated from ${base[..std.num.min(7, base.len())]} (operators: $operators): before you finish, check the lines it changes with `mutastic run$dir --since=$base$chosen --format=agent`; $last. $NO_REWRITE\n")?
+    0
+}
+
+/// Whether the task is done: as a hook's answer, or as the exit status, with what's left.
+priv fn gate_check(line: Line, p: Project, hooked: bool, tries: u64) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    let .Some(task) = read_task(p)? else {
+        // Nothing gated: a hooked agent may stop.
+        if hooked { return 0 }
+        std.sys.Stdio.eprintln("mutastic gate: none open here: `mutastic gate open` starts one")
+        return 2
+    }
+    if line.given("--operators") is .Some(given) && !same(operators_of(given)?, operators_of(task.operators)?) {
+        fail Failed { code: "option-value", why: "the gate opened with operators: ${task.operators}, and a check runs what the open chose: `mutastic gate close`, then `mutastic gate open --operators=${shell(given)}`, to choose again" }
+    }
+    let answer = check_task(line, p, task, hooked)?
+    for r in answer.red { if !(task.red.any { t => t.name == r.name }) { task.red.push(r.clone()) } }
+    let tree = tree_of(p)?
+    if answer.passes { task.blocks = 0; task.tree = "" } else {
+        // Sent back, unless as a hook it changed nothing since it last was, or has had its tries:
+        // then the agent may stop, and the person is told what's left.
+        let unchanged = task.unchanged(tree)
+        task.blocks += 1
+        task.tree = tree
+        if hooked && (unchanged || task.blocks > tries) {
+            let rest = answer.text.clone()
+            answer.passes = true
+            answer.text = if unchanged { "mutastic gate: nothing changed since the agent was sent back, so it's over to you. $rest" } else { "mutastic gate: the agent was sent back $tries time${if tries == 1 { "" } else { "s" }}, so it's over to you. $rest" }
+            task.blocks = 0
+            task.tree = ""
+        }
+    }
+    if hooked { task.stopped = if answer.passes { .Some(ids_in(p, IGNORES)?) } else { .None } }
+    keep(p, task)?
+    if answer.passes {
+        let changed = loosened(git(p.dir(), ["diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", "--relative", task.base.clone(), "--", "."]) ?? "")
+        if changed.len() > 0 {
+            answer.text.push("\n\nThe task changed what tests that were there when it started expect, in the files below: check that's what you asked for\n\n${fenced("${std.text.join(changed, "\n")}\n", fence_of())}")
+        }
+    }
+    std.sys.Stdio.write_out("${if hooked { hook_answer(answer) } else { answer.text.trim_end().clone() }}\n")?
+    if hooked || answer.passes { 0 } else { 1 }
+}
+
+/// What a hook is told when the last check took longer than the hook allows: stopped by it, this
+/// one would say nothing, and gate nothing.
+priv fn overrun(p: Project) -> Option<Answer> needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
+    let allowed = ALLOWED_S
+    if std.sys.Env.var(BUDGET) is .Some(said) && said != "" {
+        let n: Option<u64> = try std.num.parse_u64(said)
+        allowed = n ?? 0
+        if allowed == 0 { fail Failed { code: "environment", why: "$BUDGET: $said isn't a whole number of seconds above 0" } }
+    }
+    let file = "${work_dir(p)}/$LAST_CHECK"
+    if !std.sys.Fs.exists(file)? { return .None }
+    let last: Option<LastCheck> = try std.json.decode<LastCheck>(std.sys.Fs.read_text(file)?)
+    let .Some(l) = last else { return .None }
+    if l.took_ms <= allowed * 1000 { return .None }
+    .Some(passed("mutastic gate: this project's gate check takes longer than the hook allows (${(l.took_ms + 999) / 1000}s last time; $BUDGET allows ${allowed}s), so it's over to you: run `mutastic gate check` yourself"))
+}
+
+/// What the gate says of the task: done, or what's left.
+priv fn check_task(line: Line, p: Project, task: Task, hooked: bool) -> Answer
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    let config = read_config(p)?
+    let older = baselined_in(p)?
+    let now = written_tests(p)?
+    if overstepped(task, ids_in(p, IGNORES)?, older, config.exclude_tests.map { t => t.name.clone() }, now, fence_of()) is .Some(a) { return a }
+    if untouched(p, task.base)? { return passed("mutastic gate: passed: the task changed no lines mutastic mutates") }
+    if hooked && overrun(p)? is .Some(a) { return a }
+    let changed = changed_since(p.dir(), task.base)?
+    let (code, _) = sources(p.dir())?
+    let ours = changed.any { l => has(code, l.file) }
+    let wanted = asked(line, p)?
+    wanted.operators = operators_of(task.operators)?
+    wanted.lines = .Some(changed)
+    // A change with no mutant on its lines can still break a test.
+    wanted.tests_always = true
+    wanted.progress = false
+    let from_ns = std.sys.Clock.now()
+    let went = try { run(wanted)? } catch {
+        Failed { code, why, failing } => {
+            if failing.len() == 0 { fail Failed { code, why, failing } }
+            let red = now.filter { t => failing.any { f => f.0 == t.name } }
+            return Answer { passes: false, text: "mutastic gate: ${red_said(failing, task.tests, fence_of())}", red }
+        }
+        _ => ?
+    }
+    write_text("${work_dir(p)}/$LAST_CHECK", "${std.json.encode(LastCheck { took_ms: since(from_ns) })}\n")?
+    if !ours { return passed("mutastic gate: passed: the tests pass, and the task changed no lines mutastic mutates") }
+    judged_task(line, p, task, went, older)?
+}
+
+/// The mutants on the task's lines, once the tests pass.
+priv fn judged_task(line: Line, p: Project, task: Task, move went: Run, older: Vec<str>) -> Answer
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.Malformed, Failed } {
+    let proposed = ids_in(p, PROPOSALS)?
+    let (missed, uncovered, waiting, unjudged): (Vec<str>, Vec<str>, Vec<str>, Vec<str>) = ([], [], [], [])
+    let backlog: u64 = 0
+    let left: Vec<Result_> = []
+    for r in went.results {
+        let id = went.found.mutants[r.mutant].id.clone()
+        if r.status is .RuntimeError { unjudged.push(id); continue }
+        if !r.uncaught() { continue }
+        // A miss the baseline had before the task is the project's, not the task's.
+        if older.contains(id) { backlog += 1; continue }
+        if proposed.contains(id) { waiting.push(id); continue }
+        if r.status is .Survived { missed.push(id) } else { uncovered.push(id) }
+        left.push(r.clone())
+    }
+    if left.len() == 0 {
+        // One that couldn't be judged isn't called caught.
+        if unjudged.len() > 0 { return held("mutastic couldn't judge ${std.text.join(unjudged, ", ")} on the lines the task changed, so it isn't done. To see why:\n  mutastic explain ${unjudged[0]} ${shell(line.dir)}") }
+        let caught = went.count(.Killed) + went.count(.Timeout)
+        let scored = went.results.len() - went.count(.Ignored)
+        if scored == 0 { return passed("mutastic gate: passed: the tests pass, and the lines the task changed hold no mutant to run (operators: ${task.operators})") }
+        let rest = if waiting.len() == 0 { "" } else { "; the rest wait for a person, proposed in $PROPOSALS: ${std.text.join(waiting, ", ")}" }
+        if backlog > 0 { rest.push("; $backlog, missed before the task and in $BASELINE, ${if backlog == 1 { "is" } else { "are" }} the project's backlog, not the task's") }
+        return passed("mutastic gate: passed: the tests ${catches(caught, scored)} on the lines the task changed (operators: ${task.operators})$rest")
+    }
+    went.results = move left
+    let with = shown(line, suggestions(line, went)?)
+    // The cards alone: the first line is the score, which is of what's left.
+    let cards = agent_run(went, Verdict { passed: false }, with, "", 10)
+    let first = cards.find("\n") ?? 0
+    held("${held_by(missed, uncovered, waiting, task.operators)}\n\n${cards[first + 1..]}")
+}

@@ -26,7 +26,7 @@ priv fn shops() needs { std.sys.Fs } fails { std.sys.IoError } {
 /// What a command line says on stdout, then what it exits with, or why it's refused.
 priv fn says(args: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic } {
-        let status = try { "${mutastic.command(args.to_vec())?}" } catch { mutastic.Failed { code, why } => "$code: $why", _ => ? }
+        let status = try { "${mutastic.command(args.to_vec())?}" } catch { mutastic.Failed { code, why, .. } => "$code: $why", _ => ? }
         "${std.text.from_utf8(std.sys.Stdio.CaptureControl.stdout_bytes())?}${std.text.from_utf8(std.sys.Stdio.CaptureControl.stderr_bytes())?}$status"
     }
 }

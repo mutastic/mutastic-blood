@@ -45,6 +45,8 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--propose", takes: .Nothing, shows: "", says: "Propose the ignore for a person to accept, rather than make it: a coding agent's way" }
         Choice { name: "--accept", takes: .Nothing, shows: "", says: "Accept a proposed ignore: it moves into the ignores, as proposed" }
         Choice { name: "--prune", takes: .Nothing, shows: "", says: "Take away every ignore whose line has changed; with baseline, every mutant the tests catch now" }
+        Choice { name: "--hook", takes: .Value, shows: "=AGENT", says: "Answer as a coding agent's hook does, reading its input on stdin: claude" }
+        Choice { name: "--tries", takes: .Value, shows: "=N", says: "How many times a hooked check sends the agent back before it's over to a person; 3 unless set" }
         Choice { name: "--edition", takes: .Value, shows: "=NAME", says: "Which edition answers: blood, here" }
     ]
 }
@@ -82,6 +84,21 @@ pub fn commands() -> Vec<Command> {
             options: ["--workers", "--exclude-tests", "--operators", "--progress", "--prune", "--edition"]
         }
         Command {
+            name: "gate open", synopsis: "mutastic gate open [DIR]", ids: false
+            says: "Start gating a coding agent's task: keep where it starts"
+            options: ["--operators", "--hook", "--edition"]
+        }
+        Command {
+            name: "gate check", synopsis: "mutastic gate check [DIR]", ids: false
+            says: "Say whether a gated task is done: its changed lines' mutants caught, and no test taken away"
+            options: ["--operators", "--hook", "--tries", "--edition"]
+        }
+        Command {
+            name: "gate close", synopsis: "mutastic gate close [DIR]", ids: false
+            says: "Stop gating a task: forget where it started"
+            options: ["--hook", "--edition"]
+        }
+        Command {
             name: "mutants", synopsis: "mutastic mutants [DIR]", ids: false
             says: "List the mutants, without building or running anything"
             options: ["--at", "--operators", "--edition"]
@@ -106,14 +123,24 @@ priv fn corrected(args: [str], typed: str, instead: str) -> str {
     "  mutastic ${std.text.join(words, " ")}"
 }
 
+/// `gate`'s command: open, check or close.
+priv fn gate_action(args: [str]) -> str fails { Failed } {
+    if args.len() < 2 || args[1].starts_with("-") { fail Failed { code: "unknown-command", why: "gate needs what to do: open, check or close. To see what each does:\n  mutastic --help" } }
+    let actions = ["open", "check", "close"]
+    if has(actions, args[1]) { return "gate ${args[1]}" }
+    let after = match closest(args[1], actions) { .Some(x) => " There's one called $x.\n${corrected(args, args[1], x)}", .None => " To see its commands:\n  mutastic --help" }
+    fail Failed { code: "unknown-command", why: "gate has no command ${args[1]}.$after" }
+}
+
 /// Reads the command line: each word is the command's, an option it takes, an id or a directory.
 pub fn read_line(args: [str]) -> Line fails { Failed } {
     let all = commands()
-    let named = args[0].clone()
+    let gate = args[0] == "gate"
+    let named = if gate { gate_action(args)? } else { args[0].clone() }
     let at: Option<u64> = .None
     for i in 0..all.len() { if all[i].name == named { at = .Some(i) } }
     let .Some(which) = at else {
-        let names = all.map { c => c.name.clone() }
+        let names = all.map { c => c.name.split(" ")[0].clone() }
         let after = match closest(named, names) { .Some(x) => " There's one called $x.\n${corrected(args, named, x)}", .None => " To see its commands:\n  mutastic --help" }
         fail Failed { code: "unknown-command", why: "mutastic has no command $named.$after" }
     }
@@ -121,7 +148,7 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
     let known = choices()
     let line = Line { command: named.clone() }
     let words: Vec<str> = []
-    let i: u64 = 1
+    let i: u64 = if gate { 2 } else { 1 }
     while i < args.len() {
         let word = args[i].clone()
         i += 1
@@ -165,12 +192,13 @@ priv fn reason_needed(args: [str]) -> str {
 
 priv fn needs(name: str) -> str {
     match name {
-        "--threshold" | "--workers" | "--top" => "a whole number"
+        "--threshold" | "--workers" | "--top" | "--tries" => "a whole number"
         "--at" => "a source file and a line, as --at=src/shop.blood:12, or lines, as :12-20"
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set, defaults, stronger or all, or an operator's id"
         "--format" => "full, agent or jsonl"
+        "--hook" => "claude"
         "--report" => "json, html, sarif or none"
         _ => "see mutastic --help"
     }
@@ -181,7 +209,7 @@ pub fn Line.number(line: Line, name: str, unset: u64, least: u64, most: u64) -> 
     let .Some(said) = line.given(name) else { return unset }
     let n: Option<u64> = try std.num.parse_u64(said)
     let .Some(value) = n else { fail Failed { code: "option-value", why: "$name needs a whole number, not $said" } }
-    if value < least || value > most { fail Failed { code: "option-value", why: "$name needs a whole number from $least to $most, not $said" } }
+    if value < least || value > most { fail Failed { code: "option-value", why: "$name is from $least to $most, not $said" } }
     value
 }
 
@@ -270,6 +298,7 @@ pub fn help(version: str) -> str {
 }
 
 pub fn help_of(name: str) -> Option<str> {
+    if name == "gate" { return .Some("${help_of("gate open") ?? ""}\n${help_of("gate check") ?? ""}\n${help_of("gate close") ?? ""}") }
     for c in commands() {
         if c.name != name { continue }
         let out = "Usage: ${c.synopsis}\n\n${c.says}.\n\nOptions:\n"

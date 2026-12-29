@@ -7,7 +7,8 @@ pub fn command(args: Vec<str>) -> u8
     if args[0] == "--version" || args[0] == "-V" { std.sys.Stdio.write_out("mutastic-blood $VERSION\n")?; return 0 }
     if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { std.sys.Stdio.write_out(help(VERSION))?; return 0 }
     if args.contains("--help") || args.contains("-h") {
-        if help_of(args[0]) is .Some(text) { std.sys.Stdio.write_out(text)?; return 0 }
+        let named = if args[0] == "gate" && args.len() > 1 && !args[1].starts_with("-") { "gate ${args[1]}" } else { args[0].clone() }
+        if help_of(named) is .Some(text) { std.sys.Stdio.write_out(text)?; return 0 }
     }
     let line = read_line(args)?
     if line.given("--edition") is .Some(e) && e != "blood" {
@@ -20,6 +21,7 @@ pub fn command(args: Vec<str>) -> u8
         "ignore" => ignore_command(line)?
         "next" => next_command(line)?
         "baseline" => baseline_command(line)?
+        "gate open" | "gate check" | "gate close" => gate_command(line)?
         _ => mutants_command(line)?
     }
 }
@@ -29,7 +31,7 @@ pub fn command(args: Vec<str>) -> u8
 pub fn attempt(args: Vec<str>) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed } {
     try { command(args)? } catch {
-        Failed { code, why } => {
+        Failed { code, why, .. } => {
             let status: u8 = if code == "red-baseline" { 3 } else { 2 }
             std.sys.Stdio.eprintln("mutastic: $why")
             let given: Option<str> = .None
@@ -72,18 +74,21 @@ priv fn progress(line: Line) -> bool needs { std.sys.Env } {
 }
 
 /// The operators `--operators` chooses, or else `mutastic.yaml`, or else the defaults.
-priv fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
+pub fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
     if line.given("--operators") is .Some(given) { return operators_of(given)? }
     if config.operators.len() == 0 { return operators_of("defaults")? }
     // Each entry alone first, so that one that names no operator is said by its line.
-    for i in 0..config.operators.len() {
-        let _ = try { operators_of(config.operators[i])? } catch { Failed { why, .. } => { fail Failed { code: "config", why: why.replace("--operators has", "${config.operators_from[i]}: mutastic has") } } }
-    }
+    for i in 0..config.operators.len() { let _ = named_in(config.operators[i], config.operators_from[i])? }
     operators_of(std.text.join(config.operators, ","))?
 }
 
+/// The operators an entry of `mutastic.yaml` names; one that names none is said by its line.
+pub fn named_in(entry: str, at: str) -> Vec<str> fails { Failed } {
+    try { operators_of(entry)? } catch { Failed { why, .. } => { fail Failed { code: "config", why: why.replace("--operators has", "$at: mutastic has") } } }
+}
+
 /// What a command's options ask of a run.
-priv fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
+pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
     let config = read_config(p)?
     let out = Asked {
         project: p.clone(),
@@ -148,7 +153,7 @@ priv fn some_at(line: Line, run: Run, operators: [str]) needs { std.sys.Fs } fai
 priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 
 /// A test for each missed mutant that one can be found for.
-priv fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let out: Vec<Suggestion> = []
     if line.has("--no-suggestions") { return out }
     let slot = Slot { dir: "${work_dir(run.project)}/copies/0", at: run.project.at.clone(), store: "${work_dir(run.project)}/stores/0" }
@@ -156,13 +161,16 @@ priv fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs,
     out
 }
 
-priv fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock } {
+pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock } {
     let typed = ""
     for o in ["--since", "--operators"] {
         if line.given(o) is .Some(value) { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
     }
-    Shown { dir: shell(line.dir), typed, suggestions, fence: fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
+    Shown { dir: shell(line.dir), typed, suggestions, fence: fence_of() }
 }
+
+/// A mark no text in the code can have foreseen.
+pub fn fence_of() -> str needs { std.sys.Clock } { fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
 
 /// Writes the reports asked for, and says where they are.
 priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {

@@ -1,0 +1,3 @@
+$ mutastic gate open
+mutastic gate: this task is gated from COMMIT (operators: defaults): before you finish, check the lines it changes with `mutastic run --since=COMMIT --format=agent`; `mutastic gate check` says when it's done. Never change production code to make a mutant go away: tell the person.
+exit 0

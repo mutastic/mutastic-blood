@@ -1,0 +1,3 @@
+$ mutastic gate check
+mutastic gate: none open here: `mutastic gate open` starts one
+exit 2
