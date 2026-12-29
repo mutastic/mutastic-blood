@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 root=$PWD
 edition=${MUTASTIC_BLOOD:-$root/dist/mutastic}
 [ -x "$edition" ] || { echo "no edition at $edition: build it with just build" >&2; exit 2; }
+# The same on a person's machine, an agent's and GitHub's.
+export MUTASTIC_GITHUB=off
+unset CLAUDECODE MUTASTIC_AGENT MUTASTIC_FORMAT MUTASTIC_PROGRESS || true
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R samples/pricing "$work/pricing"
@@ -28,6 +31,9 @@ update=0
 expect mutants mutants
 expect run-full run --format=full
 expect run-agent run --format=agent
+expect report-sarif run --format=full --report=sarif
+cat "$work/pricing/.blood/mutastic/mutation.sarif" | sed "s#file://.*/pricing/#file:///…/pricing/#" > "$work/out"
+if [ "$update" = 1 ]; then cp "$work/out" samples/expected/mutation.sarif; elif ! diff -u samples/expected/mutation.sarif "$work/out"; then echo "not as expected: mutation.sarif" >&2; failed=1; fi
 expect next next --format=full
 expect explain explain m70d30f81
 expect verify-missed verify m70d30f81
@@ -43,4 +49,8 @@ expect known run --fail-on-new --format=full
 printf '\ntest "ten percent at the edge" {\n    assert pricing.Pricing.new().discount(100) == 10\n}\n' >> "$work/pricing/pricing_tests.blood"
 expect verify-caught verify m70d30f81
 expect prune baseline --prune
+printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\nexclude-tests:\n  - test: pricing.tests.shipping is free from the threshold\n    reason: until the change lands\n' > "$work/pricing/mutastic.yaml"
+expect configured run --format=full
+printf 'rules:\n  - skip: pricing.Pricing.discount\n' > "$work/pricing/mutastic.yaml"
+expect config-refused run
 exit $failed

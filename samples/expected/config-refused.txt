@@ -1,0 +1,3 @@
+$ mutastic run
+mutastic: mutastic.yaml line 2: the rule `skip: pricing.Pricing.discount` needs a `reason:` under it
+exit 2

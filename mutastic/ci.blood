@@ -1,0 +1,195 @@
+namespace mutastic
+
+/// What code hosts read of a run: SARIF 2.1.0, for code scanning and an editor's viewers, and what
+/// GitHub Actions is told, with no token: a warning on the line of each of the first misses, and a
+/// summary for the job's page. Paths are from the top of the git repository, as both resolve them.
+priv fn told(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+
+/// How many misses get an annotation: as many as the agent format shows.
+const ANNOTATED: u64 = 10
+
+/// What an operator does, a sentence, then what a miss of it means.
+pub fn explains(operator: str) -> str {
+    match operator {
+        "mutastic/boundary" => "`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge."
+        "mutastic/remove-conditional" => "A condition is always true, or always false. A miss means no test needs one side of it."
+        "mutastic/comparison" | "mutastic/other-comparison" => "A comparison becomes another one. A miss means no test tells the two apart."
+        "mutastic/logical-connector" => "`&&` becomes `||`, and the reverse. A miss means no test has one side true and the other false."
+        "mutastic/remove-negation" => "A `!` or a `-` is dropped. A miss means no test tells the value from its opposite."
+        "mutastic/boolean-constant" => "`true` becomes `false`, and the reverse. A miss means no test checks what it decides."
+        "mutastic/bitwise" | "mutastic/other-arithmetic" => "An operator on numbers becomes another one. A miss means no test checks the result."
+        "mutastic/math" => "An arithmetic operator becomes another one. A miss means no test checks the result."
+        "mutastic/return-value" => "A function returns a fixed value instead. A miss means no test checks what it returns."
+        "mutastic/remove-discarded-call" => "A call whose result is thrown away is removed. A miss means no test checks its effect."
+        "mutastic/remove-field-write" => "A write to a field is removed. A miss means no test reads what it sets."
+        "library/swap-string" | "library/swap-math" | "stream/swap-match" => "A library call becomes its opposite. A miss means no test tells the two apart."
+        "stream/remove-stage" => "One step of a chain is removed. A miss means no test checks what it does."
+        "optional/always-default" => "A `??` always gives its default. A miss means no test has the value there."
+        "mutastic/remove-void-call" => "A call made only for its effect is removed. A miss means no test checks that effect."
+        "mutastic/remove-assignment" => "An assignment is removed. A miss means no test checks what it changes."
+        _ => "A mutant of `$operator` that no test catches."
+    }
+}
+
+priv fn no_marks(s: str) -> str { s.replace("`", "") }
+
+/// `src/shop.blood` from the top of the repository, which the package may be a folder down in.
+priv fn from_top(run: Run, top: str, file: str) -> str {
+    let dir = run.project.dir()
+    if dir != top && dir.starts_with("$top/") { "${dir[top.len() + 1..]}/$file" } else { file.clone() }
+}
+
+/// The repository the package is in, or the package where there's none.
+pub fn top_of(p: Project) -> str needs { std.sys.Fs } fails { std.sys.IoError } { above(p.dir(), ".git")? ?? p.dir() }
+
+/// A path as a URI has it: what isn't plain in one, by its bytes.
+priv fn uri(path: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let out = ""
+    let from: u64 = 0
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        let plain = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '/' || b == '.' || b == '-' || b == '_' || b == '~'
+        if plain { continue }
+        out.push(path[from..i])
+        let (high, low) = ((b / 16).to_u64(), (b % 16).to_u64())
+        out.push("%${hex[high..high + 1]}${hex[low..low + 1]}")
+        from = i + 1
+    }
+    out.push(path[from..])
+    out
+}
+
+/// The run as SARIF: a rule for each operator with a result, and a result for each mutant missed,
+/// a warning, or not covered, a note. None has a `fixes`: the fix is a test, never a change to
+/// the code.
+pub fn sarif_of(run: Run, top: str) -> std.json.Value {
+    let operators: Vec<str> = []
+    for r in run.results { if r.uncaught() { let o = run.found.mutants[r.mutant].site.operator.clone(); if !operators.contains(o) { operators.push(o) } } }
+    operators.sort()
+    let rules = std.buf.new<std.json.Value>()
+    for o in operators {
+        let rule = std.json.object()
+        rule.push("id", told(o))
+        let short = std.json.object()
+        short.push("text", told("${no_marks(explains(o)).split(". ")[0].replace(".", "")}."))
+        rule.push("shortDescription", short.finish())
+        let full = std.json.object()
+        full.push("text", told(no_marks(explains(o))))
+        full.push("markdown", told(explains(o)))
+        rule.push("fullDescription", full.finish())
+        let level = std.json.object()
+        level.push("level", told("warning"))
+        rule.push("defaultConfiguration", level.finish())
+        let tags = std.buf.new<std.json.Value>()
+        tags.push(told("mutation-testing"))
+        tags.push(told("tests"))
+        let more = std.json.object()
+        more.push("tags", std.json.Value.List { items: tags })
+        rule.push("properties", more.finish())
+        rules.push(rule.finish())
+    }
+    let results = std.buf.new<std.json.Value>()
+    for r in run.results { if r.uncaught() { results.push(sarif_result(run, r, top, operators)) } }
+    let driver = std.json.object()
+    driver.push("name", told("mutastic"))
+    driver.push("version", told(VERSION))
+    driver.push("informationUri", told("https://docs.mutastic.io"))
+    driver.push("rules", std.json.Value.List { items: rules })
+    let tool = std.json.object()
+    tool.push("driver", driver.finish())
+    let root = std.json.object()
+    root.push("uri", told("file://${uri(top)}/"))
+    let bases = std.json.object()
+    bases.push("%SRCROOT%", root.finish())
+    let one = std.json.object()
+    one.push("tool", tool.finish())
+    one.push("originalUriBaseIds", bases.finish())
+    one.push("results", std.json.Value.List { items: results })
+    let runs = std.buf.new<std.json.Value>()
+    runs.push(one.finish())
+    let out = std.json.object()
+    out.push("$$schema", told("https://json.schemastore.org/sarif-2.1.0.json"))
+    out.push("version", told("2.1.0"))
+    out.push("runs", std.json.Value.List { items: runs })
+    out.finish()
+}
+
+priv fn sarif_result(run: Run, r: Result_, top: str, operators: [str]) -> std.json.Value {
+    let m = run.found.mutants[r.mutant]
+    let source = run.found.file_of(r.mutant)
+    let advice = advise(m, run.found.function_of(r.mutant), r.inputs)
+    let (range, _) = claim(m.site)
+    let (first, last) = (line_column(source.text, range.lo), line_column(source.text, range.hi))
+    let index: u64 = 0
+    for i in 0..operators.len() { if operators[i] == m.site.operator { index = i } }
+    let marked = std.json.object()
+    marked.push("startLine", std.json.Value.from_u64(first.0))
+    marked.push("startColumn", std.json.Value.from_u64(first.1))
+    if last.0 != first.0 { marked.push("endLine", std.json.Value.from_u64(last.0)) }
+    marked.push("endColumn", std.json.Value.from_u64(last.1))
+    let artifact = std.json.object()
+    artifact.push("uri", told(uri(from_top(run, top, source.path))))
+    artifact.push("uriBaseId", told("%SRCROOT%"))
+    let physical = std.json.object()
+    physical.push("artifactLocation", artifact.finish())
+    physical.push("region", marked.finish())
+    let location = std.json.object()
+    location.push("physicalLocation", physical.finish())
+    let locations = std.buf.new<std.json.Value>()
+    locations.push(location.finish())
+    let message = std.json.object()
+    message.push("text", told(no_marks(advice.headline)))
+    let prints = std.json.object()
+    prints.push("mutasticId/v1", told(m.id))
+    let more = std.json.object()
+    more.push("id", told(m.id))
+    more.push("status", told(r.status.name()))
+    more.push("change", told(advice.change))
+    let out = std.json.object()
+    out.push("ruleId", told(m.site.operator))
+    out.push("ruleIndex", std.json.Value.from_u64(index))
+    out.push("level", told(if r.status is .Survived { "warning" } else { "note" }))
+    out.push("message", message.finish())
+    out.push("locations", std.json.Value.List { items: locations })
+    out.push("partialFingerprints", prints.finish())
+    out.push("properties", more.finish())
+    out.finish()
+}
+
+/// A workflow command's message, with what would end it escaped.
+pub fn data(text: str) -> str { text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A") }
+/// A workflow command's property: its `:` and `,` too.
+pub fn property(text: str) -> str { data(text).replace(":", "%3A").replace(",", "%2C") }
+
+/// A `::warning` for each of the first misses, which GitHub shows on the pull request's lines.
+pub fn annotations(run: Run, top: str) -> str {
+    let out = ""
+    let all = findings(run, [])
+    for i in 0..std.num.min(ANNOTATED, all.len()) {
+        let r = run.results[all[i].first]
+        let m = run.found.mutants[r.mutant]
+        let at = from_top(run, top, run.found.file_of(r.mutant).path)
+        out.push("::warning file=${property(at)},line=${m.line},title=${property("mutastic: missed ${m.id}")}::${data(advise(m, run.found.function_of(r.mutant), r.inputs).headline)}\n")
+    }
+    out
+}
+
+/// The job summary: the verdict and score, the counts, and the first misses with where they are.
+pub fn summary(run: Run, v: Verdict, top: str) -> str {
+    let judged = if v.baseline is .Some(_) { "threshold not applied" } else { "threshold ${run.threshold}" }
+    let out = "### mutastic: ${if v.passed { "PASS" } else { "FAIL" }} · score ${percent(run.score())} ($judged)\n\n| Caught | Missed | Not covered | Timed out |\n|---|---|---|---|\n| ${run.count(.Killed)} | ${run.count(.Survived)} | ${run.count(.NoCoverage)} | ${run.count(.Timeout)} |\n"
+    let all = findings(run, [])
+    if all.len() == 0 { return out }
+    out.push("\n**Missed, most worth a test first**\n\n| Mutant | Where | No test checks |\n|---|---|---|\n")
+    let most = std.num.min(ANNOTATED, all.len())
+    for i in 0..most {
+        let r = run.results[all[i].first]
+        let m = run.found.mutants[r.mutant]
+        let at = from_top(run, top, run.found.file_of(r.mutant).path)
+        out.push("| `${m.id}` | `$at:${m.line}` | ${advise(m, run.found.function_of(r.mutant), r.inputs).headline.replace("|", "\\|")} |\n")
+    }
+    let more = run.count(.Survived) - most
+    if more > 0 { out.push("\nand $more more missed. `mutastic explain <id>` shows any one.\n") }
+    out
+}

@@ -14,7 +14,7 @@ pub const STRONGER: [str; 8] = [
 ]
 
 const CAPACITY: str = "arid: only sizes a collection's first allocation"
-const OUTPUT: str = "arid: only writes output"
+pub const OUTPUT: str = "arid: only writes output"
 
 /// What the walk of one function has found so far.
 struct Walk { sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: u64 = 0 }

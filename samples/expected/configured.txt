@@ -1,0 +1,12 @@
+$ mutastic run --format=full
+mutastic: 5 mutants to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 0 caught · 5 not covered · 6 skipped (6 ignored) (11)
+  Duration N
+     Tests  3 on blood N
+   Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
+  Left out  pricing.tests.shipping is free from the threshold: until the change lands
+     Score  0.0%  [FAIL] 5 missed or not covered, below the threshold of 80.
+exit 1

@@ -144,3 +144,72 @@ test "a word a shell would change is quoted" {
     assert mutastic.shell("shop") == "shop"
     assert mutastic.shell("my shop") != "my shop"
 }
+
+const CONFIGURED: str = "extends: ../mutastic.yaml # the team's\nrules:\n  - skip: shop.generated.**\n    reason: >-\n      written by\n      a generator\n  - mutate: shop.audit\n    arid: [mutastic:output]\n    reason: 'what the auditor reads'\noperators:\n  - stronger\n  - -mutastic/math\nexclude-tests:\n  - test: shop.tests.old\n    reason: until the change lands\ntimeout-ceiling: 2m\n"
+
+/// Why a `mutastic.yaml` is refused; empty when it's read.
+priv fn misread(text: str) -> str {
+    try { let _ = mutastic.config_of(text, "mutastic.yaml")?; "" } catch { mutastic.Failed { why, .. } => why }
+}
+
+test "mutastic.yaml is read key by key" {
+    let c = try { mutastic.config_of(CONFIGURED, "mutastic.yaml")? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    assert c.rules == [
+        mutastic.Rule { mutate: false, target: "shop.generated.**", reason: "written by a generator" }
+        mutastic.Rule { mutate: true, target: "shop.audit", reason: "what the auditor reads", arid: ["mutastic:output"] }
+    ]
+    assert c.operators == ["stronger", "-mutastic/math"]
+    assert c.exclude_tests == [mutastic.LeftOut { name: "shop.tests.old", reason: "until the change lands" }]
+    assert c.timeout_ceiling == .Some(120)
+    assert c.extends == .Some(("../mutastic.yaml", 1))
+}
+
+test "a line of mutastic.yaml that isn't understood is named" {
+    assert misread("rule:\n") == "mutastic.yaml line 1: rule: isn't a section. There's one called rules:."
+    assert misread("rules:\n  - skip: shop.a\noperators:\n") == "mutastic.yaml line 3: the rule `skip: shop.a` needs a `reason:` under it"
+    assert misread("rules:\n  - skip: shop.a\n") == "mutastic.yaml line 2: the rule `skip: shop.a` needs a `reason:` under it"
+    assert misread("rules:\n  - skpi: shop.a\n") == "mutastic.yaml line 2: skpi: isn't a rule. There's one called skip:."
+    assert misread("operators: [stronger]\n") == "mutastic.yaml line 1: operators: takes a list, an item a line under it:\n  operators:\n    - stronger"
+    assert misread("timeout-ceiling: 10\n") == "mutastic.yaml line 1: `timeout-ceiling:` takes a time above 0 with its unit, such as 10m, 90s or 2h, not 10"
+    assert misread("gate:\n  operators:\n") == "mutastic.yaml line 1: the Blood edition doesn't read gate: yet. Take it out to run"
+    assert misread("rules:\n  - skip: a\n    reason: b\n    arid: [mutastic:output]\n").starts_with("mutastic.yaml line 4: `arid:` goes on a `mutate:` rule")
+    assert misread("rules:\n  - mutate: a\n    arid: [mutastic:outptu]\n    reason: b\n") == "mutastic.yaml line 3: mutastic:outptu isn't an arid rule. There's one called mutastic:output."
+}
+
+priv fn covers(target: str, path: str) -> bool { mutastic.Rule { mutate: false, target: target.clone() }.covers(path) }
+
+test "a rule covers a function, or all that something holds" {
+    assert covers("shop.generated.**", "shop.generated.proto.Order.new")
+    assert covers("shop.*.Money", "shop.money.Money.add")
+    assert covers("shop.*", "shop.total")
+    assert covers("shop.Money.fmt", "shop.Money.fmt")
+    assert !covers("shop.*", "shop.money.Money.add")
+    assert !covers("shop.Money.fmt", "shop.Money.add")
+    assert !covers("shop.*.Money", "shop.a.b.Money.add")
+}
+
+test "a file's own say comes before that of the one it extends" {
+    let own = mutastic.Config { operators: ["stronger"], rules: [mutastic.Rule { mutate: false, target: "a", reason: "mine" }] }
+    let parent = mutastic.Config { operators: ["defaults"], rules: [mutastic.Rule { mutate: false, target: "b", reason: "theirs" }], timeout_ceiling: .Some(9) }
+    let both = own.over(parent)
+    assert both.operators == ["stronger"]
+    assert both.rules.map { r => r.target.clone() } == ["a", "b"]
+    assert both.timeout_ceiling == .Some(9)
+}
+
+test "a skip rule skips a function's mutants, with its reason" {
+    let found = try { shop("defaults")? } catch { mutastic.Failed { .. } => { assert false; return } }
+    mutastic.Config { rules: [mutastic.Rule { mutate: false, target: "shop.price", reason: "old" }] }.apply(mut found)
+    assert found.mutants.len() > 0
+    for m in found.mutants { if !(m.skipped ?? "").starts_with("twin") { assert m.skipped == .Some("user: old (rule `skip: shop.price`)") } }
+}
+
+test "a workflow command escapes what would end it" {
+    assert mutastic.data("50% of\r\nit") == "50%25 of%0D%0Ait"
+    assert mutastic.property("mutastic: missed m1, 50%") == "mutastic%3A missed m1%2C 50%25"
+}
+
+test "every operator says what it does, and what a miss means" {
+    for o in mutastic.DEFAULTS { assert mutastic.explains(o).contains(" A miss means ") }
+    for o in mutastic.STRONGER { assert mutastic.explains(o).contains(" A miss means ") }
+}

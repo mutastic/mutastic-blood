@@ -33,7 +33,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--no-suggestions", takes: .Nothing, shows: "", says: "Don't look for a test that catches each missed mutant" }
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
-        Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html, both split by a comma, or none; both unless set" }
+        Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
         Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, agent for a coding agent; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
         Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto or none" }
         Choice { name: "--top", takes: .Value, shows: "=N", says: "How many of the queue next shows, at most one a function and two a file; 1 unless set, at most 25" }
@@ -169,7 +169,7 @@ priv fn needs(name: str) -> str {
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set, defaults, stronger or all, or an operator's id"
         "--format" => "full or agent"
-        "--report" => "json, html or none"
+        "--report" => "json, html, sarif or none"
         _ => "see mutastic --help"
     }
 }

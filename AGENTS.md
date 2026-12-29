@@ -18,6 +18,7 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.
 - `mutastic/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command.
+- `mutastic/config.blood`: `mutastic.yaml`. `ci.blood`: SARIF, and what GitHub Actions is told.
 - `mutastic/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
 - `vendor/syntax`: Blood's parser, copied, with its `priv` fields made `pub`. Don't edit it
   otherwise: copy a newer one.

@@ -72,8 +72,28 @@ dist/mutastic run samples/pricing
 | `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
 | `mutastic mutants [DIR]` | List the mutants without running anything |
 
-`mutastic run --since` mutates only the lines you changed. `mutastic <command> --help` lists the
+`mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
+code scanning. On GitHub Actions a run marks the first misses on a pull request's lines. `mutastic <command> --help` lists the
 options.
+
+## Configuration
+
+`mutastic.yaml`, in the package or above it, in the other editions' format:
+
+```yaml
+rules:
+  - skip: shop.generated.**
+    reason: written by a code generator
+operators:
+  - stronger
+exclude-tests:
+  - test: shop.tests.old prices
+    reason: until the pricing change lands
+timeout-ceiling: 2m
+```
+
+`mutate:` takes back a skip mutastic makes itself, and `extends:` adds to another file. A line it
+doesn't understand is an error, never a guess.
 
 ## How it works
 
@@ -85,8 +105,8 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-`mutastic.yaml`, SARIF and GitHub annotations, the event stream, the coding agent gate, `init`,
-shards, `--confirm-catches` and `--kill-matrix`. The other editions have them, and this one will
+The event stream, the coding agent gate, `init`, shards, `--confirm-catches`, `--kill-matrix`, and
+`mutastic.yaml`'s `plugins:`, `filters:`, `gate:`, `build:` and `output:` rules. The other editions have them, and this one will
 too.
 
 ## Commit messages

@@ -329,6 +329,10 @@ pub struct Asked {
     pub lines: Option<Vec<Lines>> = .None
     /// Tests to leave out, each by its name or its namespace.
     pub excluded: Vec<str> = []
+    /// The same tests as the summary names them, each with its reason.
+    pub left_out: Vec<str> = []
+    /// The most seconds one mutant's tests may take: `timeout-ceiling:`.
+    pub ceiling: Option<u64> = .None
     /// Whether to say on stderr how the run goes.
     pub progress: bool = true
 }
@@ -341,6 +345,8 @@ pub struct Run {
     /// The tests, each with its file.
     pub tests: Vec<(str, str)>
     pub test_files: Vec<SourceFile>
+    /// The tests left out, each with why.
+    pub left_out: Vec<str>
     pub threshold: u64
     pub setup_ms: u64
     pub took_ms: u64
@@ -364,7 +370,7 @@ priv fn test_time(line: str) -> Option<(str, u64)> {
 }
 
 /// The tests' run with a mutant in: each in one process, stopped at the first that fails.
-priv fn run_one(slot: Slot, found: Found, index: u64, move covering: Vec<str>, times: Map<str, u64>) -> Result_ needs { std.sys.Fs, std.sys.Process } {
+priv fn run_one(slot: Slot, found: Found, index: u64, move covering: Vec<str>, times: Map<str, u64>, ceiling: Option<u64>) -> Result_ needs { std.sys.Fs, std.sys.Process } {
     let longest: u64 = 0
     let arguments: Vec<str> = ["--json", "test", "--exact", "--fail-fast"]
     for t in covering {
@@ -380,7 +386,8 @@ priv fn run_one(slot: Slot, found: Found, index: u64, move covering: Vec<str>, t
     let file = found.file_of(index)
     let edits = edits_for(found, [index], found.function_of(index).file)
     try { slot.write(file.path, edited(file.text, edits))? } catch { std.sys.IoError { .. } => { r.reason = "couldn't write the copy"; return r } }
-    let said = slot.blood(arguments, each * covering.len() + 60, false)
+    let most = each * covering.len() + 60
+    let said = slot.blood(arguments, std.num.min(most, ceiling ?? most), false)
     try { slot.write(file.path, file.text)? } catch { std.sys.IoError { .. } => { r.reason = "couldn't write the copy"; return r } }
     r.took_ms = said.took_ms
     let tests = tests_of(slot, said)
@@ -427,6 +434,7 @@ pub fn read_package(p: Project, operators: [str]) -> (Found, Vec<SourceFile>) ne
     let tests: Vec<SourceFile> = []
     for path in test_paths { tests.push(SourceFile { path: path.clone(), text: std.sys.Fs.read_text(std.path.join(p.dir(), path))? }) }
     let found = find(files, operators)
+    read_config(p)?.apply(mut found)
     skip_ignored(p.dir(), mut found)?
     (found, tests)
 }
@@ -614,7 +622,7 @@ pub fn run(asked: Asked) -> Run
     let (found, test_files) = read_package(p, asked.operators)?
     let among = chosen(found, asked)?
     let done = Run {
-        project: p.clone(), found: Found {}, results: [], tests: [], test_files, threshold: asked.threshold, setup_ms: 0, took_ms: 0, toolchain: "", started,
+        project: p.clone(), found: Found {}, results: [], tests: [], test_files, left_out: asked.left_out.clone(), threshold: asked.threshold, setup_ms: 0, took_ms: 0, toolchain: "", started,
     }
     let results: Vec<Result_> = []
     let live: Vec<u64> = []
@@ -675,7 +683,7 @@ pub fn run(asked: Asked) -> Run
             let n = next.fetch_add(1, .Relaxed)
             if n >= todo.len() { break }
             if n > 0 && n % 100 == 0 { tell(asked, "$n of ${todo.len()} run") }
-            out.push(run_one(s, found, todo[n].0, todo[n].1.clone(), times))
+            out.push(run_one(s, found, todo[n].0, todo[n].1.clone(), times, asked.ceiling))
         }
         out
     }

@@ -92,7 +92,7 @@ priv fn members_of(root: str, patterns: [str]) -> Vec<str> needs { std.sys.Fs } 
 }
 
 /// The nearest directory at or above `from` that holds `name`.
-priv fn above(from: str, name: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn above(from: str, name: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let dir = from.clone()
     loop {
         if std.sys.Fs.exists(std.path.join(dir, name))? { return .Some(dir) }

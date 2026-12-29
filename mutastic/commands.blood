@@ -42,18 +42,32 @@ priv fn progress(line: Line) -> bool needs { std.sys.Env } {
     (line.given("--progress") ?? std.sys.Env.var("MUTASTIC_PROGRESS") ?? "auto") != "none"
 }
 
+/// The operators `--operators` chooses, or else `mutastic.yaml`, or else the defaults.
+priv fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
+    if line.given("--operators") is .Some(given) { return operators_of(given)? }
+    if config.operators.len() == 0 { return operators_of("defaults")? }
+    // Each entry alone first, so that one that names no operator is said by its line.
+    for i in 0..config.operators.len() {
+        let _ = try { operators_of(config.operators[i])? } catch { Failed { why, .. } => { fail Failed { code: "config", why: why.replace("--operators has", "${config.operators_from[i]}: mutastic has") } } }
+    }
+    operators_of(std.text.join(config.operators, ","))?
+}
+
 /// What a command's options ask of a run.
-priv fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Failed } {
+priv fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
+    let config = read_config(p)?
     let out = Asked {
         project: p.clone(),
         typed: shell(line.dir),
-        operators: operators_of(line.given("--operators") ?? "defaults")?,
+        operators: operators_for(line, config)?,
+        ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
         workers: line.number("--workers", 2, 1, 64)?,
         progress: progress(line),
     }
     // Named as they are, not split at commas: a test's name may have some.
-    for o in line.options { if o.0 == "--exclude-tests" { out.excluded.push(o.1.clone()) } }
+    for t in config.exclude_tests { out.excluded.push(t.name.clone()); out.left_out.push("${t.name}: ${t.reason}") }
+    for o in line.options { if o.0 == "--exclude-tests" && !out.excluded.contains(o.1) { out.excluded.push(o.1.clone()); out.left_out.push("${o.1} (--exclude-tests)") } }
     if line.given("--only") is .Some(ids) {
         for id in ids.split(",") {
             if !is_id(id.trim()) { fail Failed { code: "option-value", why: "--only takes a mutant's id, an m and eight hex digits as a run prints them, not $id" } }
@@ -120,7 +134,7 @@ priv fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { st
 /// Writes the reports asked for, and says where they are.
 priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
     let kinds = (line.given("--report") ?? "json,html").split(",")
-    for k in kinds { if !(k == "json" || k == "html" || k == "none") { fail Failed { code: "option-value", why: "--report takes json, html, both split by a comma, or none, not $k" } } }
+    for k in kinds { if !(k == "json" || k == "html" || k == "sarif" || k == "none") { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $k" } } }
     let json = json_of(run, found)
     let base = if line.dir == "." { ".blood/mutastic" } else { std.path.join(line.dir, ".blood/mutastic") }
     let out: Vec<str> = []
@@ -133,6 +147,10 @@ priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs
         write_text("${work_dir(run.project)}/mutation.html", html_of(json))?
         out.push("$base/mutation.html")
     }
+    if kinds.contains("sarif") {
+        write_text("${work_dir(run.project)}/mutation.sarif", std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? "")?
+        out.push("$base/mutation.sarif")
+    }
     std.text.join(out, " · ")
 }
 
@@ -140,6 +158,18 @@ priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs
 priv fn settled(run: Run) -> bool {
     for r in run.results { if r.uncaught() || r.status is .RuntimeError { return false } }
     true
+}
+
+/// On GitHub Actions, unless `MUTASTIC_GITHUB` is `off`: the first misses on their lines, and the
+/// job's summary.
+priv fn tell_github(run: Run, v: Verdict) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Env.var("GITHUB_ACTIONS") != .Some("true") || std.sys.Env.var("MUTASTIC_GITHUB") == .Some("off") { return }
+    let top = top_of(run.project)?
+    std.sys.Stdio.write_out(annotations(run, top))?
+    let file = std.sys.Env.var("GITHUB_STEP_SUMMARY") ?? ""
+    if file.trim() == "" { return }
+    let before = if std.sys.Fs.exists(file)? { std.sys.Fs.read_text(file)? } else { "" }
+    write_text(file, "$before${summary(run, v, top)}")?
 }
 
 priv fn run_command(line: Line) -> u8
@@ -170,10 +200,11 @@ priv fn run_command(line: Line) -> u8
     let reports = write_reports(line, went, found)?
     let with = shown(line, move found)
     std.sys.Stdio.write_out(if agent { agent_run(went, verdict, with, reports, 10) } else { person_run(went, verdict, with, reports, 10) })?
+    tell_github(went, verdict)?
     if verdict.passed { 0 } else { 1 }
 }
 
-priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Failed } {
+priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
     let out = asked(line, p)?
     out.only = line.ids.clone()
     out.operators = operators_of("all")?
@@ -321,7 +352,7 @@ priv fn holds(found: Found, e: Entry) -> bool {
 
 priv fn mutants_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
     let p = project(line.dir)?
-    let (found, _) = read_package(p, operators_of(line.given("--operators") ?? "defaults")?)?
+    let (found, _) = read_package(p, operators_for(line, read_config(p)?)?)?
     let at: Option<Vec<Lines>> = if line.given("--at") is .Some(given) { .Some(lines_at(p, given)?) } else { .None }
     let out = ""
     for i in 0..found.mutants.len() {

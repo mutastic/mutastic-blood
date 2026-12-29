@@ -1,0 +1,41 @@
+$ mutastic run --format=full --report=sarif
+mutastic: 11 mutants to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+
+ Missed ───────────────────────────────────────────────
+
+ [✗ MISSED] no test checks discount() at total == 100
+    ┌─ pricing.blood:13
+    │
+ 12 │ pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
+ 13 │     if total >= 100 {
+    │              ^^ >= changed to >
+ 14 │         return total / 10
+    │
+    = mutant  - if total >= 100 {
+              + if total > 100 {
+    = operator  mutastic/boundary
+    = note: every test calls discount() away from the boundary
+            inputs seen: 40, 250 (none is 100)
+            covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
+    = help: test discount() with total = 100 and assert the result
+
+            // in pricing_tests.blood
+            test "discount at the edge, total 100" {
+                assert pricing.Pricing.new().discount(100) == 10 // today 10 · with this mutant 0
+            }
+            check today's value is the one you intend: the test pins what the code does now
+
+    done when  mutastic verify m70d30f81 . passes
+    reproduce  mutastic run --only=m70d30f81 .
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" .
+
+ hint: mutastic explain m70d30f81 .   (why no test catches it; then mutastic verify m70d30f81 . once one does)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 10 caught · ✗ 1 missed (11)
+  Duration N
+     Tests  3 on blood N
+   Reports  .blood/mutastic/mutation.sarif
+     Score  90.9%  [PASS] 1 missed, above the threshold of 80.
+exit 0

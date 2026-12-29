@@ -250,6 +250,7 @@ pub fn person_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) -
     out.push("\n     Files  ${files.len() - with_misses.len()} clean | ${with_misses.len()} with misses\n   Mutants  ${std.text.join(parts, " · ")} (${run.results.len()})\n")
     out.push("  Duration  ${run.took_ms / 1000}.${run.took_ms % 1000 / 100}s\n     Tests  ${run.tests.len()} on blood ${run.toolchain}\n")
     if reports != "" { out.push("   Reports  $reports\n") }
+    for i in 0..run.left_out.len() { out.push("${if i == 0 { "  Left out  " } else { "            " }}${run.left_out[i]}\n") }
     out.push("     Score  ${percent(run.score())}  ${judged(run, v)}\n")
     out
 }
