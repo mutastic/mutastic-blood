@@ -23,7 +23,7 @@ priv fn call_of(found: Found, f: Function) -> Option<(str, Vec<Parameter>)> {
     if numbers.len() == 0 { .None } else { .Some((on, numbers)) }
 }
 
-priv fn fits(n: Num, ty: str) -> bool {
+pub fn Num.fits(n: Num, ty: str) -> bool {
     let bits = std.num.parse_u64(ty[1..].clone()) ?? 64
     if ty.starts_with("u") { return !n.below && (bits == 64 || n.size < 1u64 << bits) }
     let half = 1u64 << (bits - 1)
@@ -32,7 +32,7 @@ priv fn fits(n: Num, ty: str) -> bool {
 
 /// The values to try: the constants on the line and either side of each, what the tests passed,
 /// then a few small numbers.
-priv fn values_near(line: str, seen: Vec<(str, Vec<Num>)>) -> Vec<Num> {
+pub fn values_near(line: str, seen: Vec<(str, Vec<Num>)>) -> Vec<Num> {
     let out: Vec<Num> = []
     let word = ""
     for i in 0..line.len() + 1 {
@@ -73,7 +73,7 @@ pub fn suggest(slot: Slot, found: Found, r: Result_) -> Option<Suggestion> needs
     let near = values_near(file.text.lines()[m.line - 1].clone(), r.inputs)
     for p in numbers {
         let more: Vec<Vec<Num>> = []
-        for t in tried { for n in near { if fits(n, p.ty) && more.len() < 200 { let v = t.clone(); v.push(n); more.push(v) } } }
+        for t in tried { for n in near { if n.fits(p.ty) && more.len() < 200 { let v = t.clone(); v.push(n); more.push(v) } } }
         tried = more
     }
     let calls = tried.map { v => "$on(${std.text.join(v.map { n => n.text() }, ", ")})" }

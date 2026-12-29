@@ -1,11 +1,11 @@
 #!/bin/sh
-# Writes the texts golden_tests.blood and stories_tests.blood in mutastic/ expect again, from what
+# Writes the texts golden_tests, stories_tests and tables_tests in mutastic/ expect again, from what
 # the code says now. Review the change as code: each is what someone reads.
 set -eu
 cd "$(dirname "$0")/.."
 exec python3 -I - <<'PY'
 import re, subprocess, pathlib
-for name in ["golden", "stories"]:
+for name in ["golden", "stories", "tables"]:
     path = pathlib.Path(f"mutastic/{name}_tests.blood")
     text = path.read_text()
     mark = "\n// Written by scripts/golden.sh.\n"

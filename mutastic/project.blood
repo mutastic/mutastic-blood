@@ -60,7 +60,7 @@ pub fn manifest(text: str) -> Manifest {
 }
 
 /// Each directory a workspace's `members` names: `core`, `apps/*` one level down, `pkg/**` at any.
-priv fn members_of(root: str, patterns: [str]) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn members_of(root: str, patterns: [str]) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<str> = []
     for p in patterns {
         if !p.ends_with("*") {

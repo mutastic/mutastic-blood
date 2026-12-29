@@ -654,7 +654,7 @@ pub fn has(list: [str], x: str) -> bool {
 /// Whether the body gives a parameter's name another value: with a `let`, `=`, `+=` or their like.
 priv fn rebinds(body: str, name: str) -> bool {
     for from in 0..body.len() {
-        if !body[from..].starts_with(name) { continue }
+        if !body.is_char_boundary(from) || !body[from..].starts_with(name) { continue }
         if from > 0 && (blood.lex_word_byte(body.byte(from - 1)) || body.byte(from - 1) == '.') { continue }
         if body[..from].ends_with("let ") { return true }
         let after = body[from + name.len()..].trim_start()

@@ -71,16 +71,28 @@ pub fn Rule.covers(rule: Rule, path: str) -> bool {
 /// `skip: shop.generated.**`, as it was written.
 pub fn Rule.written(rule: Rule) -> str { "${if rule.mutate { "mutate" } else if rule.output { "output" } else { "skip" }}: ${rule.target}" }
 
-/// A line without its comment: a `#` at the start, or after a space.
-priv fn bare(line: str) -> str {
-    for i in 0..line.len() { if line.byte(i) == '#' && (i == 0 || line.byte(i - 1) == ' ') { return line[..i].trim_end().clone() } }
+/// Whether a quote after this text opens a value: YAML has one start where nothing is before it.
+priv fn opens_a_value(before: str) -> bool { before == "" || before.ends_with(":") || before.ends_with("-") || before.ends_with("[") || before.ends_with(",") || before.ends_with("'") }
+
+/// A line without its comment: a `#` at the start, or after a space, and not in a quoted value.
+pub fn bare(line: str) -> str {
+    // The quote that opened the value being read, and closes it.
+    let quote: Option<u8> = .None
+    for i in 0..line.len() {
+        let b = line.byte(i)
+        if quote is .Some(q) { if b == q { quote = .None }; continue }
+        if b == '#' && (i == 0 || line.byte(i - 1) == ' ') { return line[..i].trim_end().clone() }
+        if (b == '"' || b == '\'') && opens_a_value(line[..i].trim_end()) && line[i + 1..].contains(line[i..i + 1]) { quote = .Some(b) }
+    }
     line.trim_end().clone()
 }
 
-/// A value, without the quotes around it.
+/// A value, without the quotes around it; between single ones, `''` is a quote.
 priv fn value_of(text: str) -> str {
     let v = text.trim()
-    if v.len() >= 2 && ((v.starts_with("\"") && v.ends_with("\"")) || (v.starts_with("'") && v.ends_with("'"))) { v[1..v.len() - 1].clone() } else { v.clone() }
+    if v.len() < 2 { return v.clone() }
+    let inside = v[1..v.len() - 1].clone()
+    if v.starts_with("\"") && v.ends_with("\"") { inside.clone() } else if v.starts_with("'") && v.ends_with("'") { inside.replace("''", "'") } else { v.clone() }
 }
 
 priv fn indent_of(line: str) -> u64 { line.len() - line.trim_start().len() }
@@ -101,7 +113,7 @@ priv fn folded(text: str, name: str) -> Vec<(u64, str)> fails { Failed } {
         if !(line.ends_with(": >") || line.ends_with(": >-") || line.ends_with(": >+")) { if line.trim() != "" { out.push((number, line)) }; continue }
         let words: Vec<str> = []
         while i < lines.len() && (lines[i].trim() == "" || indent_of(lines[i]) > indent_of(line)) {
-            let more = bare(lines[i]).trim().clone()
+            let more = lines[i].trim().clone()
             if more != "" { words.push(more) }
             i += 1
         }
@@ -113,7 +125,7 @@ priv fn folded(text: str, name: str) -> Vec<(u64, str)> fails { Failed } {
 }
 
 /// `90s`, `10m` or `2h`, in seconds.
-priv fn seconds_of(text: str) -> Option<u64> {
+pub fn seconds_of(text: str) -> Option<u64> {
     if text.len() < 2 { return .None }
     let unit: u64 = if text.ends_with("s") { 1 } else if text.ends_with("m") { 60 } else if text.ends_with("h") { 3600 } else { return .None }
     let digits = text[..text.len() - 1].clone()
@@ -124,7 +136,8 @@ priv fn seconds_of(text: str) -> Option<u64> {
 priv fn not_a_section(line: str) -> str {
     let key = line.split(":")[0].clone()
     if has(SECTIONS, key) {
-        let item = line[key.len() + 1..].trim().replace("[", "").replace("]", "")
+        let item = line[std.num.min(key.len() + 1, line.len())..].trim().replace("[", "").replace("]", "")
+        if item == "" { item = "…" }
         return "$key: takes a list, an item a line under it:\n  $key:\n    - $item"
     }
     match closest(key, SECTIONS.to_vec()) {
@@ -140,6 +153,11 @@ priv fn add_arid(mut rule: Rule, id: str, at: str) fails { Failed } {
         fail Failed { code: "config", why: "$at: ${if id == "" { "\"\"" } else { id }} isn't an arid rule$after" }
     }
     rule.arid.push(id.clone())
+}
+
+/// Refuses an `arid:` list that names no rule.
+priv fn named_some(rule: Rule, at: str) fails { Failed } {
+    if rule.arid.len() == 0 { fail Failed { code: "config", why: "$at: the rule `${rule.written()}` has an empty `arid:` list: name the rules to bring back, or leave `arid:` out to bring back every arid skip" } }
 }
 
 /// What a file says; `name` is how an error names it.
@@ -160,6 +178,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
         let starts = !line.starts_with(" ") || (listed && (item.starts_with("- skip:") || item.starts_with("- mutate:") || item.starts_with("- output:") || item.starts_with("- test:")))
         if starts && owed != "" { fail Failed { code: "config", why: "$at: $owed" } }
         if !line.starts_with(" ") {
+            if arid_under is .Some(_) { named_some(out.rules[out.rules.len() - 1], at)? }
             arid_under = .None
             if line.starts_with("extends:") {
                 if out.extends is .Some(_) { fail Failed { code: "config", why: "$at: a file extends one other file, once" } }
@@ -188,7 +207,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
         let last = out.rules.len()
         if section == "rules" && last > 0 {
             if arid_under is .Some(under) && listed && indent_of(line) > under { add_arid(mut out.rules[last - 1], value_of(item[2..]), at)?; continue }
-            if arid_under is .Some(_) && out.rules[last - 1].arid.len() == 0 { fail Failed { code: "config", why: "$at: the rule `${out.rules[last - 1].written()}` has an empty `arid:` list: name the rules to bring back, or leave `arid:` out to bring back every arid skip" } }
+            if arid_under is .Some(_) { named_some(out.rules[last - 1], at)? }
             arid_under = .None
             if item.starts_with("reason:") {
                 if owed == "" { fail Failed { code: "config", why: "$at: the rule `${out.rules[last - 1].written()}` has one `reason:`" } }
@@ -226,7 +245,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
                 let verb = entry.split(":")[0].clone()
                 if !(verb == "skip" || verb == "mutate" || verb == "output") || entry == verb {
                     let shape = "a rule is `- skip: <pattern>`, `- mutate: <pattern>` or `- output: <pattern>`, then `reason: …`"
-                    fail Failed { code: "config", why: match closest(verb, ["skip", "mutate", "output"]) { .Some(x) => "$at: $verb: isn't a rule. There's one called $x:.", .None => "$at: $shape" } }
+                    fail Failed { code: "config", why: match closest(verb, ["skip", "mutate", "output"]) { .Some(x) if x != verb => "$at: $verb: isn't a rule. There's one called $x:.", _ => "$at: $shape" } }
                 }
                 let rule = Rule { mutate: verb == "mutate", output: verb == "output", target: value_of(entry[verb.len() + 1..]) }
                 owed = "the rule `${rule.written()}` needs a `reason:` under it"
@@ -242,6 +261,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
         }
     }
     if owed != "" { fail Failed { code: "config", why: "$ended: $owed" } }
+    if arid_under is .Some(_) { named_some(out.rules[out.rules.len() - 1], ended)? }
     out
 }
 
