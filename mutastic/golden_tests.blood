@@ -138,6 +138,114 @@ priv fn events_said() -> str {
 }
 priv fn every_mutant_said() -> str { listed(RICH, "all") }
 
+/// Code of every shape Blood has, each part of it with a comparison of its own number: one that the
+/// walk missed would leave its number out of what's listed.
+const WIDE: str = "namespace a.b
+
+impl Show for Cart<u8> {
+    fn show(it: Cart<u8>) -> str { \"cart\" }
+    fn size(it: Cart<u8>) -> f64 { 0.0 }
+}
+
+pub fn Cart.new() -> Cart { Cart { n: 1 } }
+pub fn Cart.with(n: u64) -> Cart { Cart { n, ok: n > 1, ..base(n > 2) } }
+
+fn shapes<T>(a: T, move b: Vec<u64>, n: u64) -> Vec<bool> needs { std.sys.Fs } fails { Bad } {
+    let at = b[one(n > 3)]
+    let part = text[one(n > 4)..one(n > 5)]
+    let every = text[..]
+    let (x, y) = (n > 6, n > 7)
+    let .Some(z) = find(n > 8) else { return [n > 9] }
+    let made = [i > 10 for i in 0..one(n > 11) if i > 12]
+    let same = [n > 13; 4]
+    defer close(n > 14)
+    errdefer undo(n > 15)
+    for i in one(n > 16)..one(n > 17) { use(n > 18) }
+    for i in items(n > 19) { use(n > 20) }
+    b.push(n > 21)
+    use(try { risky(n > 22)? } catch { Bad { code } if n > 23 => n > 24, _ => { use(n > 25); n > 26 } })
+    provide { std.sys.Clock.Test, limit(n > 27) } { use(n > 28) }
+    provide { std.os.Unsafe } { use(n > 29); poke(n > 30) }
+    let shut = { v => v > 31 }
+    assert n > 32
+    let word = \"a $${n > 33}\"
+    if n > 34 && find(n > 35) is .Some(w) && w { use(!(n > 36)) } else if n > 37 { use(n > 38) } else { use(n > 39) }
+    while (n > 40 || n > 41) && (n > 42 || n > 43) { break }
+    if n > 44 || n > 45 || n > 46 { fail Bad { code: n > 47 } }
+    let kept = find(n > 48) ?? n > 49
+    let gone = find(n) ?? return []
+    rows[one(n > 50)].n += 1
+    rows[2].on = n > 51
+    let _ = b.pop()
+    let _ = find(n)?
+    let _ = n > 52
+    let one = n
+    log.info(n > 53)
+    std.Log.warn(n > 54)
+    let buf = std.bytes.Bytes.with_capacity(n + 55)
+    buf.reserve(n + 56)
+    match n { 1 if n > 57 => (), 2 => { use(n > 58) }, _ => use(n > 59) }
+    scope { fork { use(n > 60) } }
+    [n > 61]
+}
+
+pub fn joined(a: str) -> str {
+    let loud = a.to_upper()
+    loud = loud.trim_start().to_lower()
+    if loud.ends_with(\"x\") { return \"\" }
+    if (loud.all { c => c != 'q' }) { return loud }
+    // Rounded down, and up.
+    let n = (1.5).floor() + (2.5).ceil() // one
+        * 2.0
+    loud += \"$$n\"
+    loud.trim_end()
+}
+
+pub fn order(a: u64, b: u64) -> std.Ordering { if a < b { .Less } else if a == b { .Equal } else { a.cmp(b) } }
+pub fn view_of(a: Vec<u64>) -> view Vec<u64> { if a.len() == 0 { [] } else { a } }
+pub fn none(a: u64) -> Option<u64> { if a <= 1 { .None } else { find(a) } }
+pub fn half(a: f32) -> f32 { a / 2.0 }
+pub fn off() -> bool { false }
+pub fn on() -> bool { true }
+pub fn nothing() {}
+pub fn bits(a: u64, b: u64) -> u64 { a -= b; b *= a | 1; a /= b ^ 2; a = a*-b; (a % 3) }
+pub fn early(a: i32) -> i32 { if a == 0 { return 0 }; -1 }
+"
+
+/// Each function of a file as it's declared: how a test could call it, and which of its parameters
+/// keep what they were given.
+priv fn declared_said() -> str {
+    let found = mutastic.find([("a.blood", WIDE.clone())], mutastic.operators_of("all") ?? [])
+    let out = ""
+    for f in found.functions {
+        let takes = std.text.join(f.parameters.map { p => "${p.name}: ${p.ty}" }, ", ")
+        out.push("${f.path} (${f.name}, in ${f.ns}) from ${f.span.lo} to ${f.span.hi}, inside from ${f.body_open}: ($takes) -> ${f.returns}; numbers ${std.text.join(f.numbers(), " ")}; keeps ${std.text.join(f.inputs, " ")}${if f.public { "; public" } else { "" }}${if f.plain { "; plain" } else { "" }}\n")
+    }
+    "${out}made by ${std.text.join(found.news, " ")}; ${found.in_unsafe} in unsafe\n"
+}
+priv fn every_shape_said() -> str { listed(WIDE, "all") }
+
+/// The code as its copy has it when what the tests reach is recorded, with one function left out.
+priv fn recorded_said() -> str {
+    let found = mutastic.find([("a.blood", RICH.clone()), ("b.blood", WIDE.clone())], mutastic.operators_of("all") ?? [])
+    let none: Set<u64> = Set.new()
+    let off: Set<u64> = Set.new()
+    for i in 0..found.functions.len() { if found.functions[i].name == "joined" { let _ = off.insert(i) } }
+    "${mutastic.edited(RICH, mutastic.recording(found, 0, 0, none))}${mutastic.edited(WIDE, mutastic.recording(found, 1, 1000, off))}"
+}
+
+/// What a card says of each mutant, with some inputs seen.
+priv fn advice_said() -> str {
+    let found = mutastic.find([("a.blood", RICH.clone())], mutastic.operators_of("all") ?? [])
+    let seen: Vec<(str, Vec<mutastic.Num>)> = [("n", [mutastic.Num { below: false, size: 3 }, mutastic.Num { below: false, size: 5 }]), ("rate", [mutastic.Num { below: true, size: 2 }])]
+    let out = ""
+    for i in 0..found.mutants.len() {
+        let a = mutastic.advise(found.mutants[i], found.function_of(i), seen)
+        out.push("${a.change} | ${a.headline} | ${std.text.join(a.notes, " / ")} | ${a.help}\n")
+    }
+    out
+}
+
 // Written by scripts/golden.sh.
 
 const AGENT: str = "mutastic: FAIL · score 50.0% (threshold 80; 66.7% where tests reach) · 2 missed, 2 not covered, 4 caught of 8 mutants (1 more skipped)
@@ -471,3 +579,674 @@ const EVERY_MUTANT: str = "6:8 mutastic/remove-conditional `n == 0 || cart.items
 39:23 mutastic/remove-discarded-call `let _ = dbg(n)` -> `` (arid: only writes output)
 "
 test "every mutant" { assert every_mutant_said() == EVERY_MUTANT }
+
+const DECLARED: str = "a.b.Cart.show (show, in a.b) from 44 to 83, inside from 74: (it: Cart<u8>) -> str; numbers ; keeps it; public; plain
+a.b.Cart.size (size, in a.b) from 88 to 124, inside from 118: (it: Cart<u8>) -> f64; numbers ; keeps it; public; plain
+a.b.Cart.with (with, in a.b) from 172 to 245, inside from 206: (n: u64) -> Cart; numbers n; keeps n; public; plain
+a.b.shapes (shapes, in a.b) from 247 to 1776, inside from 341: (a: T, b: Vec<u64>, n: u64) -> Vec<bool>; numbers n; keeps n; public
+a.b.joined (joined, in a.b) from 1778 to 2099, inside from 1808: (a: str) -> str; numbers ; keeps a; public; plain
+a.b.order (order, in a.b) from 2101 to 2212, inside from 2147: (a: u64, b: u64) -> std.Ordering; numbers a b; keeps a b; public; plain
+a.b.view_of (view_of, in a.b) from 2213 to 2295, inside from 2259: (a: Vec<u64>) -> view Vec<u64>; numbers ; keeps a; public; plain
+a.b.none (none, in a.b) from 2296 to 2371, inside from 2332: (a: u64) -> Option<u64>; numbers a; keeps a; public; plain
+a.b.half (half, in a.b) from 2372 to 2410, inside from 2400: (a: f32) -> f32; numbers ; keeps a; public; plain
+a.b.off (off, in a.b) from 2411 to 2441, inside from 2433: () -> bool; numbers ; keeps ; public; plain
+a.b.on (on, in a.b) from 2442 to 2470, inside from 2463: () -> bool; numbers ; keeps ; public; plain
+a.b.bits (bits, in a.b) from 2491 to 2579, inside from 2527: (a: u64, b: u64) -> u64; numbers a b; keeps ; public; plain
+a.b.early (early, in a.b) from 2580 to 2638, inside from 2609: (a: i32) -> i32; numbers a; keeps a; public; plain
+made by a.b.Cart.new; 7 in unsafe
+"
+test "declared" { assert declared_said() == DECLARED }
+
+const EVERY_SHAPE: str = "4:36 mutastic/return-value `\"cart\"` -> `\"\"`
+5:36 mutastic/return-value `0.0` -> `1.0`
+9:52 mutastic/boundary `n > 1` -> `n >= 1`
+9:52 mutastic/comparison `n > 1` -> `n != 1`
+9:52 mutastic/other-comparison `n > 1` -> `n <= 1`
+9:66 mutastic/boundary `n > 2` -> `n >= 2`
+9:66 mutastic/comparison `n > 2` -> `n != 2`
+9:66 mutastic/other-comparison `n > 2` -> `n <= 2`
+12:22 mutastic/boundary `n > 3` -> `n >= 3`
+12:22 mutastic/comparison `n > 3` -> `n != 3`
+12:22 mutastic/other-comparison `n > 3` -> `n <= 3`
+13:27 mutastic/boundary `n > 4` -> `n >= 4`
+13:27 mutastic/comparison `n > 4` -> `n != 4`
+13:27 mutastic/other-comparison `n > 4` -> `n <= 4`
+13:39 mutastic/boundary `n > 5` -> `n >= 5`
+13:39 mutastic/comparison `n > 5` -> `n != 5`
+13:39 mutastic/other-comparison `n > 5` -> `n <= 5`
+15:21 mutastic/boundary `n > 6` -> `n >= 6`
+15:21 mutastic/comparison `n > 6` -> `n != 6`
+15:21 mutastic/other-comparison `n > 6` -> `n <= 6`
+15:28 mutastic/boundary `n > 7` -> `n >= 7`
+15:28 mutastic/comparison `n > 7` -> `n != 7`
+15:28 mutastic/other-comparison `n > 7` -> `n <= 7`
+16:27 mutastic/boundary `n > 8` -> `n >= 8`
+16:27 mutastic/comparison `n > 8` -> `n != 8`
+16:27 mutastic/other-comparison `n > 8` -> `n <= 8`
+16:46 mutastic/return-value `[n > 9]` -> `[]`
+16:49 mutastic/boundary `n > 9` -> `n >= 9`
+16:49 mutastic/comparison `n > 9` -> `n != 9`
+16:49 mutastic/other-comparison `n > 9` -> `n <= 9`
+17:19 mutastic/boundary `i > 10` -> `i >= 10`
+17:19 mutastic/comparison `i > 10` -> `i != 10`
+17:19 mutastic/other-comparison `i > 10` -> `i <= 10`
+17:42 mutastic/boundary `n > 11` -> `n >= 11`
+17:42 mutastic/comparison `n > 11` -> `n != 11`
+17:42 mutastic/other-comparison `n > 11` -> `n <= 11`
+17:53 mutastic/boundary `i > 12` -> `i >= 12`
+17:53 mutastic/comparison `i > 12` -> `i != 12`
+17:53 mutastic/other-comparison `i > 12` -> `i <= 12`
+18:19 mutastic/boundary `n > 13` -> `n >= 13`
+18:19 mutastic/comparison `n > 13` -> `n != 13`
+18:19 mutastic/other-comparison `n > 13` -> `n <= 13`
+19:19 mutastic/boundary `n > 14` -> `n >= 14`
+19:19 mutastic/comparison `n > 14` -> `n != 14`
+19:19 mutastic/other-comparison `n > 14` -> `n <= 14`
+20:21 mutastic/boundary `n > 15` -> `n >= 15`
+20:21 mutastic/comparison `n > 15` -> `n != 15`
+20:21 mutastic/other-comparison `n > 15` -> `n <= 15`
+21:20 mutastic/boundary `n > 16` -> `n >= 16`
+21:20 mutastic/comparison `n > 16` -> `n != 16`
+21:20 mutastic/other-comparison `n > 16` -> `n <= 16`
+21:33 mutastic/boundary `n > 17` -> `n >= 17`
+21:33 mutastic/comparison `n > 17` -> `n != 17`
+21:33 mutastic/other-comparison `n > 17` -> `n <= 17`
+21:41 mutastic/remove-void-call `use(n > 18)` -> ``
+21:47 mutastic/boundary `n > 18` -> `n >= 18`
+21:47 mutastic/comparison `n > 18` -> `n != 18`
+21:47 mutastic/other-comparison `n > 18` -> `n <= 18`
+22:22 mutastic/boundary `n > 19` -> `n >= 19`
+22:22 mutastic/comparison `n > 19` -> `n != 19`
+22:22 mutastic/other-comparison `n > 19` -> `n <= 19`
+22:30 mutastic/remove-void-call `use(n > 20)` -> ``
+22:36 mutastic/boundary `n > 20` -> `n >= 20`
+22:36 mutastic/comparison `n > 20` -> `n != 20`
+22:36 mutastic/other-comparison `n > 20` -> `n <= 20`
+23:5 mutastic/remove-void-call `b.push(n > 21)` -> ``
+23:14 mutastic/boundary `n > 21` -> `n >= 21`
+23:14 mutastic/comparison `n > 21` -> `n != 21`
+23:14 mutastic/other-comparison `n > 21` -> `n <= 21`
+24:5 mutastic/remove-void-call `use(try { risky(n > 22)? } catch { Bad { code } if n > 23 => n > 24, _ => { use(n > 25); n > 26 } })` -> ``
+24:23 mutastic/boundary `n > 22` -> `n >= 22`
+24:23 mutastic/comparison `n > 22` -> `n != 22`
+24:23 mutastic/other-comparison `n > 22` -> `n <= 22`
+24:56 mutastic/remove-conditional `n > 23` -> `true`
+24:56 mutastic/remove-conditional `n > 23` -> `false`
+24:58 mutastic/boundary `n > 23` -> `n >= 23`
+24:58 mutastic/comparison `n > 23` -> `n != 23`
+24:58 mutastic/other-comparison `n > 23` -> `n <= 23`
+24:68 mutastic/boundary `n > 24` -> `n >= 24`
+24:68 mutastic/comparison `n > 24` -> `n != 24`
+24:68 mutastic/other-comparison `n > 24` -> `n <= 24`
+24:81 mutastic/remove-void-call `use(n > 25)` -> ``
+24:87 mutastic/boundary `n > 25` -> `n >= 25`
+24:87 mutastic/comparison `n > 25` -> `n != 25`
+24:87 mutastic/other-comparison `n > 25` -> `n <= 25`
+24:96 mutastic/boundary `n > 26` -> `n >= 26`
+24:96 mutastic/comparison `n > 26` -> `n != 26`
+24:96 mutastic/other-comparison `n > 26` -> `n <= 26`
+25:43 mutastic/boundary `n > 27` -> `n >= 27`
+25:43 mutastic/comparison `n > 27` -> `n != 27`
+25:43 mutastic/other-comparison `n > 27` -> `n <= 27`
+25:59 mutastic/boundary `n > 28` -> `n >= 28`
+25:59 mutastic/comparison `n > 28` -> `n != 28`
+25:59 mutastic/other-comparison `n > 28` -> `n <= 28`
+27:25 mutastic/boundary `v > 31` -> `v >= 31`
+27:25 mutastic/comparison `v > 31` -> `v != 31`
+27:25 mutastic/other-comparison `v > 31` -> `v <= 31`
+30:8 mutastic/remove-conditional `n > 34 && find(n > 35) is .Some(w) && w` -> `n > 34 && find(n > 35) is .Some(w) && w && false`
+30:10 mutastic/boundary `n > 34` -> `n >= 34`
+30:10 mutastic/comparison `n > 34` -> `n != 34`
+30:10 mutastic/other-comparison `n > 34` -> `n <= 34`
+30:25 mutastic/boundary `n > 35` -> `n >= 35`
+30:25 mutastic/comparison `n > 35` -> `n != 35`
+30:25 mutastic/other-comparison `n > 35` -> `n <= 35`
+30:50 mutastic/remove-void-call `use(!(n > 36))` -> ``
+30:58 mutastic/boundary `n > 36` -> `n >= 36`
+30:58 mutastic/comparison `n > 36` -> `n != 36`
+30:58 mutastic/other-comparison `n > 36` -> `n <= 36`
+30:75 mutastic/remove-conditional `n > 37` -> `true`
+30:75 mutastic/remove-conditional `n > 37` -> `false`
+30:77 mutastic/boundary `n > 37` -> `n >= 37`
+30:77 mutastic/comparison `n > 37` -> `n != 37`
+30:77 mutastic/other-comparison `n > 37` -> `n <= 37`
+30:84 mutastic/remove-void-call `use(n > 38)` -> ``
+30:90 mutastic/boundary `n > 38` -> `n >= 38`
+30:90 mutastic/comparison `n > 38` -> `n != 38`
+30:90 mutastic/other-comparison `n > 38` -> `n <= 38`
+30:105 mutastic/remove-void-call `use(n > 39)` -> ``
+30:111 mutastic/boundary `n > 39` -> `n >= 39`
+30:111 mutastic/comparison `n > 39` -> `n != 39`
+30:111 mutastic/other-comparison `n > 39` -> `n <= 39`
+31:11 mutastic/remove-conditional `(n > 40 || n > 41) && (n > 42 || n > 43)` -> `false`
+31:14 mutastic/boundary `n > 40` -> `n >= 40`
+31:14 mutastic/comparison `n > 40` -> `n != 40`
+31:14 mutastic/other-comparison `n > 40` -> `n <= 40`
+31:19 mutastic/logical-connector `n > 40 || n > 41` -> `n > 40 && n > 41`
+31:24 mutastic/boundary `n > 41` -> `n >= 41`
+31:24 mutastic/comparison `n > 41` -> `n != 41`
+31:24 mutastic/other-comparison `n > 41` -> `n <= 41`
+31:30 mutastic/logical-connector `(n > 40 || n > 41) && (n > 42 || n > 43)` -> `(n > 40 || n > 41) || (n > 42 || n > 43)`
+31:36 mutastic/boundary `n > 42` -> `n >= 42`
+31:36 mutastic/comparison `n > 42` -> `n != 42`
+31:36 mutastic/other-comparison `n > 42` -> `n <= 42`
+31:41 mutastic/logical-connector `n > 42 || n > 43` -> `n > 42 && n > 43`
+31:46 mutastic/boundary `n > 43` -> `n >= 43`
+31:46 mutastic/comparison `n > 43` -> `n != 43`
+31:46 mutastic/other-comparison `n > 43` -> `n <= 43`
+32:8 mutastic/remove-conditional `n > 44 || n > 45 || n > 46` -> `true`
+32:8 mutastic/remove-conditional `n > 44 || n > 45 || n > 46` -> `false`
+32:10 mutastic/boundary `n > 44` -> `n >= 44`
+32:10 mutastic/comparison `n > 44` -> `n != 44`
+32:10 mutastic/other-comparison `n > 44` -> `n <= 44`
+32:15 mutastic/logical-connector `n > 44 || n > 45` -> `n > 44 && n > 45`
+32:20 mutastic/boundary `n > 45` -> `n >= 45`
+32:20 mutastic/comparison `n > 45` -> `n != 45`
+32:20 mutastic/other-comparison `n > 45` -> `n <= 45`
+32:25 mutastic/logical-connector `n > 44 || n > 45 || n > 46` -> `n > 44 || n > 45 && n > 46`
+32:30 mutastic/boundary `n > 46` -> `n >= 46`
+32:30 mutastic/comparison `n > 46` -> `n != 46`
+32:30 mutastic/other-comparison `n > 46` -> `n <= 46`
+32:56 mutastic/boundary `n > 47` -> `n >= 47`
+32:56 mutastic/comparison `n > 47` -> `n != 47`
+32:56 mutastic/other-comparison `n > 47` -> `n <= 47`
+33:16 optional/always-default `find(n > 48) ?? n > 49` -> `n > 49`
+33:23 mutastic/boundary `n > 48` -> `n >= 48`
+33:23 mutastic/comparison `n > 48` -> `n != 48`
+33:23 mutastic/other-comparison `n > 48` -> `n <= 48`
+33:34 mutastic/boundary `n > 49` -> `n >= 49`
+33:34 mutastic/comparison `n > 49` -> `n != 49`
+33:34 mutastic/other-comparison `n > 49` -> `n <= 49`
+35:5 mutastic/remove-field-write `rows[one(n > 50)].n += 1` -> ``
+35:16 mutastic/boundary `n > 50` -> `n >= 50`
+35:16 mutastic/comparison `n > 50` -> `n != 50`
+35:16 mutastic/other-comparison `n > 50` -> `n <= 50`
+35:25 mutastic/math `rows[one(n > 50)].n += 1` -> `rows[one(n > 50)].n -= 1`
+36:5 mutastic/remove-field-write `rows[2].on = n > 51` -> ``
+36:20 mutastic/boundary `n > 51` -> `n >= 51`
+36:20 mutastic/comparison `n > 51` -> `n != 51`
+36:20 mutastic/other-comparison `n > 51` -> `n <= 51`
+37:5 mutastic/remove-discarded-call `let _ = b.pop()` -> ``
+38:5 mutastic/remove-discarded-call `let _ = find(n)?` -> ``
+39:15 mutastic/boundary `n > 52` -> `n >= 52`
+39:15 mutastic/comparison `n > 52` -> `n != 52`
+39:15 mutastic/other-comparison `n > 52` -> `n <= 52`
+41:5 mutastic/remove-void-call `log.info(n > 53)` -> `` (arid: only writes output)
+41:16 mutastic/boundary `n > 53` -> `n >= 53`
+41:16 mutastic/comparison `n > 53` -> `n != 53`
+41:16 mutastic/other-comparison `n > 53` -> `n <= 53`
+42:5 mutastic/remove-void-call `std.Log.warn(n > 54)` -> `` (arid: only writes output)
+42:20 mutastic/boundary `n > 54` -> `n >= 54`
+42:20 mutastic/comparison `n > 54` -> `n != 54`
+42:20 mutastic/other-comparison `n > 54` -> `n <= 54`
+43:47 mutastic/math `n + 55` -> `n - 55` (arid: only sizes a collection's first allocation)
+43:47 mutastic/other-arithmetic `n + 55` -> `n * 55` (arid: only sizes a collection's first allocation)
+44:5 mutastic/remove-void-call `buf.reserve(n + 56)` -> `` (arid: only sizes a collection's first allocation)
+44:19 mutastic/math `n + 56` -> `n - 56` (arid: only sizes a collection's first allocation)
+44:19 mutastic/other-arithmetic `n + 56` -> `n * 56` (arid: only sizes a collection's first allocation)
+45:20 mutastic/remove-conditional `n > 57` -> `true`
+45:20 mutastic/remove-conditional `n > 57` -> `false`
+45:22 mutastic/boundary `n > 57` -> `n >= 57`
+45:22 mutastic/comparison `n > 57` -> `n != 57`
+45:22 mutastic/other-comparison `n > 57` -> `n <= 57`
+45:41 mutastic/remove-void-call `use(n > 58)` -> ``
+45:47 mutastic/boundary `n > 58` -> `n >= 58`
+45:47 mutastic/comparison `n > 58` -> `n != 58`
+45:47 mutastic/other-comparison `n > 58` -> `n <= 58`
+45:67 mutastic/boundary `n > 59` -> `n >= 59`
+45:67 mutastic/comparison `n > 59` -> `n != 59`
+45:67 mutastic/other-comparison `n > 59` -> `n <= 59`
+46:26 mutastic/boundary `n > 60` -> `n >= 60`
+46:26 mutastic/comparison `n > 60` -> `n != 60`
+46:26 mutastic/other-comparison `n > 60` -> `n <= 60`
+47:5 mutastic/return-value `[n > 61]` -> `[]`
+47:8 mutastic/boundary `n > 61` -> `n >= 61`
+47:8 mutastic/comparison `n > 61` -> `n != 61`
+47:8 mutastic/other-comparison `n > 61` -> `n <= 61`
+51:18 library/swap-string `to_upper` -> `to_lower`
+52:5 mutastic/remove-assignment `loud = loud.trim_start().to_lower()` -> ``
+52:17 library/swap-string `trim_start` -> `trim_end`
+52:30 library/swap-string `to_lower` -> `to_upper`
+53:8 mutastic/remove-conditional `loud.ends_with(\"x\")` -> `true`
+53:8 mutastic/remove-conditional `loud.ends_with(\"x\")` -> `false`
+53:13 library/swap-string `ends_with` -> `starts_with`
+54:8 mutastic/remove-conditional `(loud.all { c => c != 'q' })` -> `true`
+54:8 mutastic/remove-conditional `(loud.all { c => c != 'q' })` -> `false`
+54:14 stream/swap-match `all` -> `any`
+54:27 mutastic/other-comparison `c != 'q'` -> `c == 'q'`
+54:46 mutastic/return-value `loud` -> `\"\"`
+56:19 library/swap-math `floor` -> `ceil`
+56:27 mutastic/math `(1.5).floor() + (2.5).ceil() // one
+        * 2.0` -> `(1.5).floor() - (2.5).ceil() // one
+        * 2.0`
+56:27 mutastic/other-arithmetic `(1.5).floor() + (2.5).ceil() // one
+        * 2.0` -> `(1.5).floor() * (2.5).ceil() // one
+        * 2.0`
+56:35 library/swap-math `ceil` -> `floor`
+57:9 mutastic/math `(2.5).ceil() // one
+        * 2.0` -> `(2.5).ceil() // one
+        / 2.0`
+57:9 mutastic/other-arithmetic `(2.5).ceil() // one
+        * 2.0` -> `(2.5).ceil() // one
+        + 2.0`
+58:5 mutastic/remove-assignment `loud += \"$$n\"` -> ``
+58:10 mutastic/math `loud += \"$$n\"` -> `loud -= \"$$n\"`
+59:5 mutastic/return-value `loud.trim_end()` -> `\"\"`
+59:10 library/swap-string `trim_end` -> `trim_start`
+62:51 mutastic/remove-conditional `a < b` -> `true`
+62:51 mutastic/remove-conditional `a < b` -> `false`
+62:53 mutastic/boundary `a < b` -> `a <= b`
+62:53 mutastic/comparison `a < b` -> `a != b`
+62:53 mutastic/other-comparison `a < b` -> `a >= b`
+62:59 mutastic/return-value `.Less` -> `.Equal`
+62:75 mutastic/remove-conditional `a == b` -> `true`
+62:75 mutastic/remove-conditional `a == b` -> `false`
+62:77 mutastic/other-comparison `a == b` -> `a != b`
+62:100 mutastic/return-value `a.cmp(b)` -> `.Equal`
+63:51 mutastic/remove-conditional `a.len() == 0` -> `true`
+63:51 mutastic/remove-conditional `a.len() == 0` -> `false`
+63:59 mutastic/other-comparison `a.len() == 0` -> `a.len() != 0`
+63:78 mutastic/return-value `a` -> `[]`
+64:41 mutastic/remove-conditional `a <= 1` -> `true`
+64:41 mutastic/remove-conditional `a <= 1` -> `false`
+64:43 mutastic/boundary `a <= 1` -> `a < 1`
+64:43 mutastic/comparison `a <= 1` -> `a == 1`
+64:43 mutastic/other-comparison `a <= 1` -> `a > 1`
+64:65 mutastic/return-value `find(a)` -> `.None`
+65:30 mutastic/return-value `a / 2.0` -> `0.0`
+65:32 mutastic/math `a / 2.0` -> `a * 2.0`
+65:32 mutastic/other-arithmetic `a / 2.0` -> `a % 2.0`
+66:24 mutastic/return-value `false` -> `true`
+66:24 mutastic/boolean-constant `false` -> `true` (twin: same as)
+67:23 mutastic/return-value `true` -> `false`
+67:23 mutastic/boolean-constant `true` -> `false` (twin: same as)
+69:38 mutastic/remove-assignment `a -= b` -> ``
+69:40 mutastic/math `a -= b` -> `a += b`
+69:46 mutastic/remove-assignment `b *= a | 1` -> ``
+69:48 mutastic/math `b *= a | 1` -> `b /= a | 1`
+69:53 mutastic/bitwise `a | 1` -> `a & 1`
+69:53 mutastic/bitwise `a | 1` -> `a ^ 1`
+69:58 mutastic/remove-assignment `a /= b ^ 2` -> ``
+69:60 mutastic/math `a /= b ^ 2` -> `a *= b ^ 2`
+69:65 mutastic/bitwise `b ^ 2` -> `b & 2`
+69:65 mutastic/bitwise `b ^ 2` -> `b | 2`
+69:70 mutastic/remove-assignment `a = a*-b` -> ``
+69:75 mutastic/math `a*-b` -> `a/-b`
+69:75 mutastic/other-arithmetic `a*-b` -> `a+-b`
+69:76 mutastic/remove-negation `-b` -> `b`
+69:80 mutastic/return-value `(a % 3)` -> `0`
+69:83 mutastic/other-arithmetic `a % 3` -> `a / 3`
+70:34 mutastic/remove-conditional `a == 0` -> `true`
+70:34 mutastic/remove-conditional `a == 0` -> `false`
+70:36 mutastic/other-comparison `a == 0` -> `a != 0`
+70:50 mutastic/return-value `0` -> `1`
+70:55 mutastic/return-value `-1` -> `0`
+"
+test "every shape" { assert every_shape_said() == EVERY_SHAPE }
+
+const RECORDED: str = "namespace a
+
+pub struct Cart { pub items: Vec<u64> = [], pub note: Option<str> = .None, pub count: u64 = 0 }
+
+pub fn Cart.add(mut cart: Cart, n: u64, gift: bool) -> bool {
+dbg(7778000000000000000u64)
+dbg(n)
+
+    dbg(7777000000000000001u64)
+if dbg(7777000000000000002u64) == 7777000000000000002u64 && (n == 0 || dbg(7777000000000000003u64) == 7777000000000000003u64 && cart.items.len() > 9) { dbg(7777000000000000004u64)
+return false }
+    dbg(7777000000000000005u64)
+cart.items.push(n)
+    dbg(7777000000000000006u64)
+cart.count += n * 2 - 1
+    dbg(7777000000000000007u64)
+if dbg(7777000000000000008u64) == 7777000000000000008u64 && !gift && dbg(7777000000000000009u64) == 7777000000000000009u64 && n < 5 { dbg(7777000000000000010u64)
+cart.note = .Some(\"small\") }
+    dbg(7777000000000000011u64)
+let _ = cart.items.pop()
+    dbg(7777000000000000000u64)
+true
+}
+
+pub fn total(items: [u64], rate: i64) -> i64 {
+dbg(7778000000000000001u64)
+dbg(rate)
+
+    dbg(7777000000000000017u64)
+let sum: i64 = -rate
+    dbg(7777000000000000018u64)
+for x in items {
+        dbg(7777000000000000019u64)
+if dbg(7777000000000000020u64) == 7777000000000000020u64 && x % 2 != 0 { dbg(7777000000000000021u64)
+continue }
+        dbg(7777000000000000022u64)
+sum += x.to_i64() / 3
+    }
+    dbg(7777000000000000023u64)
+while dbg(7777000000000000024u64) == 7777000000000000024u64 && sum > 100 { dbg(7777000000000000025u64)
+sum -= 10 }
+    dbg(7777000000000000012u64)
+match rate {
+        0 => { dbg(7777000000000000013u64)
+7
+}
+        1 | 2 => { dbg(7777000000000000014u64)
+sum
+}
+        _ if rate >= 50 => { dbg(7777000000000000015u64)
+sum & 3
+}
+        _ => { dbg(7777000000000000016u64)
+-sum - -(rate + 1) - -2
+}
+    }
+}
+
+pub fn name(s: str, o: Option<str>) -> str {
+dbg(7778000000000000002u64)
+
+    dbg(7777000000000000029u64)
+let shown = o ?? \"none\"
+    dbg(7777000000000000030u64)
+let kept = [1u64, 2, 3].filter { x => dbg(7777000000000000031u64)
+x <= 2 }
+    dbg(7777000000000000032u64)
+if dbg(7777000000000000033u64) == 7777000000000000033u64 && kept.len() == 2 && dbg(7777000000000000034u64) == 7777000000000000034u64 && s.starts_with(\"a\") { dbg(7777000000000000035u64)
+return s.trim().clone() }
+    dbg(7777000000000000036u64)
+let low = std.num.min(kept.len(), 3)
+    dbg(7777000000000000026u64)
+if dbg(7777000000000000037u64) == 7777000000000000037u64 && (kept.any { x => dbg(7777000000000000038u64)
+x > low }) { dbg(7777000000000000027u64)
+\"$$shown!\" } else { dbg(7777000000000000028u64)
+shown.to_owned() }
+}
+
+pub fn maybe(n: u64) -> Option<u64> {
+dbg(7778000000000000003u64)
+dbg(n)
+ dbg(7777000000000000039u64)
+if dbg(7777000000000000042u64) == 7777000000000000042u64 && n > 1 { dbg(7777000000000000040u64)
+.Some(n + 1) } else { dbg(7777000000000000041u64)
+.None } }
+
+priv fn log(n: u64) {
+dbg(7778000000000000004u64)
+dbg(n)
+ dbg(7777000000000000043u64)
+let _ = dbg(n) }
+namespace a.b
+
+impl Show for Cart<u8> {
+    fn show(it: Cart<u8>) -> str {
+dbg(7778000000000000005u64)
+ dbg(7777000000000001000u64)
+\"cart\" }
+    fn size(it: Cart<u8>) -> f64 {
+dbg(7778000000000000006u64)
+ dbg(7777000000000001001u64)
+0.0 }
+}
+
+pub fn Cart.new() -> Cart { Cart { n: 1 } }
+pub fn Cart.with(n: u64) -> Cart {
+dbg(7778000000000000007u64)
+dbg(n)
+ dbg(7777000000000001003u64)
+Cart { n, ok: n > 1, ..base(n > 2) } }
+
+fn shapes<T>(a: T, move b: Vec<u64>, n: u64) -> Vec<bool> needs { std.sys.Fs } fails { Bad } {
+dbg(7778000000000000008u64)
+dbg(n)
+
+    dbg(7777000000000001005u64)
+let at = b[one(n > 3)]
+    dbg(7777000000000001006u64)
+let part = text[one(n > 4)..one(n > 5)]
+    dbg(7777000000000001007u64)
+let every = text[..]
+    dbg(7777000000000001008u64)
+let (x, y) = (n > 6, n > 7)
+    dbg(7777000000000001009u64)
+let .Some(z) = find(n > 8) else { dbg(7777000000000001010u64)
+return [n > 9] }
+    dbg(7777000000000001011u64)
+let made = [i > 10 for i in 0..one(n > 11) if i > 12]
+    dbg(7777000000000001012u64)
+let same = [n > 13; 4]
+    dbg(7777000000000001013u64)
+defer close(n > 14)
+    dbg(7777000000000001014u64)
+errdefer undo(n > 15)
+    dbg(7777000000000001015u64)
+for i in one(n > 16)..one(n > 17) { dbg(7777000000000001016u64)
+use(n > 18) }
+    dbg(7777000000000001017u64)
+for i in items(n > 19) { dbg(7777000000000001018u64)
+use(n > 20) }
+    dbg(7777000000000001019u64)
+b.push(n > 21)
+    dbg(7777000000000001020u64)
+use(try { dbg(7777000000000001021u64)
+risky(n > 22)? } catch { Bad { code } if n > 23 => { dbg(7777000000000001022u64)
+n > 24
+}, _ => { dbg(7777000000000001023u64)
+use(n > 25); dbg(7777000000000001024u64)
+n > 26 } })
+    dbg(7777000000000001025u64)
+provide { std.sys.Clock.Test, limit(n > 27) } { dbg(7777000000000001026u64)
+use(n > 28) }
+    dbg(7777000000000001027u64)
+provide { std.os.Unsafe } { use(n > 29); poke(n > 30) }
+    dbg(7777000000000001028u64)
+let shut = { v => dbg(7777000000000001029u64)
+v > 31 }
+    dbg(7777000000000001030u64)
+assert n > 32
+    dbg(7777000000000001031u64)
+let word = \"a $${n > 33}\"
+    dbg(7777000000000001032u64)
+if dbg(7777000000000001033u64) == 7777000000000001033u64 && n > 34 && dbg(7777000000000001034u64) == 7777000000000001034u64 && find(n > 35) is .Some(w) && dbg(7777000000000001035u64) == 7777000000000001035u64 && w { dbg(7777000000000001036u64)
+use(!(n > 36)) } else if dbg(7777000000000001037u64) == 7777000000000001037u64 && n > 37 { dbg(7777000000000001038u64)
+use(n > 38) } else { dbg(7777000000000001039u64)
+use(n > 39) }
+    dbg(7777000000000001040u64)
+while dbg(7777000000000001041u64) == 7777000000000001041u64 && (n > 40 || dbg(7777000000000001042u64) == 7777000000000001042u64 && n > 41) && dbg(7777000000000001043u64) == 7777000000000001043u64 && (n > 42 || dbg(7777000000000001044u64) == 7777000000000001044u64 && n > 43) { dbg(7777000000000001045u64)
+break }
+    dbg(7777000000000001046u64)
+if dbg(7777000000000001047u64) == 7777000000000001047u64 && (n > 44 || dbg(7777000000000001048u64) == 7777000000000001048u64 && n > 45 || dbg(7777000000000001049u64) == 7777000000000001049u64 && n > 46) { dbg(7777000000000001050u64)
+fail Bad { code: n > 47 } }
+    dbg(7777000000000001051u64)
+let kept = find(n > 48) ?? n > 49
+    dbg(7777000000000001052u64)
+let gone = find(n) ?? return []
+    dbg(7777000000000001053u64)
+rows[one(n > 50)].n += 1
+    dbg(7777000000000001054u64)
+rows[2].on = n > 51
+    dbg(7777000000000001055u64)
+let _ = b.pop()
+    dbg(7777000000000001056u64)
+let _ = find(n)?
+    dbg(7777000000000001057u64)
+let _ = n > 52
+    dbg(7777000000000001058u64)
+let one = n
+    dbg(7777000000000001059u64)
+log.info(n > 53)
+    dbg(7777000000000001060u64)
+std.Log.warn(n > 54)
+    dbg(7777000000000001061u64)
+let buf = std.bytes.Bytes.with_capacity(n + 55)
+    dbg(7777000000000001062u64)
+buf.reserve(n + 56)
+    dbg(7777000000000001063u64)
+match n { 1 if n > 57 => { dbg(7777000000000001064u64)
+()
+}, 2 => { dbg(7777000000000001065u64)
+use(n > 58) }, _ => { dbg(7777000000000001066u64)
+use(n > 59)
+} }
+    dbg(7777000000000001067u64)
+scope { dbg(7777000000000001068u64)
+fork { dbg(7777000000000001069u64)
+use(n > 60) } }
+    dbg(7777000000000001004u64)
+[n > 61]
+}
+
+pub fn joined(a: str) -> str {
+    let loud = a.to_upper()
+    loud = loud.trim_start().to_lower()
+    if loud.ends_with(\"x\") { return \"\" }
+    if (loud.all { c => c != 'q' }) { return loud }
+    // Rounded down, and up.
+    let n = (1.5).floor() + (2.5).ceil() // one
+        * 2.0
+    loud += \"$$n\"
+    loud.trim_end()
+}
+
+pub fn order(a: u64, b: u64) -> std.Ordering {
+dbg(7778000000000000010u64)
+dbg(a)
+dbg(b)
+ dbg(7777000000000001082u64)
+if dbg(7777000000000001086u64) == 7777000000000001086u64 && a < b { dbg(7777000000000001083u64)
+.Less } else if dbg(7777000000000001087u64) == 7777000000000001087u64 && a == b { dbg(7777000000000001084u64)
+.Equal } else { dbg(7777000000000001085u64)
+a.cmp(b) } }
+pub fn view_of(a: Vec<u64>) -> view Vec<u64> {
+dbg(7778000000000000011u64)
+ dbg(7777000000000001088u64)
+if dbg(7777000000000001091u64) == 7777000000000001091u64 && a.len() == 0 { dbg(7777000000000001089u64)
+[] } else { dbg(7777000000000001090u64)
+a } }
+pub fn none(a: u64) -> Option<u64> {
+dbg(7778000000000000012u64)
+dbg(a)
+ dbg(7777000000000001092u64)
+if dbg(7777000000000001095u64) == 7777000000000001095u64 && a <= 1 { dbg(7777000000000001093u64)
+.None } else { dbg(7777000000000001094u64)
+find(a) } }
+pub fn half(a: f32) -> f32 {
+dbg(7778000000000000013u64)
+ dbg(7777000000000001096u64)
+a / 2.0 }
+pub fn off() -> bool {
+dbg(7778000000000000014u64)
+ dbg(7777000000000001097u64)
+false }
+pub fn on() -> bool {
+dbg(7778000000000000015u64)
+ dbg(7777000000000001098u64)
+true }
+pub fn nothing() {}
+pub fn bits(a: u64, b: u64) -> u64 {
+dbg(7778000000000000016u64)
+dbg(a)
+dbg(b)
+ dbg(7777000000000001100u64)
+a -= b; dbg(7777000000000001101u64)
+b *= a | 1; dbg(7777000000000001102u64)
+a /= b ^ 2; dbg(7777000000000001103u64)
+a = a*-b; dbg(7777000000000001099u64)
+(a % 3) }
+pub fn early(a: i32) -> i32 {
+dbg(7778000000000000017u64)
+dbg(a)
+ dbg(7777000000000001105u64)
+if dbg(7777000000000001106u64) == 7777000000000001106u64 && a == 0 { dbg(7777000000000001107u64)
+return 0 }; dbg(7777000000000001104u64)
+-1 }
+"
+test "recorded" { assert recorded_said() == RECORDED }
+
+const ADVICE: str = "`n == 0 || cart.items.len() > 9` is always true | no test needs `n == 0 || cart.items.len() > 9` to be false in `add()` | inputs seen: n = 3, 5; rate = -2 | add a test where `n == 0 || cart.items.len() > 9` is false, and assert what `add()` does then
+`n == 0 || cart.items.len() > 9` is always false | no test needs `n == 0 || cart.items.len() > 9` to be true in `add()` | inputs seen: n = 3, 5; rate = -2 | add a test where `n == 0 || cart.items.len() > 9` is true, and assert what `add()` does then
+`==` becomes `!=` | `add()` behaves the same with `n == 0` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `n == 0`
+`||` becomes `&&` | no test checks `add()` with one of `n == 0` and `cart.items.len() > 9` true and the other false | inputs seen: n = 3, 5; rate = -2 | add a test where one of `n == 0` and `cart.items.len() > 9` is true and the other false, and assert what `add()` does then
+`>` becomes `>=` | no test checks `add()` at `cart.items.len() == 9` | inputs seen: n = 3, 5; rate = -2 | add a test of `add()` where `cart.items.len()` equals `9`, and assert the result
+`>` becomes `!=` | no test checks `add()` with `cart.items.len() < 9` | inputs seen: n = 3, 5; rate = -2 | add a test where `cart.items.len() < 9`, and assert what `add()` does then
+`>` becomes `<=` | `add()` behaves the same with `cart.items.len() > 9` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `cart.items.len() > 9`
+returns `true` instead | no test checks `add()` returning `false` here | tests reach this return, but none fails when it returns `true` / inputs seen: n = 3, 5; rate = -2 | add a test where `add()` returns `false` here, and assert it
+`false` becomes `true` | tests pass even when `false` becomes `true` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `false` and `true` differ, and assert what `add()` does
+`cart.items.push(n)` is removed | no test checks what `cart.items.push(n)` does in `add()` | inputs seen: n = 3, 5; rate = -2 | assert what `cart.items.push(n)` changes, in a test of `add()`
+`cart.count += n * 2 - 1` is removed | no test checks what `cart.count += n * 2 - 1` does in `add()` | inputs seen: n = 3, 5; rate = -2 | assert what `cart.count += n * 2 - 1` changes, in a test of `add()`
+`+=` becomes `-=` | tests pass even when `+=` becomes `-=` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `cart.count += n * 2 - 1` and `cart.count -= n * 2 - 1` differ, and assert the result
+`*` becomes `/` | tests pass even when `*` becomes `/` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `n * 2` and `n / 2` differ, and assert the result
+`*` becomes `+` | tests pass even when `*` becomes `+` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `n * 2` and `n + 2` differ, and assert the result
+`-` becomes `+` | tests pass even when `-` becomes `+` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `n * 2 - 1` and `n * 2 + 1` differ, and assert the result
+`!gift && n < 5` is always true | no test needs `!gift && n < 5` to be false in `add()` | inputs seen: n = 3, 5; rate = -2 | add a test where `!gift && n < 5` is false, and assert what `add()` does then
+`!gift && n < 5` is always false | no test needs `!gift && n < 5` to be true in `add()` | inputs seen: n = 3, 5; rate = -2 | add a test where `!gift && n < 5` is true, and assert what `add()` does then
+`&&` becomes `||` | no test checks `add()` with one of `!gift` and `n < 5` true and the other false | inputs seen: n = 3, 5; rate = -2 | add a test where one of `!gift` and `n < 5` is true and the other false, and assert what `add()` does then
+`<` becomes `<=` | no test checks `add()` at `n == 5` | inputs seen: n = 3, 5; rate = -2 | test `add()` with `n = 5` and assert the result
+`<` becomes `!=` | no test checks `add()` with `n > 5` | inputs seen: n = 3, 5; rate = -2 | add a test where `n > 5`, and assert what `add()` does then
+`<` becomes `>=` | `add()` behaves the same with `n < 5` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `n < 5`
+`cart.note = .Some(\"small\")` is removed | no test checks what `cart.note = .Some(\"small\")` does in `add()` | inputs seen: n = 3, 5; rate = -2 | assert what `cart.note = .Some(\"small\")` changes, in a test of `add()`
+`let _ = cart.items.pop()` is removed | no test checks what `let _ = cart.items.pop()` does in `add()` | inputs seen: n = 3, 5; rate = -2 | assert what `let _ = cart.items.pop()` changes, in a test of `add()`
+returns `false` instead | no test checks `add()` returning `true` here | tests reach this return, but none fails when it returns `false` / inputs seen: n = 3, 5; rate = -2 | add a test where `add()` returns `true` here, and assert it
+`true` becomes `false` | tests pass even when `true` becomes `false` in `add()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `true` and `false` differ, and assert what `add()` does
+`-rate` becomes `rate` | tests pass even when `-rate` becomes `rate` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `-rate` and `rate` differ, and assert what `total()` does
+`x % 2 != 0` is always true | no test needs `x % 2 != 0` to be false in `total()` | inputs seen: n = 3, 5; rate = -2 | add a test where `x % 2 != 0` is false, and assert what `total()` does then
+`x % 2 != 0` is always false | no test needs `x % 2 != 0` to be true in `total()` | inputs seen: n = 3, 5; rate = -2 | add a test where `x % 2 != 0` is true, and assert what `total()` does then
+`%` becomes `/` | tests pass even when `%` becomes `/` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `x % 2` and `x / 2` differ, and assert the result
+`!=` becomes `==` | `total()` behaves the same with `x % 2 != 0` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `x % 2 != 0`
+`sum += x.to_i64() / 3` is removed | no test checks what `sum += x.to_i64() / 3` does in `total()` | inputs seen: n = 3, 5; rate = -2 | assert what `sum += x.to_i64() / 3` changes, in a test of `total()`
+`+=` becomes `-=` | tests pass even when `+=` becomes `-=` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `sum += x.to_i64() / 3` and `sum -= x.to_i64() / 3` differ, and assert the result
+`/` becomes `*` | tests pass even when `/` becomes `*` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `x.to_i64() / 3` and `x.to_i64() * 3` differ, and assert the result
+`/` becomes `%` | tests pass even when `/` becomes `%` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `x.to_i64() / 3` and `x.to_i64() % 3` differ, and assert the result
+`sum > 100` is always false | no test needs `sum > 100` to be true in `total()` | inputs seen: n = 3, 5; rate = -2 | add a test where `sum > 100` is true, and assert what `total()` does then
+`>` becomes `>=` | no test checks `total()` at `sum == 100` | inputs seen: n = 3, 5; rate = -2 | add a test of `total()` where `sum` equals `100`, and assert the result
+`>` becomes `!=` | no test checks `total()` with `sum < 100` | inputs seen: n = 3, 5; rate = -2 | add a test where `sum < 100`, and assert what `total()` does then
+`>` becomes `<=` | `total()` behaves the same with `sum > 100` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `sum > 100`
+`sum -= 10` is removed | no test checks what `sum -= 10` does in `total()` | inputs seen: n = 3, 5; rate = -2 | assert what `sum -= 10` changes, in a test of `total()`
+`-=` becomes `+=` | tests pass even when `-=` becomes `+=` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `sum -= 10` and `sum += 10` differ, and assert the result
+returns `0` instead | no test checks what `total()` returns here | tests reach this return, but none fails when it returns `0` / inputs seen: n = 3, 5; rate = -2 | assert the value `total()` returns on this path, with inputs where it isn't `0`
+returns `0` instead | no test checks what `total()` returns here | tests reach this return, but none fails when it returns `0` / inputs seen: n = 3, 5; rate = -2 | assert the value `total()` returns on this path, with inputs where it isn't `0`
+`rate >= 50` is always true | no test needs `rate >= 50` to be false in `total()` | inputs seen: n = 3, 5; rate = -2 | add a test where `rate >= 50` is false, and assert what `total()` does then
+`rate >= 50` is always false | no test needs `rate >= 50` to be true in `total()` | inputs seen: n = 3, 5; rate = -2 | add a test where `rate >= 50` is true, and assert what `total()` does then
+`>=` becomes `>` | no test checks `total()` at `rate == 50` | every test calls `total()` away from the boundary / inputs seen: -2 (none is 50) | test `total()` with `rate = 50` and assert the result
+`>=` becomes `==` | no test checks `total()` with `rate > 50` | inputs seen: n = 3, 5; rate = -2 | add a test where `rate > 50`, and assert what `total()` does then
+`>=` becomes `<` | `total()` behaves the same with `rate >= 50` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `rate >= 50`
+returns `0` instead | no test checks what `total()` returns here | tests reach this return, but none fails when it returns `0` / inputs seen: n = 3, 5; rate = -2 | assert the value `total()` returns on this path, with inputs where it isn't `0`
+`&` becomes `|` | tests pass even when `&` becomes `|` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `sum & 3` and `sum | 3` differ, and assert the result
+`&` becomes `^` | tests pass even when `&` becomes `^` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `sum & 3` and `sum ^ 3` differ, and assert the result
+returns `0` instead | no test checks what `total()` returns here | tests reach this return, but none fails when it returns `0` / inputs seen: n = 3, 5; rate = -2 | assert the value `total()` returns on this path, with inputs where it isn't `0`
+`-sum` becomes `sum` | tests pass even when `-sum` becomes `sum` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `-sum` and `sum` differ, and assert what `total()` does
+`-` becomes `+` | tests pass even when `-` becomes `+` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `-sum - -(rate + 1)` and `-sum + -(rate + 1)` differ, and assert the result
+`-(rate + 1)` becomes `(rate + 1)` | tests pass even when `-(rate + 1)` becomes `(rate + 1)` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `-(rate + 1)` and `(rate + 1)` differ, and assert what `total()` does
+`+` becomes `-` | tests pass even when `+` becomes `-` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `rate + 1` and `rate - 1` differ, and assert the result
+`+` becomes `*` | tests pass even when `+` becomes `*` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `rate + 1` and `rate * 1` differ, and assert the result
+`-` becomes `+` | tests pass even when `-` becomes `+` in `total()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `-sum - -(rate + 1) - -2` and `-sum - -(rate + 1) + -2` differ, and assert the result
+`o ?? \"none\"` becomes `\"none\"` | tests pass even when `o ?? \"none\"` becomes `\"none\"` in `name()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `o ?? \"none\"` and `\"none\"` differ, and assert what `name()` does
+`[1u64, 2, 3].filter { x => x <= 2 }` becomes `[1u64, 2, 3]` | tests pass even when `[1u64, 2, 3].filter { x => x <= 2 }` becomes `[1u64, 2, 3]` in `name()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `[1u64, 2, 3].filter { x => x <= 2 }` and `[1u64, 2, 3]` differ, and assert what `name()` does
+`<=` becomes `<` | no test checks `name()` at `x == 2` | inputs seen: n = 3, 5; rate = -2 | add a test of `name()` where `x` equals `2`, and assert the result
+`<=` becomes `==` | no test checks `name()` with `x < 2` | inputs seen: n = 3, 5; rate = -2 | add a test where `x < 2`, and assert what `name()` does then
+`<=` becomes `>` | `name()` behaves the same with `x <= 2` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `x <= 2`
+`kept.len() == 2 && s.starts_with(\"a\")` is always true | no test needs `kept.len() == 2 && s.starts_with(\"a\")` to be false in `name()` | inputs seen: n = 3, 5; rate = -2 | add a test where `kept.len() == 2 && s.starts_with(\"a\")` is false, and assert what `name()` does then
+`kept.len() == 2 && s.starts_with(\"a\")` is always false | no test needs `kept.len() == 2 && s.starts_with(\"a\")` to be true in `name()` | inputs seen: n = 3, 5; rate = -2 | add a test where `kept.len() == 2 && s.starts_with(\"a\")` is true, and assert what `name()` does then
+`==` becomes `!=` | `name()` behaves the same with `kept.len() == 2` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `kept.len() == 2`
+`&&` becomes `||` | no test checks `name()` with one of `kept.len() == 2` and `s.starts_with(\"a\")` true and the other false | inputs seen: n = 3, 5; rate = -2 | add a test where one of `kept.len() == 2` and `s.starts_with(\"a\")` is true and the other false, and assert what `name()` does then
+`starts_with` becomes `ends_with` | tests pass even when `starts_with` becomes `ends_with` in `name()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `starts_with` and `ends_with` give different results, and assert what `name()` does
+returns `\"\"` instead | no test checks what `name()` returns here | tests reach this return, but none fails when it returns `\"\"` / inputs seen: n = 3, 5; rate = -2 | assert the value `name()` returns on this path, with inputs where it isn't empty
+`min` becomes `max` | tests pass even when `min` becomes `max` in `name()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `min` and `max` give different results, and assert what `name()` does
+`(kept.any { x => x > low })` is always true | no test needs `(kept.any { x => x > low })` to be false in `name()` | inputs seen: n = 3, 5; rate = -2 | add a test where `(kept.any { x => x > low })` is false, and assert what `name()` does then
+`(kept.any { x => x > low })` is always false | no test needs `(kept.any { x => x > low })` to be true in `name()` | inputs seen: n = 3, 5; rate = -2 | add a test where `(kept.any { x => x > low })` is true, and assert what `name()` does then
+`any` becomes `all` | tests pass even when `any` becomes `all` in `name()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `any` and `all` give different results, and assert what `name()` does
+`>` becomes `>=` | no test checks `name()` at `x == low` | inputs seen: n = 3, 5; rate = -2 | add a test of `name()` where `x` equals `low`, and assert the result
+`>` becomes `!=` | no test checks `name()` with `x < low` | inputs seen: n = 3, 5; rate = -2 | add a test where `x < low`, and assert what `name()` does then
+`>` becomes `<=` | `name()` behaves the same with `x > low` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `x > low`
+returns `\"\"` instead | no test checks what `name()` returns here | tests reach this return, but none fails when it returns `\"\"` / inputs seen: n = 3, 5; rate = -2 | assert the value `name()` returns on this path, with inputs where it isn't empty
+returns `\"\"` instead | no test checks what `name()` returns here | tests reach this return, but none fails when it returns `\"\"` / inputs seen: n = 3, 5; rate = -2 | assert the value `name()` returns on this path, with inputs where it isn't empty
+`n > 1` is always true | no test needs `n > 1` to be false in `maybe()` | inputs seen: n = 3, 5; rate = -2 | add a test where `n > 1` is false, and assert what `maybe()` does then
+`n > 1` is always false | no test needs `n > 1` to be true in `maybe()` | inputs seen: n = 3, 5; rate = -2 | add a test where `n > 1` is true, and assert what `maybe()` does then
+`>` becomes `>=` | no test checks `maybe()` at `n == 1` | every test calls `maybe()` away from the boundary / inputs seen: 3, 5 (none is 1) | test `maybe()` with `n = 1` and assert the result
+`>` becomes `!=` | no test checks `maybe()` with `n < 1` | inputs seen: n = 3, 5; rate = -2 | add a test where `n < 1`, and assert what `maybe()` does then
+`>` becomes `<=` | `maybe()` behaves the same with `n > 1` reversed | inputs seen: n = 3, 5; rate = -2 | assert the result on both sides of `n > 1`
+returns `.None` instead | no test checks what `maybe()` returns here | tests reach this return, but none fails when it returns `.None` / inputs seen: n = 3, 5; rate = -2 | assert the value `maybe()` returns on this path, with inputs where it isn't empty
+`+` becomes `-` | tests pass even when `+` becomes `-` in `maybe()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `n + 1` and `n - 1` differ, and assert the result
+`+` becomes `*` | tests pass even when `+` becomes `*` in `maybe()` | inputs seen: n = 3, 5; rate = -2 | use inputs where `n + 1` and `n * 1` differ, and assert the result
+`let _ = dbg(n)` is removed | no test checks what `let _ = dbg(n)` does in `log()` | inputs seen: n = 3, 5; rate = -2 | assert what `let _ = dbg(n)` changes, in a test of `log()`
+"
+test "advice" { assert advice_said() == ADVICE }

@@ -9,7 +9,7 @@ namespace mutastic.toy
 // It does what the real one does that a run has to stand:
 // - `*` doesn't compile, nor `dbg` in a function named `quiet…`
 // - code that goes on too long runs out of time, and one below 0 traps
-// - a run that prints over 60 lines stops, with no test's result
+// - a run that prints over 60 lines stops, with no test's result, and one over 200 says nothing
 // - a test whose name has `lonely` in it fails when it isn't run alone
 //
 // A file /toy/NAME answers in place of the command NAME, whatever it's asked: `version`, `check`,
@@ -279,6 +279,7 @@ priv fn Machine.test_run(mut m: Machine, args: Vec<str>) -> str {
         for i in 0..cases.len() { out.push("  ${i + 1} ms  ${cases[i].name}\n") }
         return out
     }
+    if args.contains("--show-output") && lines > 200 { return "" }
     let out: Vec<str> = []
     for i in 0..cases.len() {
         let (stop, why, said) = if args.contains("--show-output") && lines > 60 { ("Gap", "", "") } else { went[i].clone() }

@@ -166,9 +166,9 @@ pub fn Slot.write(slot: Slot, path: str, text: str) needs { std.sys.Fs } fails {
 
 /// An edit to a file's text: `insert` in place of the bytes from `lo` to `hi`. Those at one place
 /// go in by `order`.
-struct Edit { lo: u64, hi: u64, order: i64, insert: str }
+pub struct Edit { lo: u64, hi: u64, order: i64, insert: str }
 
-priv fn edited(text: str, edits: [Edit]) -> str {
+pub fn edited(text: str, edits: [Edit]) -> str {
     let out = std.bytes.Bytes.with_capacity(text.len() + edits.len() * 40)
     let at: u64 = 0
     for e in edits {
@@ -263,7 +263,7 @@ const MOST: u64 = 1_000_000_000
 /// A file with a `dbg` at each place in it that says it was reached, and one at the top of each
 /// function that says what it was called with. Blood's `dbg` prints from any function, whatever its
 /// effects.
-priv fn recording(found: Found, file: u64, from_place: u64, left_out: Set<u64>) -> Vec<Edit> {
+pub fn recording(found: Found, file: u64, from_place: u64, left_out: Set<u64>) -> Vec<Edit> {
     let edits: Vec<Edit> = []
     let source = found.files[file]
     let far: i64 = 1_000_000_000
@@ -638,14 +638,17 @@ priv fn passes(slot: Slot, name: str) -> bool needs { std.sys.Process } {
 priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, mut out: Vec<Reach>) needs { std.sys.Process } {
     let arguments: Vec<str> = ["--json", "test", "--show-output", "--exact"]
     for n in names { arguments.push("-k"); arguments.push(n.clone()) }
-    let (stopped, paths): (Vec<str>, Vec<str>) = ([], [])
-    for t in tests_of(slot, slot.blood(arguments, 600, true)) {
+    let stopped: Vec<str> = []
+    let said = slot.blood(arguments, 600, true)
+    // Too much to take in at once says nothing of any test.
+    if said.json is .None { stopped = names.clone() }
+    for t in tests_of(slot, said) {
         if t.stop == "Skipped" { continue }
-        if !t.ran() || t.stop == "Gap" { stopped.push(t.name.clone()); paths.push(t.path.clone()) } else { out.push(reach_of(found, t)) }
+        if !t.ran() || t.stop == "Gap" { stopped.push(t.name.clone()) } else { out.push(reach_of(found, t)) }
     }
     if stopped.len() == 0 { return }
     if stopped.len() == 1 && names.len() == 1 {
-        out.push(Reach { name: names[0].clone(), path: paths[0].clone(), places: Set.new(), calls: [], passed: passes(plain_slot, names[0]), detail: "it fails on its own", everything: true })
+        out.push(Reach { name: names[0].clone(), path: "", places: Set.new(), calls: [], passed: passes(plain_slot, names[0]), detail: "it fails on its own", everything: true })
         return
     }
     let half = std.num.max(stopped.len() / 2, 1)
@@ -680,7 +683,8 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
         }
         if !fewer { fail Failed { code: "copy-build-failed", why: "the package compiles, but mutastic's copy of it, which records what the tests reach, doesn't:\n${errors[0]}" } }
     }
-    let tests = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false)).map { t => t.name.clone() }
+    let listed = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false))
+    let tests = listed.map { t => t.name.clone() }
     let names: Vec<str> = []
     let out: Vec<str> = []
     for word in asked.excluded { for n in names_meant(word, tests) { out.push(n.clone()) } }
@@ -693,7 +697,8 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
     // none.
     let steady: Vec<Reach> = []
     let failing: Vec<(str, str)> = []
-    for r in reaches {
+    for r in mut reaches {
+        for t in listed { if t.name == r.name { r.path = t.path.clone() } }
         if r.passed { steady.push(r.clone()); continue }
         if passes(plain_slot, r.name) {
             std.sys.Stdio.eprintln("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
