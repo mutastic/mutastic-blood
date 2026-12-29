@@ -89,6 +89,11 @@ mutant is run against those tests alone.
 shards, `--confirm-catches` and `--kill-matrix`. The other editions have them, and this one will
 too.
 
+## Commit messages
+
+[Conventional Commits](https://www.conventionalcommits.org), with a subject of at most 42 characters
+and a body wrapped at 72 that says why. `just setup` turns on the hook that checks it.
+
 ## Licence
 
 Apache 2.0. `vendor/syntax` is Blood's own parser, under its MIT licence: see [NOTICE](NOTICE).
