@@ -1,0 +1,4 @@
+$ mutastic ignore --accept m70d30f81
+mutastic: m70d30f81 is ignored, as proposed
+  recorded in .mutastic/ignores.yaml: commit it, as a decision to review
+exit 0

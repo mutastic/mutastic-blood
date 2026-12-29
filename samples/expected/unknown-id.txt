@@ -1,0 +1,4 @@
+$ mutastic verify m00000000
+mutastic: m00000000 isn't a mutant of pricing. To see them:
+  mutastic mutants .
+exit 2

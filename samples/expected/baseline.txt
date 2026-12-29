@@ -1,0 +1,5 @@
+$ mutastic baseline
+mutastic: 11 mutants to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+mutastic: 1 mutant no test catches is in .mutastic/baseline.yaml: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them
+exit 0

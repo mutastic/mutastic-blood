@@ -1,4 +1,94 @@
 # mutastic for Blood
 
-The Blood edition of [mutastic](https://mutastic.io), a mutation-testing tool, written in
-[Blood](https://github.com/anomalyco/blood). Pre-alpha, as Blood itself is: nothing is released yet.
+*Find out whether your tests, or your agent's, actually check anything, in Blood.*
+
+*Written in Blood.*
+
+> **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha and changes from
+> release to release. This edition is built and tested with Blood 0.0.26 on Linux alone. Nothing
+> is released yet: build it from here.
+
+This is the Blood edition of [mutastic](https://mutastic.io), a mutation-testing tool. It makes
+small changes to your code, such as `>=` to `>`, and runs your tests against each one. A change no
+test notices is a **missed mutant**: a place your tests run but don't check. For each one, mutastic
+shows the inputs your tests used, suggests the test that would catch it where it can work one out,
+and gives the command that proves the fix.
+
+## What it looks like
+
+On `samples/pricing`, the editions' shared sample, whose tests reach every line:
+
+```text
+ [✗ MISSED] no test checks discount() at total == 100
+    ┌─ pricing.blood:13
+    │
+ 12 │ pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
+ 13 │     if total >= 100 {
+    │              ^^ >= changed to >
+ 14 │         return total / 10
+    │
+    = mutant  - if total >= 100 {
+              + if total > 100 {
+    = operator  mutastic/boundary
+    = note: every test calls discount() away from the boundary
+            inputs seen: 40, 250 (none is 100)
+            covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
+    = help: test discount() with total = 100 and assert the result
+
+            // in pricing_tests.blood
+            test "discount at the edge, total 100" {
+                assert pricing.Pricing.new().discount(100) == 10 // today 10 · with this mutant 0
+            }
+            check today's value is the one you intend: the test pins what the code does now
+
+    done when  mutastic verify m70d30f81 samples/pricing passes
+    reproduce  mutastic run --only=m70d30f81 samples/pricing
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" samples/pricing
+```
+
+Add the suggested test, once you've checked today's value is the one you want, then prove it:
+
+```sh
+mutastic verify m70d30f81 samples/pricing
+```
+
+## Try it
+
+You need `blood` 0.0.26 on your PATH and [just](https://just.systems). On Linux, `just blood` puts
+that release in `.tools`.
+
+```sh
+just build                          # dist/mutastic
+dist/mutastic run samples/pricing
+```
+
+| Command | What it does |
+|---|---|
+| `mutastic run [DIR]` | Mutate a package and run its tests against each mutant |
+| `mutastic next [DIR]` | Show the missed mutant most worth a test first |
+| `mutastic verify ID... [DIR]` | Prove that a test now catches a mutant |
+| `mutastic explain ID [DIR]` | Say everything known of one mutant |
+| `mutastic ignore ID --reason=WHY` | Record a decision not to test one |
+| `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
+| `mutastic mutants [DIR]` | List the mutants without running anything |
+
+`mutastic run --since` mutates only the lines you changed. `mutastic <command> --help` lists the
+options.
+
+## How it works
+
+Blood's effects are part of each function's type, so a mutant can't sit behind a switch read at run
+time, as it does in some other editions. Each mutant is one edit in a copy of the package under
+`.blood/mutastic/`, never in your files, and each copy keeps its own compiler store, so only what
+the edit reaches is compiled again. One run beforehand records which code each test reaches, and a
+mutant is run against those tests alone.
+
+## Not here yet
+
+`mutastic.yaml`, SARIF and GitHub annotations, the event stream, the coding agent gate, `init`,
+shards, `--confirm-catches` and `--kill-matrix`. The other editions have them, and this one will
+too.
+
+## Licence
+
+Apache 2.0. `vendor/syntax` is Blood's own parser, under its MIT licence: see [NOTICE](NOTICE).

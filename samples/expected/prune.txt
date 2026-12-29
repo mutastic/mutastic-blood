@@ -1,0 +1,5 @@
+$ mutastic baseline --prune
+mutastic: 11 mutants to run in pricing
+mutastic: 4 tests pass; what they reach was recorded in N s
+mutastic: 1 of the baseline's mutants is caught now, and is dropped from .mutastic/baseline.yaml
+exit 0

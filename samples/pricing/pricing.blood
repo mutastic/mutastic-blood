@@ -1,0 +1,25 @@
+namespace pricing
+
+/// What an order pays beyond its items: a discount off large orders, and shipping on small ones.
+pub struct Pricing { priv free_shipping_from: u64 = 50 }
+
+pub fn Pricing.new() -> Pricing { Pricing {} }
+
+/// A test seam: tests set the free-shipping threshold.
+pub fn Pricing.with_free_shipping_from(total: u64) -> Pricing { Pricing { free_shipping_from: total } }
+
+/// 10% off orders of 100 or more.
+pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
+    if total >= 100 {
+        return total / 10
+    }
+    0
+}
+
+/// Free from the threshold up.
+pub fn Pricing.shipping(p: Pricing, total: u64) -> u64 {
+    if total < p.free_shipping_from {
+        return 5
+    }
+    0
+}

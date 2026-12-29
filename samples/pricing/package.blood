@@ -1,0 +1,5 @@
+Package {
+    name: "pricing"
+    src: "."
+    caps: []
+}

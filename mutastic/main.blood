@@ -1,0 +1,10 @@
+namespace mutastic
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try { command(std.os.args())? } catch {
+            Failed { code, why } => { std.sys.Stdio.eprintln("mutastic: $why"); if code == "red-baseline" { 3 } else { 2 } }
+            _ => ?
+        }
+    }
+}

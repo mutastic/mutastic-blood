@@ -1,0 +1,6 @@
+$ mutastic ignore m70d30f81 --propose --as=equivalent --reason=Differs only when the total is 100. That can't happen because the shop sells in tens from 110.
+mutastic: m70d30f81 is proposed for ignoring: Differs only when the total is 100. That can't happen because the shop sells in tens from 110.
+  recorded in .mutastic/proposals.yaml: it counts as missed until a person accepts it
+  to accept: mutastic ignore --accept m70d30f81 .
+  to withdraw: mutastic ignore --remove m70d30f81 .
+exit 0

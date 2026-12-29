@@ -1,0 +1,5 @@
+$ mutastic verify m70d30f81
+mutastic: 1 mutant to run in pricing
+mutastic: 4 tests pass; what they reach was recorded in N s
+mutastic: m70d30f81 is caught, by pricing.tests.ten percent at the edge
+exit 0

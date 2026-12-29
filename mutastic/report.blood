@@ -1,0 +1,174 @@
+namespace mutastic
+
+pub const VERSION: str = "0.1.0"
+
+priv fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+priv fn number(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+priv fn list(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for x in items { out.push(x.clone()) }
+    std.json.Value.List { items: out }
+}
+priv fn texts(items: Vec<str>) -> std.json.Value { list(items.map { x => text(x) }) }
+priv fn whole(n: Num) -> std.json.Value { if n.below { std.json.Value.from_i64(0 - n.size.to_i64()) } else { number(n.size) } }
+priv fn at_line(at: (u64, u64)) -> std.json.Value {
+    let o = std.json.object()
+    o.push("line", number(at.0))
+    o.push("column", number(at.1))
+    o.finish()
+}
+
+/// The edit a card claims: the operator alone where that's what changes.
+priv fn claim(s: Site) -> (Span, str) {
+    match s.change {
+        .Boundary { after, .. } | .Compared { after, .. } | .Reversed { after, .. } | .Connector { after, .. } | .Math { after, .. } => (s.caret, after.clone())
+        _ => (s.range, s.replacement.clone())
+    }
+}
+
+priv fn method_of(f: Function) -> str { "${f.path[f.ns.len() + 1..]}()" }
+priv fn short(operator: str) -> str { if operator.starts_with("mutastic/") { operator[9..].clone() } else { operator.clone() } }
+
+priv fn mutant_json(run: Run, r: Result_, suggestions: Vec<Suggestion>) -> std.json.Value {
+    let m = run.found.mutants[r.mutant]
+    let f = run.found.function_of(r.mutant)
+    let source = run.found.file_of(r.mutant)
+    let advice = advise(m, f, r.inputs)
+    let (range, replacement) = claim(m.site)
+    let o = std.json.object()
+    o.push("id", text(m.id))
+    o.push("mutatorName", text(short(m.site.operator)))
+    o.push("replacement", text(replacement))
+    o.push("description", text(advice.change))
+    let place = std.json.object()
+    place.push("start", at_line(line_column(source.text, range.lo)))
+    place.push("end", at_line(line_column(source.text, range.hi)))
+    o.push("location", place.finish())
+    o.push("status", text(r.status.name()))
+    let reason = match r.status { .Survived => advice.headline.clone(), .Timeout => "the tests didn't finish in time", _ => r.reason.clone() }
+    if reason != "" { o.push("statusReason", text(reason)) }
+    o.push("coveredBy", texts(r.covered_by))
+    if r.killed_by != "" { o.push("killedBy", texts([r.killed_by.clone()])) }
+    o.push("testsCompleted", number(r.tests_run))
+    o.push("duration", number(r.took_ms))
+    let more = std.json.object()
+    more.push("method", text(method_of(f)))
+    if r.status is .Survived {
+        if advice.notes.len() > 0 { more.push("evidence", texts(advice.notes)) }
+        more.push("fix", text(advice.help))
+    }
+    if r.inputs.len() > 0 {
+        let inputs = std.json.object()
+        for i in r.inputs { inputs.push(i.0, list(i.1.map { n => whole(n) })) }
+        more.push("inputs", inputs.finish())
+    }
+    for s in suggestions {
+        if s.mutant != r.mutant { continue }
+        let t = std.json.object()
+        t.push("testClass", text("${f.ns}.tests"))
+        t.push("name", text(s.name))
+        t.push("code", text(s.code))
+        t.push("call", text(s.call))
+        t.push("today", text(s.today))
+        t.push("withMutant", text(s.mutated))
+        let values = std.json.object()
+        for v in s.values { values.push(v.0, whole(v.1)) }
+        t.push("arguments", values.finish())
+        more.push("suggestedTest", t.finish())
+    }
+    if r.killed_by != "" { more.push("failureOrigin", text(if r.by_assertion { "assertion" } else { "unknown" })) }
+    if m.skipped is .Some(why) && why.starts_with("arid") {
+        let rule = if why == OUTPUT { "output" } else { "capacity" }
+        more.push("skipRule", text("mutastic:$rule"))
+        more.push("skipDocs", text("https://docs.mutastic.io/reference/arid/#$rule"))
+        more.push("bringBack", text("rules:\n  - mutate: ${f.path}\n    arid: [mutastic:$rule]\n    reason: <why a test should check it>\n"))
+    }
+    o.push("mutastic", more.finish())
+    o.finish()
+}
+
+/// The report every edition writes, `mutation.json`: the mutation-testing report schema, version 2,
+/// with what mutastic knows beyond it under `mutastic`.
+pub fn json_of(run: Run, suggestions: Vec<Suggestion>) -> std.json.Value {
+    let o = std.json.object()
+    o.push("$$schema", text("https://raw.githubusercontent.com/stryker-mutator/mutation-testing-elements/master/packages/report-schema/src/mutation-testing-report-schema.json"))
+    o.push("schemaVersion", text("2"))
+    let limits = std.json.object()
+    limits.push("high", number(run.threshold))
+    limits.push("low", number(if run.threshold > 20 { run.threshold - 20 } else { 0 }))
+    o.push("thresholds", limits.finish())
+    o.push("projectRoot", text(run.project.dir()))
+    let files = std.json.object()
+    for i in 0..run.found.files.len() {
+        let mutants: Vec<std.json.Value> = []
+        for r in run.results { if run.found.function_of(r.mutant).file == i { mutants.push(mutant_json(run, r, suggestions)) } }
+        if mutants.len() == 0 { continue }
+        let f = std.json.object()
+        f.push("language", text("blood"))
+        f.push("source", text(run.found.files[i].text))
+        f.push("mutants", list(mutants))
+        files.push(run.found.files[i].path, f.finish())
+    }
+    o.push("files", files.finish())
+    let test_files = std.json.object()
+    for file in run.test_files {
+        let tests: Vec<std.json.Value> = []
+        let ns = ""
+        let lines = file.text.lines()
+        for i in 0..lines.len() {
+            let line = lines[i]
+            if line.starts_with("namespace ") { ns = line[10..].trim().clone() }
+            let start = line.find("test \"") ?? continue
+            let end = line.len()
+            while end > start + 6 && line.byte(end - 1) != '"' { end -= 1 }
+            if end <= start + 6 { continue }
+            let name = line[start + 6..end - 1].clone()
+            let id = "$ns.$name"
+            let known = run.tests.any { t => t.0 == id }
+            if !known { continue }
+            let t = std.json.object()
+            t.push("id", text(id))
+            t.push("name", text(id))
+            let place = std.json.object()
+            place.push("start", at_line((i + 1, start + 6)))
+            t.push("location", place.finish())
+            tests.push(t.finish())
+        }
+        if tests.len() == 0 { continue }
+        let f = std.json.object()
+        f.push("tests", list(tests))
+        f.push("source", text(file.text))
+        test_files.push(file.path, f.finish())
+    }
+    o.push("testFiles", test_files.finish())
+    let framework = std.json.object()
+    framework.push("name", text("mutastic"))
+    framework.push("version", text(VERSION))
+    o.push("framework", framework.finish())
+    let times = std.json.object()
+    times.push("setup", number(0))
+    times.push("initialRun", number(run.setup_ms))
+    times.push("mutation", number(run.took_ms - run.setup_ms))
+    o.push("performance", times.finish())
+    let own = std.json.object()
+    own.push("edition", text("blood"))
+    let commands = std.json.object()
+    for c in [("verify", "verify <id>"), ("run", "run --only=<id>"), ("ignore", "ignore <id> --reason=\"<why>\""), ("propose", "ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\"")] { commands.push(c.0, text("mutastic ${c.1} .")) }
+    own.push("commands", commands.finish())
+    own.push("docsBase", text("https://docs.mutastic.io/"))
+    own.push("operatorDocs", std.json.object().finish())
+    own.push("score", std.json.Value.from_f64(run.score().to_f64() / 10.0))
+    own.push("threshold", number(run.threshold))
+    own.push("passed", std.json.Value.Bool { value: run.score() >= run.threshold * 10 })
+    let toolchain = std.json.object()
+    toolchain.push("name", text("blood"))
+    toolchain.push("version", text(run.toolchain))
+    own.push("toolchain", toolchain.finish())
+    own.push("startedAt", text(std.time.format_rfc3339(run.started)))
+    o.push("mutastic", own.finish())
+    o.finish()
+}
+
+/// The JSON in mutastic's report page. Every `<` in it is written as JSON's escape for it, so
+/// nothing in the data can end the page's script element.
+pub fn html_of(json: std.json.Value) -> str { "$PAGE_HEAD${json.encode().replace("<", "\\u003c")}$PAGE_TAIL" }

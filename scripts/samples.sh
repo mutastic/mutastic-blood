@@ -1,0 +1,46 @@
+#!/bin/sh
+# Runs each command of the built edition on a copy of samples/pricing, and compares what it says
+# and its exit status with samples/expected. `--update` writes those files again, to be reviewed as
+# any other change.
+set -eu
+cd "$(dirname "$0")/.."
+root=$PWD
+edition=${MUTASTIC_BLOOD:-$root/dist/mutastic}
+[ -x "$edition" ] || { echo "no edition at $edition: build it with just build" >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -R samples/pricing "$work/pricing"
+rm -rf "$work/pricing/.blood"
+failed=0
+# What changes from run to run: the times, and the marks around the code's own text.
+steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/'; }
+# expect NAME ARGS...: one command, run in the copy.
+expect() {
+    name=$1; shift
+    status=0
+    (cd "$work/pricing" && "$edition" "$@") > "$work/out" 2>&1 || status=$?
+    { echo "\$ mutastic $*"; steady < "$work/out"; echo "exit $status"; } > "$work/said"
+    if [ "$update" = 1 ]; then cp "$work/said" "samples/expected/$name.txt"; return; fi
+    if diff -u "samples/expected/$name.txt" "$work/said"; then echo "ok $name"; else echo "not as expected: $name" >&2; failed=1; fi
+}
+update=0
+[ "${1:-}" != --update ] || update=1
+expect mutants mutants
+expect run-full run --format=full
+expect run-agent run --format=agent
+expect next next --format=full
+expect explain explain m70d30f81
+expect verify-missed verify m70d30f81
+expect unknown-id verify m00000000
+expect unknown-command rnu
+expect at-none run --at=pricing.blood:1
+expect propose ignore m70d30f81 --propose --as=equivalent --reason="Differs only when the total is 100. That can't happen because the shop sells in tens from 110."
+expect accept ignore --accept m70d30f81
+expect ignored verify m70d30f81
+expect remove ignore --remove m70d30f81
+expect baseline baseline
+expect known run --fail-on-new --format=full
+printf '\ntest "ten percent at the edge" {\n    assert pricing.Pricing.new().discount(100) == 10\n}\n' >> "$work/pricing/pricing_tests.blood"
+expect verify-caught verify m70d30f81
+expect prune baseline --prune
+exit $failed
