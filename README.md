@@ -1,8 +1,11 @@
 # mutastic for Blood
 
-*Find out whether your tests, or your agent's, actually check anything, in Blood.*
+**Green on the outside, blood on the inside.**
 
-*Written in Blood.*
+> *"Of all that is written, I love only what a person hath written with his blood."*
+> <br>Nietzsche, *[Thus Spake Zarathustra](https://standardebooks.org/ebooks/friedrich-nietzsche/thus-spake-zarathustra/thomas-common/text/chapter-7)*, "Reading and Writing", translated by Thomas Common
+
+Find out whether your tests, or your agent's, actually check anything, in Blood. Written in Blood.
 
 > **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha and changes from
 > release to release. This edition is built and tested with Blood 0.0.26 on Linux alone. Nothing
@@ -121,9 +124,22 @@ mutant is run against those tests alone.
 
 ## What it doesn't do
 
-`mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this edition takes no rules
-files or compiled plugins, and `blood` needs no build arguments. `--progress=bar` and `counter` are
-taken, and give the same lines as `auto`. `MUTASTIC_ARID=audit` isn't read.
+It has every command and option of the editions' shared contract, but not everything the Java, Rust
+and Swift editions do:
+
+- **Operators:** it has 20, and no `extended` set. `mutastic mutants --operators=all` lists what
+  they'd change.
+- **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
+  edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
+  `MUTASTIC_ARID=audit` isn't read.
+- **Against the last run:** a run isn't compared with the one before it, so a test whose catches
+  come and go is found only with `--confirm-catches`.
+- **Skips of its own:** a call that only writes output, and one that only sizes a collection.
+- **Property tests:** it sets no seed, and shows no counterexample.
+- **Side by side:** two runs in one package at once aren't kept apart. Run one at a time.
+- **Progress:** `--progress=bar` and `counter` are taken, and give the same lines as `auto`.
+- **Coding agents:** `CLAUDECODE` or `MUTASTIC_AGENT=1` picks the agent format. For another agent,
+  give `--format=agent`.
 
 ## Commit messages
 
