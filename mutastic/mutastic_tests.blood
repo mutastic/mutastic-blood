@@ -118,6 +118,13 @@ test "a diff's added lines, by file" {
     assert lines[1].file == "b.blood" && lines[1].first == 4 && lines[1].last == 4
 }
 
+test "code with letters past ASCII is read" {
+    let code = "namespace a\n\npub fn f(n: u64) -> str {\n    let e = \"né ✓\"\n    n = 2\n    if n > 1 { \"✓\" } else { e }\n}\n"
+    let found = mutastic.find([("a.blood", code)], ["mutastic/boundary"])
+    assert found.mutants.map { m => (m.line, m.column) } == [(6, 10)]
+    assert found.functions[0].inputs == []
+}
+
 test "a manifest gives the name, the dependencies and the members" {
     let m = mutastic.manifest("// name: \"no\"\nPackage {\n    name: \"shop\"\n    deps: [Dep { name: \"core\", source: .Path { path: \"../core\" } }]\n}\n")
     assert m.name == "shop"

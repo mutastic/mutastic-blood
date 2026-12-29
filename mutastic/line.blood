@@ -268,8 +268,8 @@ pub fn places(given: str) -> Vec<Lines> fails { Failed } {
         let ends = parts[1].split("-")
         let first: Option<u64> = try std.num.parse_u64(ends[0])
         let last: Option<u64> = try std.num.parse_u64(ends[ends.len() - 1])
-        let (.Some(a), .Some(b)) = (first, last) else { fail Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
-        if a == 0 || ends.len() > 2 { fail Failed { code: "option-value", why: "--at=$typed: a file's lines are numbered from 1, as an editor shows them" } }
+        let (.Some(a), .Some(b), true) = (first, last, ends.len() < 3) else { fail Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
+        if a == 0 { fail Failed { code: "option-value", why: "--at=$typed: a file's lines are numbered from 1, as an editor shows them" } }
         if b < a { fail Failed { code: "option-value", why: "--at=$typed ends before it starts: --at=${parts[0]}:$b-$a" } }
         out.push(Lines { file: parts[0].clone(), first: a, last: b })
     }
@@ -291,7 +291,9 @@ pub fn operators_of(given: str) -> Vec<str> fails { Failed } {
             _ => every.filter { o => o == word || o == "mutastic/$word" || o.starts_with("$word/") }
         }
         if meant.len() == 0 {
-            let after = match closest(word, every) { .Some(x) => " There's one called $x.", .None => " The sets are defaults, stronger and all; the operators are ${std.text.join(every, ", ")}." }
+            let near = closest(word, every) ?? closest(word, every.map { o => o[(o.find("/") ?? 0) + 1..].clone() }) ?? ""
+            if word == "" { word = "\"\"" }
+            let after = if near != "" { " There's one called $near." } else { " The sets are defaults, stronger and all; the operators are ${std.text.join(every, ", ")}." }
             fail Failed { code: "option-value", why: "--operators has no operator $word.$after" }
         }
         if leaves {
@@ -303,7 +305,7 @@ pub fn operators_of(given: str) -> Vec<str> fails { Failed } {
 }
 
 /// Text in lines of at most 100 columns, each after the first starting `indent` in.
-priv fn wrapped(text: str, indent: u64) -> str {
+pub fn wrapped(text: str, indent: u64) -> str {
     let out = ""
     let column = indent
     for word in text.split(" ") {

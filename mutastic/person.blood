@@ -381,7 +381,7 @@ priv fn fate(run: Run, r: Result_, shown: Shown) -> str {
 }
 
 /// Why the skipped mutants are: `2 twin, 1 ignored, 4 don't compile`.
-priv fn skips(run: Run) -> str {
+pub fn skips(run: Run) -> str {
     let (twins, ignored, broken, arid): (u64, u64, u64, u64) = (0, 0, 0, 0)
     for r in run.results {
         if !(r.status is .Ignored) { continue }

@@ -35,7 +35,7 @@ pub fn literal(text: str) -> Option<Num> {
 }
 
 /// Whether a value is a constant: a number, a character, or a name whose last part is in capitals.
-priv fn is_constant(value: str) -> bool {
+pub fn is_constant(value: str) -> bool {
     if literal(value) is .Some(_) || (value.len() >= 3 && value.starts_with("'") && value.ends_with("'")) { return true }
     let parts = value.split(".")
     let last = parts[parts.len() - 1].clone()
@@ -48,7 +48,7 @@ priv fn is_constant(value: str) -> bool {
 }
 
 /// Whether a side of a comparison is one of the function's inputs, or a field of one.
-priv fn is_input(side: str, inputs: Vec<str>) -> bool {
+pub fn is_input(side: str, inputs: Vec<str>) -> bool {
     let parts = side.split(".")
     if !has(inputs, parts[0]) { return false }
     for p in parts {
@@ -60,12 +60,6 @@ priv fn is_input(side: str, inputs: Vec<str>) -> bool {
 
 priv fn boundary(method: str, m: Mutant, before: str, after: str, seen: Vec<(str, Vec<Num>)>, inputs: Vec<str>) -> Advice {
     let change = "`$before` becomes `$after`"
-    if m.site.operands.len() != 2 {
-        return Advice {
-            change, headline: "no test checks the boundary of `$before` in $method", notes: inputs_seen(seen),
-            help: "add a test at the boundary value, where `$before` and `$after` disagree, and assert the result",
-        }
-    }
     let (left, right) = (m.site.operands[0].clone(), m.site.operands[1].clone())
     let flipped = literal(left) is .Some(_) && literal(right) is .None
     let (name, value) = if flipped { (right, left) } else { (left, right) }
@@ -96,7 +90,6 @@ priv fn returns(method: str, value: str, seen: Vec<(str, Vec<Num>)>) -> Advice {
 pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
     let method = "`${f.name}()`"
     let (left, right) = if m.site.operands.len() == 2 { (m.site.operands[0].clone(), m.site.operands[1].clone()) } else { ("", "") }
-    let known = left != ""
     let notes = inputs_seen(seen)
     match m.site.change {
         .Boundary { before, after } => boundary(method, m, before, after, seen, f.inputs)
@@ -107,7 +100,7 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
             help: "add a test where $condition is ${!truth}, and assert what $method does then",
         }
         .Reversed { before, after } => {
-            let condition = if known { "`$left $before $right`" } else { "the `$before` check" }
+            let condition = "`$left $before $right`"
             Advice {
                 change: "`$before` becomes `$after`", notes,
                 headline: "$method behaves the same with $condition reversed",
@@ -115,7 +108,7 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
             }
         }
         .Connector { before, after } => {
-            let sides = if known { "one of `$left` and `$right`" } else { "one side of `$before`" }
+            let sides = "one of `$left` and `$right`"
             Advice {
                 change: "`$before` becomes `$after`", notes,
                 headline: "no test checks $method with $sides true and the other false",
@@ -123,7 +116,7 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
             }
         }
         .Math { before, after } => {
-            let differ = if known { "`$left $before $right` and `$left $after $right` differ" } else { "`$before` and `$after` give different results" }
+            let differ = "`$left $before $right` and `$left $after $right` differ"
             Advice {
                 change: "`$before` becomes `$after`", notes,
                 headline: "tests pass even when `$before` becomes `$after` in $method",
@@ -131,7 +124,7 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
             }
         }
         .Compared { before, after, differs } => {
-            let side = if known { "`$left $differs $right`" } else { "the `$differs` check true" }
+            let side = "`$left $differs $right`"
             Advice {
                 change: "`$before` becomes `$after`", notes,
                 headline: "no test checks $method with $side",

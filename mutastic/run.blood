@@ -71,6 +71,11 @@ struct TestSaid { name: str, path: str, stop: str, detail: str, refusal: str, st
 priv fn TestSaid.ran(t: TestSaid) -> bool { t.stop != "" && t.stop != "Skipped" }
 priv fn TestSaid.timed_out(t: TestSaid) -> bool { t.stop.contains("Time") || t.stop.contains("Deadline") }
 priv fn TestSaid.failed(t: TestSaid) -> bool { t.ran() && t.stop != "Complete" && !t.timed_out() }
+/// How it failed, without what it printed before.
+priv fn TestSaid.why(t: TestSaid) -> str {
+    let from = t.detail.find("blood failure: ") ?? t.detail.find("blood trap: ") ?? 0
+    t.detail[from..].trim().clone()
+}
 
 const JOBS: str = "BLOOD_JOBS=4"
 
@@ -161,9 +166,9 @@ pub fn Slot.write(slot: Slot, path: str, text: str) needs { std.sys.Fs } fails {
 
 /// An edit to a file's text: `insert` in place of the bytes from `lo` to `hi`. Those at one place
 /// go in by `order`.
-struct Edit { lo: u64, hi: u64, order: i64, insert: str }
+pub struct Edit { lo: u64, hi: u64, order: i64, insert: str }
 
-priv fn edited(text: str, edits: [Edit]) -> str {
+pub fn edited(text: str, edits: [Edit]) -> str {
     let out = std.bytes.Bytes.with_capacity(text.len() + edits.len() * 40)
     let at: u64 = 0
     for e in edits {
@@ -258,7 +263,7 @@ const MOST: u64 = 1_000_000_000
 /// A file with a `dbg` at each place in it that says it was reached, and one at the top of each
 /// function that says what it was called with. Blood's `dbg` prints from any function, whatever its
 /// effects.
-priv fn recording(found: Found, file: u64, from_place: u64, left_out: Set<u64>) -> Vec<Edit> {
+pub fn recording(found: Found, file: u64, from_place: u64, left_out: Set<u64>) -> Vec<Edit> {
     let edits: Vec<Edit> = []
     let source = found.files[file]
     let far: i64 = 1_000_000_000
@@ -299,7 +304,7 @@ priv fn function_at(found: Found, file: u64, at: u64) -> Option<u64> {
 struct Reach { name: str, path: str, places: Set<u64>, calls: Vec<(u64, Vec<Num>)>, passed: bool, detail: str, everything: bool = false }
 
 priv fn reach_of(found: Found, t: TestSaid) -> Reach {
-    let r = Reach { name: t.name.clone(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.detail.clone() }
+    let r = Reach { name: t.name.clone(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.why() }
     let values: Vec<str> = []
     for line in t.stderr.lines() {
         let parts = line.split(": ")
@@ -468,10 +473,11 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
             r.killed_by_all.push(t.name.clone())
             if r.killed_by != "" { continue }
             r.killed_by = t.name.clone()
-            r.by_assertion = t.detail.starts_with("blood failure: assert")
-            r.reason = if r.by_assertion { "assertion" } else if t.detail.starts_with("blood trap: ") {
-                "trap: ${t.detail[12..].clone().split(" ")[0].clone().split(":")[0]}"
-            } else { t.detail.split(" in ")[0].clone() }
+            let why = t.why()
+            r.by_assertion = why.starts_with("blood failure: assert")
+            r.reason = if r.by_assertion { "assertion" } else if why.starts_with("blood trap: ") {
+                "trap: ${why[12..].clone().split(" ")[0].clone().split(":")[0]}"
+            } else { why.split(" in ")[0].clone() }
         }
         if !how.matrix { r.killed_by_all = [] }
         if r.killed_by != "" { r.status = .Killed; return }
@@ -633,7 +639,10 @@ priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, 
     let arguments: Vec<str> = ["--json", "test", "--show-output", "--exact"]
     for n in names { arguments.push("-k"); arguments.push(n.clone()) }
     let stopped: Vec<str> = []
-    for t in tests_of(slot, slot.blood(arguments, 600, true)) {
+    let said = slot.blood(arguments, 600, true)
+    // Too much to take in at once says nothing of any test.
+    if said.json is .None { stopped = names.clone() }
+    for t in tests_of(slot, said) {
         if t.stop == "Skipped" { continue }
         if !t.ran() || t.stop == "Gap" { stopped.push(t.name.clone()) } else { out.push(reach_of(found, t)) }
     }
@@ -648,7 +657,7 @@ priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, 
 }
 
 /// Runs every test once, with the code saying what's reached and with which inputs.
-priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> Recorded needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Failed } {
+priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Recorded needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Failed } {
     let left_out: Set<u64> = Set.new()
     let bases: Vec<u64> = []
     let base: u64 = 0
@@ -674,10 +683,11 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
         }
         if !fewer { fail Failed { code: "copy-build-failed", why: "the package compiles, but mutastic's copy of it, which records what the tests reach, doesn't:\n${errors[0]}" } }
     }
-    let tests = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false)).map { t => t.name.clone() }
+    let listed = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false))
+    let tests = listed.map { t => t.name.clone() }
     let names: Vec<str> = []
     let out: Vec<str> = []
-    for word in excluded { for n in names_meant(word, tests) { out.push(n.clone()) } }
+    for word in asked.excluded { for n in names_meant(word, tests) { out.push(n.clone()) } }
     for t in tests { if !left_out_of(out, t) { names.push(t.clone()) } }
     if names.len() == 0 && tests.len() > 0 { fail Failed { code: "no-tests", why: "every test of the package is left out, so there's nothing to judge its mutants by: ${std.text.join(out, ", ")}" } }
     if names.len() == 0 { fail Failed { code: "no-tests", why: "no test of the package ran, so there's nothing to judge its mutants by.\nAdd one in a *_tests.blood file, and check it runs:\n  blood test" } }
@@ -687,20 +697,19 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
     // none.
     let steady: Vec<Reach> = []
     let failing: Vec<(str, str)> = []
-    for r in reaches {
+    for r in mut reaches {
+        for t in listed { if t.name == r.name { r.path = t.path.clone() } }
         if r.passed { steady.push(r.clone()); continue }
         if passes(plain_slot, r.name) {
             std.sys.Stdio.eprintln("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
             continue
         }
-        // What the recording made it print comes before how it failed.
-        let from = r.detail.find("blood failure: ") ?? r.detail.find("blood trap: ") ?? 0
-        failing.push((r.name.clone(), r.detail[from..].trim().clone()))
+        failing.push((r.name.clone(), r.detail.clone()))
     }
     if failing.len() > 0 {
         let (name, detail) = failing[0].clone()
         let more = if failing.len() == 1 { "" } else { "\n${failing.len() - 1} more fail${if failing.len() == 2 { "s" } else { "" }} too:\n  ${std.text.join(failing.slice(1, failing.len()).map { f => f.0.clone() }, "\n  ")}" }
-        fail Failed { code: "red-baseline", why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"", failing }
+        fail Failed { code: "red-baseline", why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"${if asked.typed == "." { "" } else { " ${asked.typed}" }}", failing }
     }
     Recorded { reaches: steady, left_out, bases, tests }
 }
@@ -792,7 +801,7 @@ pub fn run(asked: Asked) -> Run
     say(asked, phase_finished("building", since(building)))
     say(asked, phase_started("coverage"))
     let covering_from = std.sys.Clock.now()
-    let recorded = record(slots[count], first, found, asked.excluded)?
+    let recorded = record(slots[count], first, found, asked)?
     let left_out: Vec<LeftOut> = []
     for t in done.left_out { for n in names_meant(t.name, recorded.tests) { left_out.push(LeftOut { name: n.clone(), reason: t.reason.clone() }) } }
     done.left_out = move left_out
@@ -806,7 +815,7 @@ pub fn run(asked: Asked) -> Run
     done.coverage_ms = since(covering_from)
     done.setup_ms = since(from_ns)
     say(asked, phase_finished("coverage", done.coverage_ms))
-    tell(asked, "${recorded.reaches.len()} tests pass; what they reach was recorded in ${done.setup_ms / 1000} s")
+    tell(asked, "${if recorded.reaches.len() == 1 { "1 test passes; what it reaches" } else { "${recorded.reaches.len()} tests pass; what they reach" }} was recorded in ${done.setup_ms / 1000} s")
 
     // Every mutant any operator makes: the places recorded are the same whichever are run.
     if asked.measure || (asked.only.len() == 0 && asked.lines is .None && asked.share is .None) {

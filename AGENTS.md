@@ -30,8 +30,10 @@ just test      # the edition's tests, then each command on samples/pricing
   otherwise: copy a newer one.
 - `samples/expected`: what each command says. `sh scripts/samples.sh --update` writes it again;
   review the change as code.
-- `mutastic/golden_tests.blood`: whole reports and events from a made-up run. After a change to
-  what's said, `sh scripts/golden.sh` writes the expected texts again; review those too.
+- `mutastic/golden_tests.blood`, `stories_tests.blood` and `tables_tests.blood`: whole reports and
+  events from a made-up run; whole commands, run in memory on the toy `blood` and `git` of
+  `toy_tests.blood`; and what each reader answers, a line an answer. After a change to what's
+  said, `sh scripts/golden.sh` writes the expected texts again; review those too.
 - `mutastic/commands_tests.blood`: commands on a project kept in memory.
 - `contract/`: this edition's part of the editions' shared contract, not yet in mutastic, whose
   repository is public. `contract/propose.mjs` puts it in a checkout of mutastic to check it there.

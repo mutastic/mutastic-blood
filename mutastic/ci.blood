@@ -51,7 +51,8 @@ pub fn uri(path: str) -> str {
         let b = path.byte(i)
         let plain = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '/' || b == '.' || b == '-' || b == '_' || b == '~'
         if plain { continue }
-        out.push(path[from..i])
+        // Between the bytes of one letter there is nothing to take.
+        if from < i { out.push(path[from..i]) }
         let (high, low) = ((b / 16).to_u64(), (b % 16).to_u64())
         out.push("%${hex[high..high + 1]}${hex[low..low + 1]}")
         from = i + 1
