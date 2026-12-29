@@ -548,6 +548,13 @@ pub fn unmatched(t: LeftOut, package: str) -> str {
     "${t.name} names no test of $package.${if t.maybe == "" { "" } else { " There's one called ${t.maybe}." }}"
 }
 
+/// The names a word of `--exclude-tests` gives. A test's name may have commas in it, so a word is
+/// split at them only when it names no test whole.
+pub fn names_meant(word: str, tests: [str]) -> Vec<str> {
+    if !word.contains(",") || (tests.to_vec().any { t => left_out_of([word.clone()], t) }) { return [word.clone()] }
+    word.split(",").map { w => w.trim().clone() }.filter { w => w != "" }
+}
+
 /// Whether a test passes on its own.
 priv fn passes(slot: Slot, name: str) -> bool needs { std.sys.Process } {
     let said = tests_of(slot, slot.blood(["--json", "test", "--exact", "-k", name.clone()], 600, true))
@@ -604,7 +611,10 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
     }
     let tests = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false)).map { t => t.name.clone() }
     let names: Vec<str> = []
-    for t in tests { if !left_out_of(excluded, t) { names.push(t.clone()) } }
+    let out: Vec<str> = []
+    for word in excluded { for n in names_meant(word, tests) { out.push(n.clone()) } }
+    for t in tests { if !left_out_of(out, t) { names.push(t.clone()) } }
+    if names.len() == 0 && tests.len() > 0 { fail Failed { code: "no-tests", why: "every test of the package is left out, so there's nothing to judge its mutants by: ${std.text.join(out, ", ")}" } }
     if names.len() == 0 { fail Failed { code: "no-tests", why: "no test of the package ran, so there's nothing to judge its mutants by.\nAdd one in a *_tests.blood file, and check it runs:\n  blood test" } }
     let reaches: Vec<Reach> = []
     reached_by(slot, plain_slot, found, names, mut reaches)
@@ -717,6 +727,9 @@ pub fn run(asked: Asked) -> Run
     say(asked, phase_started("coverage"))
     let covering_from = std.sys.Clock.now()
     let recorded = record(slots[count], first, found, asked.excluded)?
+    let left_out: Vec<LeftOut> = []
+    for t in done.left_out { for n in names_meant(t.name, recorded.tests) { left_out.push(LeftOut { name: n.clone(), reason: t.reason.clone() }) } }
+    done.left_out = move left_out
     for t in mut done.left_out {
         if (recorded.tests.any { name => left_out_of([t.name.clone()], name) }) { continue }
         t.matched = false

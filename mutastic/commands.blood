@@ -39,7 +39,8 @@ pub fn attempt(args: Vec<str>) -> u8
                 if args[i].starts_with("--format=") { given = .Some(args[i][9..].clone()) }
                 if args[i] == "--format" && i + 1 < args.len() { given = .Some(args[i + 1].clone()) }
             }
-            let format = try { format_of(given)? } catch { Failed { .. } => .Full }
+            let unset: Option<str> = .None
+            let format = try { format_of(given)? } catch { Failed { .. } => try { format_of(unset)? } catch { Failed { .. } => .Full } }
             if format is .Full { return status }
             let dir = try { read_line(args)?.dir } catch { Failed { .. } => "." }
             let path: Option<str> = if std.sys.Fs.exists(dir)? { .Some(std.sys.Fs.resolve(dir)?) } else { .None }
@@ -62,7 +63,9 @@ pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env } fails { Fai
         "agent" => return .Agent
         "jsonl" => return .Jsonl
         "" => ()
-        _ => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: "the format is full, agent or jsonl, not $said" }
+        _ => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: if given is .None { "MUTASTIC_FORMAT takes full, agent or jsonl, not $said" } else {
+            match closest(said, ["full", "agent", "jsonl"]) { .Some(x) => "--format has no value $said. There's one called $x.", .None => "--format takes full, agent or jsonl, not $said" }
+        } }
     }
     if std.sys.Env.var("MUTASTIC_AGENT") is .Some(a) && a != "" { return if a == "0" { .Full } else { .Agent } }
     if std.sys.Env.var("CLAUDECODE") is .Some(c) && c != "" { return .Agent }
@@ -87,6 +90,15 @@ pub fn named_in(entry: str, at: str) -> Vec<str> fails { Failed } {
     try { operators_of(entry)? } catch { Failed { why, .. } => { fail Failed { code: "config", why: why.replace("--operators has", "$at: mutastic has") } } }
 }
 
+/// Half the machine's cores, from 1 to 4: each worker's `blood` uses several itself.
+priv fn usual_workers() -> u64 needs { std.sys.Process } {
+    let cmd = std.sys.command("getconf")
+    std.sys.arg(mut cmd, "_NPROCESSORS_ONLN")
+    std.sys.timeout(mut cmd, 5_000_000_000)
+    let cores: Option<u64> = match try std.sys.Process.run_status(cmd) { .Ok(out) => try std.num.parse_u64(out.stdout.trim()), .Err(_) => .None }
+    std.num.clamp((cores ?? 4) / 2, 1, 4)
+}
+
 /// What a command's options ask of a run.
 pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
     let config = read_config(p)?
@@ -96,10 +108,11 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         operators: operators_for(line, config)?,
         ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
-        workers: line.number("--workers", 2, 1, 64)?,
+        workers: line.number("--workers", if line.has("--workers") { 1 } else { usual_workers() }, 1, 64)?,
         progress: progress(line),
+        tests_always: line.has("--force-coverage"),
     }
-    // Named as they are, not split at commas: a test's name may have some.
+    // Split at commas once the tests are known: a name may have some.
     for t in config.exclude_tests { out.excluded.push(t.name.clone()); out.left_out.push(t.clone()) }
     for o in line.options { if o.0 == "--exclude-tests" && !out.excluded.contains(o.1) { out.excluded.push(o.1.clone()); out.left_out.push(LeftOut { name: o.1.clone(), reason: "" }) } }
     if line.given("--only") is .Some(ids) {
@@ -229,7 +242,7 @@ priv fn run_command(line: Line) -> u8
     let floor: Option<u64> = if line.has("--threshold") { .Some(went.threshold) } else { .None }
     if went.results.len() == 0 {
         if format is .Jsonl { std.sys.Stdio.write_out("${run_finished(went, judge(went, baseline, floor), Told {})}\n")?; return 0 }
-        std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, so nothing was run\n")?
+        std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
         return 0
     }
     let found = suggestions(line, went)?

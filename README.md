@@ -113,8 +113,10 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-`init`, shards, `--confirm-catches`, `--kill-matrix`, and `mutastic.yaml`'s `plugins:`, `filters:`,
-`build:` and `output:` rules. The other editions have them, and this one will too.
+`init`, shards, `--confirm-catches`, `--kill-matrix`, the `brief`, `concise` and `grouped` formats,
+`--vocabulary`, `--color`, `--hyperlinks`, `--estimate`, `--each-mutant`, and `mutastic.yaml`'s
+`plugins:`, `filters:`, `build:` and `output:` rules. The other editions have them, and this one
+will too.
 
 ## Commit messages
 

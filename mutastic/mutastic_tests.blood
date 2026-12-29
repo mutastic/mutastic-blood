@@ -61,7 +61,7 @@ test "a command line is read into its command, ids, directory and options" {
 test "a command line that can't be read says which way" {
     assert refused(["rnu"]) == "unknown-command"
     assert refused(["run", "--formt=agent"]) == "unknown-option"
-    assert refused(["explain", "m70d30f81", "--workers=2"]) == "option-not-taken"
+    assert refused(["explain", "m70d30f81", "--threshold=2"]) == "option-not-taken"
     assert refused(["run", "--at"]) == "option-value"
     assert refused(["verify", "shop/"]) == "needs-id"
     assert refused(["run", "a", "b"]) == "extra-words"
@@ -212,4 +212,11 @@ test "a workflow command escapes what would end it" {
 test "every operator says what it does, and what a miss means" {
     for o in mutastic.DEFAULTS { assert mutastic.explains(o).contains(" A miss means ") }
     for o in mutastic.STRONGER { assert mutastic.explains(o).contains(" A miss means ") }
+}
+
+test "a word of --exclude-tests is split at commas only when it names no test whole" {
+    let tests = ["shop.tests.one, two", "shop.tests.three", "other.tests.four"]
+    assert mutastic.names_meant("shop.tests.one, two", tests) == ["shop.tests.one, two"]
+    assert mutastic.names_meant("shop.tests", tests) == ["shop.tests"]
+    assert mutastic.names_meant("shop.tests.three, other,", tests) == ["shop.tests.three", "other"]
 }

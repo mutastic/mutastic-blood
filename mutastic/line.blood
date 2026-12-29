@@ -31,9 +31,10 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--since", takes: .Maybe, shows: "[=REF]", says: "Mutate only the lines changed since the merge-base of HEAD and REF, uncommitted and new files included; the default branch without one" }
         Choice { name: "--only", takes: .Value, shows: "=ID", says: "Run one mutant, or several split by commas, whatever --operators says" }
         Choice { name: "--at", takes: .Value, shows: "=PATH:LINE", says: "Only the mutants on a line of a source file, or with :FROM-TO on those lines; several split by commas" }
-        Choice { name: "--workers", takes: .Value, shows: "=N", says: "How many mutants run side by side; 2 unless set" }
+        Choice { name: "--workers", takes: .Value, shows: "=N", says: "How many mutants run side by side; half the cores, from 1 to 4, unless set" }
+        Choice { name: "--force-coverage", takes: .Nothing, shows: "", says: "Build and run every test even when no mutant is there to run, to check or time the suite" }
         Choice { name: "--no-suggestions", takes: .Nothing, shows: "", says: "Don't look for a test that catches each missed mutant" }
-        Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; give it again for another" }
+        Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
         Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
         Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, agent for a coding agent, jsonl for a tool, an event a line; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
@@ -56,7 +57,7 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "run", synopsis: "mutastic run [DIR] [OPTIONS]", ids: false
             says: "Mutate the package and run its tests against each mutant"
-            options: ["--threshold", "--fail-on-new", "--since", "--only", "--at", "--workers", "--no-suggestions", "--exclude-tests", "--operators", "--report", "--format", "--progress", "--edition"]
+            options: ["--threshold", "--fail-on-new", "--since", "--only", "--at", "--workers", "--force-coverage", "--no-suggestions", "--exclude-tests", "--operators", "--report", "--format", "--progress", "--edition"]
         }
         Command {
             name: "verify", synopsis: "mutastic verify ID... [DIR]", ids: true
@@ -66,7 +67,7 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "explain", synopsis: "mutastic explain ID [DIR]", ids: true
             says: "Everything known of one mutant, with its tests run"
-            options: ["--no-suggestions", "--exclude-tests", "--format", "--progress", "--edition"]
+            options: ["--workers", "--no-suggestions", "--exclude-tests", "--format", "--progress", "--edition"]
         }
         Command {
             name: "ignore", synopsis: "mutastic ignore ID [DIR] --reason=WHY", ids: true
@@ -165,7 +166,7 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         let value = match equals { .Some(e) => word[e + 1..].clone(), .None => "" }
         if takes is .Nothing && equals is .Some(_) { fail Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
         if takes is .Value && equals is .None && i < args.len() { value = args[i].clone(); i += 1 }
-        if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else { "$name needs a value: ${needs(name)}" } } }
+        if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
         line.options.push((name, value))
     }
     if command.ids {
@@ -197,7 +198,7 @@ priv fn needs(name: str) -> str {
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set, defaults, stronger or all, or an operator's id"
-        "--format" => "full, agent or jsonl"
+        "--format" => "one of full, agent or jsonl"
         "--hook" => "claude"
         "--report" => "json, html, sarif or none"
         _ => "see mutastic --help"
@@ -209,6 +210,7 @@ pub fn Line.number(line: Line, name: str, unset: u64, least: u64, most: u64) -> 
     let .Some(said) = line.given(name) else { return unset }
     let n: Option<u64> = try std.num.parse_u64(said)
     let .Some(value) = n else { fail Failed { code: "option-value", why: "$name needs a whole number, not $said" } }
+    if value == 0 && least == 1 && most == 64 { fail Failed { code: "option-value", why: "$name is at least 1, not 0" } }
     if value < least || value > most { fail Failed { code: "option-value", why: "$name is from $least to $most, not $said" } }
     value
 }
