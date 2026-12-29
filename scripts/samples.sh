@@ -16,7 +16,7 @@ cp -R samples/pricing "$work/pricing"
 rm -rf "$work/pricing/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -29,7 +29,10 @@ expect() {
 update=0
 [ "${1:-}" != --update ] || update=1
 expect mutants mutants
+expect estimate-none mutants --operators=stronger
 expect run-full run --format=full
+expect estimate-recorded mutants --operators=stronger
+expect estimate mutants --estimate
 expect run-agent run --format=agent
 expect report-sarif run --format=full --report=sarif
 cat "$work/pricing/.blood/mutastic/mutation.sarif" | sed "s#file://.*/pricing/#file:///…/pricing/#" > "$work/out"

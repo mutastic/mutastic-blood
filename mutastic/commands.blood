@@ -176,12 +176,12 @@ pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, 
     out
 }
 
-pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock } {
+pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
     let typed = ""
     for o in ["--since", "--operators"] {
         if line.given(o) is .Some(value) { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
     }
-    Shown { dir: shell(line.dir), typed, suggestions, fence: fence_of() }
+    Shown { dir: shell(line.dir), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0" }
 }
 
 /// A mark no text in the code can have foreseen.
@@ -231,7 +231,7 @@ priv fn tell_github(run: Run, v: Verdict) needs { std.sys.Fs, std.sys.Stdio, std
 }
 
 /// Keeps a share's events, for `--from-shards`, whatever the format shown.
-priv fn keep_share(line: Line, run: Run, found: Vec<Suggestion>) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+priv fn keep_share(line: Line, run: Run, found: Vec<Suggestion>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
     let .Some(s) = run.share else { return }
     write_text("${work_dir(run.project)}/${s.folder()}/events.jsonl", events_of(run, shown(line, found.clone())))?
 }
@@ -461,18 +461,38 @@ pub fn argued(reason: str, kind: str) fails { Failed } {
 
 priv fn lists(entries: Vec<Entry>, id: str) -> bool { entries.any { e => e.id == id } }
 
-priv fn mutants_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
+priv fn mutants_command(line: Line) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
     let p = project(line.dir)?
-    let (found, _) = read_package(p, operators_for(line, read_config(p)?)?)?
+    let config = read_config(p)?
+    let (found, _) = read_package(p, operators_for(line, config)?)?
+    let estimates: Vec<str> = []
+    if line.has("--estimate") {
+        let wanted = asked(line, p)?
+        wanted.operators = operators_for(Line { command: "mutants" }, config)?
+        wanted.measure = true
+        let _ = run(wanted)?
+        if read_times(p)? is .Some(t) {
+            for set in ["defaults", "stronger", "all"] { let (these, _) = read_package(p, operators_of(set)?)?; estimates.push(t.whole_set(set, these)) }
+        }
+    } else if line.has("--operators") {
+        estimates.push(match read_times(p)? {
+            .Some(t) => t.against(found, ids_joined(operators_for(Line { command: "mutants" }, config)?))
+            .None => "no estimate: no run is recorded here yet; run once to get estimates, or add --estimate"
+        })
+    }
+    let listed: u64 = 0
     let at: Option<Vec<Lines>> = if line.given("--at") is .Some(given) { .Some(lines_at(p, given)?) } else { .None }
     let out = ""
     for i in 0..found.mutants.len() {
         let m = found.mutants[i]
         if at is .Some(lines) && !on(lines, found, i) { continue }
+        listed += 1
         let skipped = match m.skipped { .Some(why) => " (skipped: $why)", .None => "" }
         out.push("${m.id} ${found.file_of(i).path}:${m.line}:${m.column} ${m.site.operator} ${advise(m, found.function_of(i), []).change.replace("`", "")} in ${found.function_of(i).path}$skipped\n")
     }
-    std.sys.Stdio.write_out(out)?
+    for e in estimates { out.push("$e\n") }
+    std.sys.Stdio.write_out("$out$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
     for f in found.refused { std.sys.Stdio.eprintln("mutastic: $f has none: Blood's parser refuses it") }
     0
 }

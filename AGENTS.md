@@ -18,6 +18,7 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.
 - `mutastic/person.blood`: a run as a person reads it, its four formats, colour and links.
 - `mutastic/shares.blood`: a run split with `--shard`, and put back with `--from-shards`.
+- `mutastic/times.blood`: what the tests take at each mutant, for `mutants --estimate`.
 - `mutastic/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command.
 - `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
@@ -32,7 +33,6 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/golden_tests.blood`: whole reports and events from a made-up run. After a change to
   what's said, `sh scripts/golden.sh` writes the expected texts again; review those too.
 - `mutastic/commands_tests.blood`: commands on a project kept in memory.
-
 - `contract/`: this edition's part of the editions' shared contract, not yet in mutastic, whose
   repository is public. `contract/propose.mjs` puts it in a checkout of mutastic to check it there.
 

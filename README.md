@@ -72,7 +72,7 @@ dist/mutastic run samples/pricing
 | `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
 | `mutastic gate open\|check\|close [DIR]` | Hold a coding agent's task until its changed lines are tested |
 | `mutastic init --agents [DIR]` | Print notes for a coding agent's AGENTS.md, or write them with `--write` |
-| `mutastic mutants [DIR]` | List the mutants without running anything |
+| `mutastic mutants [DIR]` | List the mutants without running anything; `--estimate` says what each set of operators would take |
 
 `mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
 code scanning. On GitHub Actions a run marks the first misses on a pull request's lines.
@@ -107,8 +107,9 @@ gate:
     - stronger
 ```
 
-`mutate:` takes back a skip mutastic makes itself, and `extends:` adds to another file. A line it
-doesn't understand is an error, never a guess.
+An `- output: shop.audit.record` rule skips the calls that only write your own log, and `mutate:`
+takes back a skip mutastic makes itself. `extends:` adds to another file. A line it doesn't
+understand is an error, never a guess.
 
 ## How it works
 
@@ -118,10 +119,11 @@ time, as it does in some other editions. Each mutant is one edit in a copy of th
 the edit reaches is compiled again. One run beforehand records which code each test reaches, and a
 mutant is run against those tests alone.
 
-## Not here yet
+## What it doesn't do
 
-`mutants --estimate`, and `mutastic.yaml`'s `plugins:`, `filters:`, `build:` and `output:` rules.
-The other editions have them, and this one will too.
+`mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this edition takes no rules
+files or compiled plugins, and `blood` needs no build arguments. `--progress=bar` and `counter` are
+taken, and give the same lines as `auto`. `MUTASTIC_ARID=audit` isn't read.
 
 ## Commit messages
 

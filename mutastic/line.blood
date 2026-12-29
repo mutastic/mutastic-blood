@@ -47,6 +47,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--color", takes: .Value, shows: "=WHEN", says: "Colour: auto, always or never; auto uses it on a terminal that wants it. Also: NO_COLOR, FORCE_COLOR" }
         Choice { name: "--hyperlinks", takes: .Value, shows: "=WHEN", says: "File locations as links a terminal can open: auto, always or never; auto uses them on a terminal" }
         Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto, bar, counter or none; here, lines unless none" }
+        Choice { name: "--estimate", takes: .Nothing, shows: "", says: "Run every test once, with no mutant in, and estimate what defaults, stronger and all would take" }
         Choice { name: "--top", takes: .Value, shows: "=N", says: "How many of the queue next shows, at most one a function and two a file; 1 unless set, at most 25" }
         Choice { name: "--reason", takes: .Value, shows: "=WHY", says: "Why the mutant isn't worth a test: every ignore says" }
         Choice { name: "--as", takes: .Value, shows: "=KIND", says: "What sort of decision it is: equivalent, unreachable, telemetry, deprecated or accepted-risk" }
@@ -112,7 +113,7 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "mutants", synopsis: "mutastic mutants [DIR]", ids: false
             says: "List the mutants, without building or running anything"
-            options: ["--at", "--operators", "--edition"]
+            options: ["--at", "--operators", "--estimate", "--edition"]
         }
         Command {
             name: "init", synopsis: "mutastic init --agents [DIR]", ids: false

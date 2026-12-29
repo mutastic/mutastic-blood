@@ -70,11 +70,12 @@ test "mutants lists them, those of a line, and those the project's operators cho
         shops()?
         let all = says(["mutants", "/w/apps/shop"])?
         assert all.contains(" shop.blood:4:10 mutastic/boundary >= becomes > in shop.price\n")
-        assert all.lines().len() == 7
-        assert says(["mutants", "--at=shop.blood:5", "/w/apps/shop"])?.lines().len() == 2
+        assert all.lines().len() == 8
+        assert all.ends_with("\n6 mutants\n0")
+        assert says(["mutants", "--at=shop.blood:5", "/w/apps/shop"])?.ends_with("\n1 mutant\n0")
         assert says(["mutants", "--at=nope.blood:5", "/w/apps/shop"])?.starts_with("outside-sources: nope.blood isn't one of shop's sources, which are:\n  deep/more.blood\n  shop.blood")
         std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("operators:\n  - mutastic/boundary\n"))?
-        assert says(["mutants", "/w/apps/shop"])?.lines().len() == 2
+        assert says(["mutants", "/w/apps/shop"])?.ends_with("\n1 mutant\n0")
         std.sys.Fs.write("/w/apps/shop/mutastic.yaml", std.bytes.of_str("extends: ../../mutastic.yaml\nrules:\n  - skip: shop.price\n    reason: old\n"))?
         assert says(["mutants", "/w/apps/shop"])?.contains("user: old (rule `skip: shop.price`)")
         std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("operators:\n  - mutastic/bondary\n"))?

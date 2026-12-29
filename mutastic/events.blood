@@ -52,7 +52,7 @@ priv fn skip_kind(reason: str) -> str {
 
 /// The rule that skips code no test should check, by its id.
 pub fn arid_rule(reason: str) -> Option<str> {
-    if reason == OUTPUT { .Some("mutastic:output") } else if reason.starts_with("arid") { .Some("mutastic:capacity") } else { .None }
+    if reason == OUTPUT || reason.starts_with("arid: only calls ") { .Some("mutastic:output") } else if reason.starts_with("arid") { .Some("mutastic:capacity") } else { .None }
 }
 
 /// One mutant, as it finishes, and as `next` offers it. A missed one says what to do in `rendered`,

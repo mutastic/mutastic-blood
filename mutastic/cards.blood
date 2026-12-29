@@ -4,7 +4,7 @@ namespace mutastic
 pub struct Finding { pub first: u64, pub also: Vec<u64>, pub prior: u64, pub covering: u64, pub function: u64, pub file: u64, pub line: u64 }
 
 /// How the commands a card offers name the package: the directory as typed.
-pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str, pub style: Style = Style {} }
+pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str, pub style: Style = Style {}, pub hints: bool = true }
 
 pub const REASON: str = "Differs only when <case>. That can't happen because <why>."
 pub const RULE: str = "add or change tests only; never change production code to make a mutant go away: tell the person"
@@ -176,7 +176,7 @@ pub struct Hint { pub command: str, pub why: str }
 /// What to do about a run's misses: one is explained, more are taken one at a time.
 pub fn hint_of(run: Run, shown: Shown) -> Option<Hint> {
     let all = findings(run, [])
-    if all.len() == 0 { return .None }
+    if all.len() == 0 || !shown.hints { return .None }
     let missed = run.count(.Survived) + run.count(.NoCoverage)
     if missed > 1 {
         return .Some(Hint { command: "mutastic next${shown.typed} ${shown.dir}", why: "the $missed uncaught mutants one at a time, the one most worth a test first" })

@@ -35,11 +35,13 @@ pub fn style_of(line: Line, top: str) -> Style needs { std.sys.Env, std.sys.Stdi
         if v != "plain" && v != "classic" { fail Failed { code: "environment", why: "MUTASTIC_VOCABULARY: $v isn't one of plain or classic" } }
         classic = .Some(v.clone())
     }
+    let pills = std.sys.Env.var("MUTASTIC_PILLS") ?? ""
+    if !has(["", "square", "rounded", "off"], pills) { fail Failed { code: "environment", why: "MUTASTIC_PILLS: $pills isn't one of square, rounded or off" } }
     Style {
         color: match line.given("--color") { .Some("always") => true, .Some("never") => false, _ => asked_for || (terminal && !quiet && !dumb) },
         links: match line.given("--hyperlinks") { .Some("always") => true, .Some("never") => false, _ => terminal && !dumb },
         classic: (classic ?? "") == "classic", each: line.has("--each-mutant"), top: top.clone(),
-        pills: match std.sys.Env.var("MUTASTIC_PILLS") ?? "" { "rounded" => .Rounded, "off" => .Off, _ => .Square },
+        pills: match pills { "rounded" => .Rounded, "off" => .Off, _ => .Square },
     }
 }
 

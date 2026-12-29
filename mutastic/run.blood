@@ -350,6 +350,8 @@ pub struct Asked {
     pub confirm: bool = false
     /// Whether every test that reaches a mutant runs, not only up to the first that catches it.
     pub matrix: bool = false
+    /// Whether only what the tests take is measured, and no mutant is run.
+    pub measure: bool = false
     /// The share of the mutants to run, and what ties it to the run's others.
     pub share: Option<Share> = .None
     /// Whether each phase and mutant is an event on stdout as it finishes.
@@ -742,7 +744,7 @@ pub fn run(asked: Asked) -> Run
         if found.mutants[i].skipped is .Some(why) { results.push(Result_ { mutant: i, status: .Ignored, reason: why.clone() }) } else { live.push(i) }
     }
     done.stale = read_entries(p.dir(), IGNORES)?.filter { e => !holds(found, e) }.map { e => e.id.clone() }
-    if live.len() == 0 && !asked.tests_always {
+    if live.len() == 0 && !asked.tests_always && !asked.measure {
         say(asked, run_started(p, asked.share))
         for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
         done.results = move results; done.found = move found
@@ -750,12 +752,12 @@ pub fn run(asked: Asked) -> Run
     }
     let building = std.sys.Clock.now()
     say(asked, phase_started("building"))
-    tell(asked, "${live.len()} mutant${if live.len() == 1 { "" } else { "s" }} to run in ${p.name}")
+    if !asked.measure { tell(asked, "${live.len()} mutant${if live.len() == 1 { "" } else { "s" }} to run in ${p.name}") }
 
     let work = work_dir(p)
     std.sys.Fs.make_dir_all("$work/stores")?
     ignore_work(p)?
-    let count = std.num.clamp(live.len(), 1, asked.workers)
+    let count = if asked.measure { 1 } else { std.num.clamp(live.len(), 1, asked.workers) }
     let slots: Vec<Slot> = []
     for i in 0..count { slots.push(Slot { dir: "$work/copies/$i", at: p.at.clone(), store: "$work/stores/$i" }) }
     let first = slots[0].clone()
@@ -785,7 +787,7 @@ pub fn run(asked: Asked) -> Run
     }
     if copied.contains(false) { fail Failed { code: "disk", why: "couldn't copy the package into $work. mutastic keeps its work there: it needs to be writable, with room to spare" } }
     let workers = slots.slice(0, count)
-    let refused = refusals(workers, found, grouped(found, live))
+    let refused: Map<u64, str> = if asked.measure { Map.new() } else { refusals(workers, found, grouped(found, live)) }
     say(asked, run_started(p, asked.share))
     say(asked, phase_finished("building", since(building)))
     say(asked, phase_started("coverage"))
@@ -805,6 +807,22 @@ pub fn run(asked: Asked) -> Run
     done.setup_ms = since(from_ns)
     say(asked, phase_finished("coverage", done.coverage_ms))
     tell(asked, "${recorded.reaches.len()} tests pass; what they reach was recorded in ${done.setup_ms / 1000} s")
+
+    // Every mutant any operator makes: the places recorded are the same whichever are run.
+    if asked.measure || (asked.only.len() == 0 && asked.lines is .None && asked.share is .None) {
+        let (all, _) = read_package(p, operators_of("all")?)?
+        let costs: Map<str, u64> = Map.new()
+        for i in 0..all.mutants.len() {
+            let ms: u64 = 0
+            for t in covering(all, recorded, i) { ms += std.num.max(1, times.lookup(t) ?? 0) }
+            costs.insert(all.mutants[i].id.clone(), ms)
+        }
+        let base: Set<str> = Set.new()
+        for m in found.mutants { let _ = base.insert(m.id.clone()) }
+        let kept = TestTimes { kind: if asked.measure { "coverage pass" } else { "run" }, at: std.time.format_rfc3339(started), operators: ids_joined(asked.operators), code: code_hash(found), base, costs }
+        std.sys.Fs.write_atomic(times_file(p), std.bytes.of_str(kept.lines()))?
+    }
+    if asked.measure { done.found = move found; return done }
 
     let todo: Vec<(u64, Vec<str>)> = []
     for i in live {

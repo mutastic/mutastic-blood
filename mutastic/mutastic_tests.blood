@@ -171,7 +171,7 @@ test "a line of mutastic.yaml that isn't understood is named" {
     assert misread("rules:\n  - skpi: shop.a\n") == "mutastic.yaml line 2: skpi: isn't a rule. There's one called skip:."
     assert misread("operators: [stronger]\n") == "mutastic.yaml line 1: operators: takes a list, an item a line under it:\n  operators:\n    - stronger"
     assert misread("timeout-ceiling: 10\n") == "mutastic.yaml line 1: `timeout-ceiling:` takes a time above 0 with its unit, such as 10m, 90s or 2h, not 10"
-    assert misread("build:\n  - x\n") == "mutastic.yaml line 1: the Blood edition doesn't read build: yet. Take it out to run"
+    assert misread("build:\n  - x\n") == "mutastic.yaml line 1: the Blood edition doesn't read build:. Take it out to run"
     assert misread("rules:\n  - skip: a\n    reason: b\n    arid: [mutastic:output]\n").starts_with("mutastic.yaml line 4: `arid:` goes on a `mutate:` rule")
     assert misread("rules:\n  - mutate: a\n    arid: [mutastic:outptu]\n    reason: b\n") == "mutastic.yaml line 3: mutastic:outptu isn't an arid rule. There's one called mutastic:output."
 }
