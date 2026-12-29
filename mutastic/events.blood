@@ -28,9 +28,17 @@ pub fn phase_finished(phase: str, ms: u64) -> str {
     o.push("durationMs", count(ms))
     o.finish().encode()
 }
-pub fn run_started(p: Project) -> str {
+pub fn run_started(p: Project, share: Option<Share>) -> str {
     let o = event("run-started")
     o.push("project", told(p.name))
+    if share is .Some(s) {
+        let which = std.json.object()
+        which.push("number", count(s.number))
+        which.push("of", count(s.of))
+        which.push("version", told(s.version))
+        which.push("code", told(s.code))
+        o.push("share", which.finish())
+    }
     o.push("rule", told(RULE))
     o.push("decline", told(DECLINE))
     o.finish().encode()
@@ -84,9 +92,11 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     o.push("coveredBy", words_of(r.covered_by))
     if r.killed_by != "" {
         o.push("caughtBy", told(r.killed_by))
+        if r.killed_by_all.len() > 0 { o.push("caughtByAll", words_of(r.killed_by_all)) }
         o.push("caughtWith", told(r.reason))
         o.push("failureOrigin", told(if r.by_assertion { "assertion" } else { "unknown" }))
     }
+    if r.unconfirmed != "" { o.push("unconfirmedCatchBy", told(r.unconfirmed)) }
     if r.inputs.len() > 0 {
         let inputs = std.json.object()
         for i in r.inputs { inputs.push(i.0, array(i.1.map { n => whole(n) })) }

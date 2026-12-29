@@ -28,7 +28,7 @@ mutastic: 3 tests pass; what they reach was recorded in N s
     reproduce  mutastic run --only=m70d30f81 .
     or ignore  mutastic ignore m70d30f81 --reason="<why>" .
 
- About this mutant ───────────────────────────────────────────────
+ About this mutant ────────────────────────────────────────────────────────────
     = change    total >= 100 → total > 100
     = operator  mutastic/boundary
     = id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change

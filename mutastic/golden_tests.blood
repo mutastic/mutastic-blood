@@ -104,9 +104,21 @@ priv fn suggested(run: mutastic.Run) -> Vec<mutastic.Suggestion> {
 priv fn as_shown(run: mutastic.Run) -> mutastic.Shown { mutastic.Shown { dir: "shop", suggestions: suggested(run), fence: "00000000" } }
 
 priv fn agent_said() -> str { let r = made_up(); mutastic.agent_run(r, mutastic.judge(r, .None, .None), as_shown(r), "shop/mutation.json", 10) }
-priv fn person_said() -> str { let r = made_up(); mutastic.person_run(r, mutastic.judge(r, .None, .None), as_shown(r), "shop/mutation.json", 10) }
+priv fn person_said() -> str { let r = made_up(); mutastic.person_run(r, mutastic.judge(r, .None, .None), as_shown(r), "shop/mutation.json", .Full, false) }
 priv fn next_said() -> str { let r = made_up(); mutastic.next_said(r, mutastic.queue(r, [], mutastic.Baseline {}), 1, mutastic.Baseline {}, 2, as_shown(r), true) }
 priv fn fates_said() -> str { mutastic.fates(made_up()) }
+priv fn plain_kinds_said() -> str {
+    let r = made_up()
+    let shown = as_shown(r)
+    "${mutastic.missed_said(r, shown, .Brief)}${mutastic.missed_said(r, shown, .Concise)}${mutastic.missed_said(r, shown, .Grouped)}"
+}
+/// In colour, linked and in the classic words, with an escape drawn as `^` to be read here.
+priv fn coloured_said() -> str {
+    let r = made_up()
+    let shown = as_shown(r)
+    shown.style = mutastic.Style { color: true, links: true, classic: true, pills: .Rounded, each: true, top: "/work/shop" }
+    mutastic.person_run(r, mutastic.judge(r, .None, .None), shown, "shop/mutation.json", .Concise, false).replace("\x1b", "^")
+}
 priv fn sarif_said() -> str { mutastic.sarif_of(made_up(), "/work").encode() }
 priv fn json_said() -> str { let r = made_up(); mutastic.json_of(r, suggested(r)).encode() }
 priv fn github_said() -> str { let r = made_up(); "${mutastic.annotations(r, "/work")}${mutastic.summary(r, mutastic.judge(r, .None, .None), "/work")}" }
@@ -115,7 +127,7 @@ priv fn events_said() -> str {
     let r = made_up()
     r.left_out.push(mutastic.LeftOut { name: "shop.tests.bgi orders", reason: "", matched: false, maybe: "shop.tests.big orders pay less" })
     let shown = as_shown(r)
-    let out: Vec<str> = [mutastic.run_started(r.project), mutastic.phase_started("mutants"), mutastic.phase_finished("mutants", 40)]
+    let out: Vec<str> = [mutastic.run_started(r.project, .None), mutastic.phase_started("mutants"), mutastic.phase_finished("mutants", 40)]
     for one in r.results { out.push(mutastic.mutant_finished(r.found, one, "shop")) }
     for e in mutastic.missed_finished(r, shown) { out.push(e.clone()) }
     for one in r.results { if one.status is .Survived { out.push(mutastic.explained(r, one)) } }
@@ -159,9 +171,11 @@ hint: `mutastic next shop` (the 4 uncaught mutants one at a time, the one most w
 test "agent" { assert agent_said() == AGENT }
 
 const PERSON: str = "
- Missed ───────────────────────────────────────────────
+ Missed ────────────────────────────────────────────────────────────
 
- [✗ MISSED] no test checks discount() at total == 100
+ ❯ shop.blood  2 missed in 1 function
+
+ [✗ MISSED] no test checks discount() at total == 100 · m2d5c860e
    ┌─ shop.blood:4
    │
  3 │ pub fn discount(total: u64, member: bool) -> u64 {
@@ -169,34 +183,40 @@ const PERSON: str = "
    │              ^^ >= changed to >
  5 │     0
    │
-    = mutant  - if total >= 100 && member { return total / 10 }
-              + if total > 100 && member { return total / 10 }
-    = operator  mutastic/boundary
-    = note: every test calls discount() away from the boundary
-            inputs seen: 40, 250 (none is 100)
-            covered by shop.tests.small orders pay full price, shop.tests.big orders pay less (all 2 covering tests still pass)
-    = help: test discount() with total = 100 and assert the result
+   = mutant  - if total >= 100 && member { return total / 10 }
+             + if total > 100 && member { return total / 10 }
+   = operator  mutastic/boundary
+   = also    ✗ no test checks discount() with one of total >= 100 and member true and the other false · m98faebe9
+             + if total >= 100 || member { return total / 10 }
+   = note: every test calls discount() away from the boundary
+           inputs seen: 40, 250 (none is 100)
+           covered by shop.tests.small orders pay full price, shop.tests.big orders pay less (all 2 covering tests still pass)
+   = help: test discount() with total = 100 and assert the result
 
-            // in shop_tests.blood
-            test \"discount at the edge, total 100\" {
-                assert shop.discount(100, true) == 10 // today 10 · with this mutant 0
-            }
-            check today's value is the one you intend: the test pins what the code does now
-    = also missed on this line  m98faebe9: && becomes ||
+           // in shop_tests.blood
+           test \"discount at the edge, total 100\" {
+               assert shop.discount(100, true) == 10 // today 10 · with this mutant 0
+           }
+           check today's value is the one you intend: the test pins what the code does now
 
-    done when  mutastic verify m2d5c860e m98faebe9 shop passes
-    reproduce  mutastic run --only=m2d5c860e,m98faebe9 shop
-    or ignore  mutastic ignore m2d5c860e --reason=\"<why>\" shop
+   done when  mutastic verify m2d5c860e m98faebe9 shop passes
+   reproduce  mutastic run --only=m2d5c860e,m98faebe9 shop
+   or ignore  mutastic ignore <id> --reason=\"<why>\" shop for each of m2d5c860e, m98faebe9
+
+ Not covered (no test reaches these lines)
+   ○ shop.blood:8 unused() (2 mutants)
 
  hint: mutastic next shop   (the 4 uncaught mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 1 with misses
-   Mutants  ✓ 4 caught · ✗ 2 missed · 2 not covered · 1 skipped (1 ignored) (9)
-  Duration  4.7s
-     Tests  2 on blood 0.0.26
+   Mutants  ✓ 3 caught · ✗ 2 missed · 1 timed out · 2 not covered · 1 skipped (1 ignored) (9)
+  Worst at  shop.discount() 2 ✗
+ Test runs  11 (12 without coverage selection)
+  Duration  4.7s (setup 900ms, coverage 300ms, mutants 3.5s)
+     Tests  2 on blood 0.0.26 · 2 workers
    Reports  shop/mutation.json
   Left out  shop.tests.old: until it lands
-     Score  50.0%  [FAIL] 4 missed or not covered, below the threshold of 80.
+     Score  50.0%  [FAIL] Below the threshold of 80: 2 missed, 2 not covered.  · 66.7% where tests reach
 "
 test "person" { assert person_said() == PERSON }
 
@@ -242,6 +262,55 @@ mutastic: m39eacb9e is still missed: no test reaches its line
 mutastic: m4aa73504 is still missed: no test reaches its line
 "
 test "fates" { assert fates_said() == FATES }
+
+const PLAIN_KINDS: str = "
+ Missed ────────────────────────────────────────────────────────────
+
+ ❯ shop.blood  2 missed in 1 function
+
+ [✗ MISSED] no test checks discount() at total == 100
+   ┌─ shop.blood:4
+   │
+ 4 │     if total >= 100 && member { return total / 10 }
+   │              ^^ >= changed to >
+   │
+   = note: every test calls discount() away from the boundary
+           inputs seen: 40, 250 (none is 100)
+   = id: m2d5c860e,m98faebe9 · mutastic run --only=m2d5c860e,m98faebe9 shop --format=full for the whole card
+
+ Missed ────────────────────────────────────────────────────────────
+ ✗ shop.blood:4 no test checks discount() at total == 100 m2d5c860e,m98faebe9
+
+ Missed ────────────────────────────────────────────────────────────
+
+ shop.blood
+   discount() 2 missed
+     4:14   ✗ no test checks discount() at total == 100 m2d5c860e
+     4:21   ✗ no test checks discount() with one of total >= 100 and member true and the other false m98faebe9
+"
+test "plain kinds" { assert plain_kinds_said() == PLAIN_KINDS }
+
+const COLOURED: str = "
+^[1;31m^[1m Survivors ^[0m^[0m^[2m────────────────────────────────────────────────────────────^[0m
+ ^[1;31m✗^[0m ^]8;;file:///work/shop/shop.blood^\\shop.blood:4^]8;;^\\ no test checks ^[1mdiscount()^[0m at ^[1mtotal == 100^[0m ^[2mm2d5c860e^[0m
+ ^[1;31m✗^[0m ^]8;;file:///work/shop/shop.blood^\\shop.blood:4^]8;;^\\ no test checks ^[1mdiscount()^[0m with one of ^[1mtotal >= 100^[0m and ^[1mmember^[0m true and the other false ^[2mm98faebe9^[0m
+
+^[33m^[1m Not covered ^[0m^[0m^[2m(no test reaches these lines)^[0m
+   ^[33m○^[0m ^]8;;file:///work/shop/shop.blood^\\shop.blood:8^]8;;^\\ unused() ^[2m(2 mutants)^[0m
+
+^[2m hint: mutastic next shop   (the 4 uncaught mutants one at a time, the one most worth a test first)^[0m
+
+ ^[2m    Files^[0m  ^[32m^[1m0 clean^[0m^[0m^[2m | ^[0m^[1;31m^[1m1 with survivors^[0m^[0m
+ ^[2m  Mutants^[0m  ^[32m✓ ^[1m3 killed^[0m^[0m^[2m · ^[0m^[1;31m✗ ^[1m2 survived^[0m^[0m^[2m · ^[0m1 timed out^[2m · ^[0m^[33m2 no coverage^[0m^[2m · ^[0m^[2m1 skipped (1 ignored)^[0m^[2m (9)^[0m
+ ^[2m Worst at^[0m  shop.discount() 2 ✗
+ ^[2mTest runs^[0m  11^[2m (12 without coverage selection)^[0m
+ ^[2m Duration^[0m  4.7s ^[2m(setup 900ms, coverage 300ms, mutants 3.5s)^[0m
+ ^[2m    Tests^[0m  2 on blood 0.0.26^[2m · ^[0m2 workers
+ ^[2m  Reports^[0m  ^]8;;file:///work/shop/shop/mutation.json^\\shop/mutation.json^]8;;^\\
+ ^[2m Left out^[0m  shop.tests.old: until it lands
+ ^[2m    Score^[0m  ^[1;31m^[1m50.0%^[0m^[0m  ^[31m^[0m^[41;30;1mFAIL^[0m^[31m^[0m ^[1;31mBelow the threshold of 80: 2 survived, 2 no coverage.^[0m^[2m  · 66.7% where tests reach^[0m
+"
+test "coloured" { assert coloured_said() == COLOURED }
 
 const SARIF: str = "{\"$$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"mutastic\",\"version\":\"0.1.0\",\"informationUri\":\"https://docs.mutastic.io\",\"rules\":[{\"id\":\"mutastic/boundary\",\"shortDescription\":{\"text\":\"< becomes <=, and >= becomes >.\"},\"fullDescription\":{\"text\":\"< becomes <=, and >= becomes >. A miss means no test uses the value at the edge.\",\"markdown\":\"`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.\"},\"defaultConfiguration\":{\"level\":\"warning\"},\"properties\":{\"tags\":[\"mutation-testing\",\"tests\"]}},{\"id\":\"mutastic/logical-connector\",\"shortDescription\":{\"text\":\"&& becomes ||, and the reverse.\"},\"fullDescription\":{\"text\":\"&& becomes ||, and the reverse. A miss means no test has one side true and the other false.\",\"markdown\":\"`&&` becomes `||`, and the reverse. A miss means no test has one side true and the other false.\"},\"defaultConfiguration\":{\"level\":\"warning\"},\"properties\":{\"tags\":[\"mutation-testing\",\"tests\"]}},{\"id\":\"mutastic/math\",\"shortDescription\":{\"text\":\"An arithmetic operator becomes another one.\"},\"fullDescription\":{\"text\":\"An arithmetic operator becomes another one. A miss means no test checks the result.\",\"markdown\":\"An arithmetic operator becomes another one. A miss means no test checks the result.\"},\"defaultConfiguration\":{\"level\":\"warning\"},\"properties\":{\"tags\":[\"mutation-testing\",\"tests\"]}},{\"id\":\"mutastic/return-value\",\"shortDescription\":{\"text\":\"A function returns a fixed value instead.\"},\"fullDescription\":{\"text\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\",\"markdown\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"defaultConfiguration\":{\"level\":\"warning\"},\"properties\":{\"tags\":[\"mutation-testing\",\"tests\"]}}]}},\"originalUriBaseIds\":{\"%SRCROOT%\":{\"uri\":\"file:///work/\"}},\"results\":[{\"ruleId\":\"mutastic/boundary\",\"ruleIndex\":0,\"level\":\"warning\",\"message\":{\"text\":\"no test checks discount() at total == 100\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"shop/shop.blood\",\"uriBaseId\":\"%SRCROOT%\"},\"region\":{\"startLine\":4,\"startColumn\":14,\"endColumn\":16}}}],\"partialFingerprints\":{\"mutasticId/v1\":\"m2d5c860e\"},\"properties\":{\"id\":\"m2d5c860e\",\"status\":\"Survived\",\"change\":\"`>=` becomes `>`\"}},{\"ruleId\":\"mutastic/logical-connector\",\"ruleIndex\":1,\"level\":\"warning\",\"message\":{\"text\":\"no test checks discount() with one of total >= 100 and member true and the other false\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"shop/shop.blood\",\"uriBaseId\":\"%SRCROOT%\"},\"region\":{\"startLine\":4,\"startColumn\":21,\"endColumn\":23}}}],\"partialFingerprints\":{\"mutasticId/v1\":\"m98faebe9\"},\"properties\":{\"id\":\"m98faebe9\",\"status\":\"Survived\",\"change\":\"`&&` becomes `||`\"}},{\"ruleId\":\"mutastic/return-value\",\"ruleIndex\":3,\"level\":\"note\",\"message\":{\"text\":\"no test checks what unused() returns here\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"shop/shop.blood\",\"uriBaseId\":\"%SRCROOT%\"},\"region\":{\"startLine\":8,\"startColumn\":32,\"endColumn\":37}}}],\"partialFingerprints\":{\"mutasticId/v1\":\"m39eacb9e\"},\"properties\":{\"id\":\"m39eacb9e\",\"status\":\"NoCoverage\",\"change\":\"returns `0` instead\"}},{\"ruleId\":\"mutastic/math\",\"ruleIndex\":2,\"level\":\"note\",\"message\":{\"text\":\"tests pass even when + becomes - in unused()\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"shop/shop.blood\",\"uriBaseId\":\"%SRCROOT%\"},\"region\":{\"startLine\":8,\"startColumn\":34,\"endColumn\":35}}}],\"partialFingerprints\":{\"mutasticId/v1\":\"m4aa73504\"},\"properties\":{\"id\":\"m4aa73504\",\"status\":\"NoCoverage\",\"change\":\"`+` becomes `-`\"}}]}]}"
 test "sarif" { assert sarif_said() == SARIF }

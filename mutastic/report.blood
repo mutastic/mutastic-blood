@@ -48,7 +48,7 @@ priv fn mutant_json(run: Run, r: Result_, suggestions: Vec<Suggestion>) -> std.j
     let reason = match r.status { .Survived => advice.headline.clone(), .Timeout => "the tests didn't finish in time", _ => r.reason.clone() }
     if reason != "" { o.push("statusReason", text(reason)) }
     o.push("coveredBy", texts(r.covered_by))
-    if r.killed_by != "" { o.push("killedBy", texts([r.killed_by.clone()])) }
+    if r.killed_by != "" { o.push("killedBy", texts(if r.killed_by_all.len() > 0 { r.killed_by_all.clone() } else { [r.killed_by.clone()] })) }
     o.push("testsCompleted", number(r.tests_run))
     o.push("duration", number(r.took_ms))
     let more = std.json.object()

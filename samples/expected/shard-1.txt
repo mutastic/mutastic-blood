@@ -1,0 +1,12 @@
+$ mutastic run --shard=1/2 --format=concise
+mutastic: 6 mutants to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+
+     Files  1 clean
+   Mutants  ✓ 6 caught (6)
+ Test runs  6 (18 without coverage selection)
+  Duration N
+     Tests  3 on blood N · N workers
+   Reports  .blood/mutastic/shares/1-of-2/mutation.json · .blood/mutastic/shares/1-of-2/mutation.html
+     Score  100.0%  [PASS] Every mutant was caught.
+exit 0

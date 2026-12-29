@@ -2,11 +2,12 @@ $ mutastic run --format=full
 mutastic: 5 mutants to run in pricing
 mutastic: 3 tests pass; what they reach was recorded in N s
 
-     Files  1 clean | 0 with misses
+     Files  1 clean
    Mutants  ✓ 5 caught · 6 skipped (6 ignored) (11)
+ Test runs  5 (15 without coverage selection)
   Duration N
-     Tests  3 on blood N
+     Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
   Left out  pricing.tests.big orders get ten percent off: until the change lands
-     Score  100.0%  [PASS] every mutant caught.
+     Score  100.0%  [PASS] Every mutant was caught.
 exit 0

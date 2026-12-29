@@ -4,7 +4,7 @@ namespace mutastic
 pub struct Finding { pub first: u64, pub also: Vec<u64>, pub prior: u64, pub covering: u64, pub function: u64, pub file: u64, pub line: u64 }
 
 /// How the commands a card offers name the package: the directory as typed.
-pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str }
+pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str, pub style: Style = Style {} }
 
 pub const REASON: str = "Differs only when <case>. That can't happen because <why>."
 pub const RULE: str = "add or change tests only; never change production code to make a mutant go away: tell the person"
@@ -14,7 +14,6 @@ const DECIDING: [str; 7] = [
     "mutastic/boundary", "mutastic/remove-conditional", "mutastic/comparison", "mutastic/other-comparison",
     "mutastic/logical-connector", "mutastic/return-value", "mutastic/remove-negation",
 ]
-const RULER: str = "───────────────────────────────────────────────"
 
 /// The missed mutants, a finding a line, the one most worth a test first: what decides something
 /// before the rest, then the line more tests run, then where it is.
@@ -45,14 +44,14 @@ pub fn findings(run: Run, leave_out: [str]) -> Vec<Finding> {
 }
 
 /// Text from the project, with what could move a terminal's cursor or end a line left out.
-priv fn safe(text: str) -> str {
+pub fn safe(text: str) -> str {
     let out = std.bytes.Bytes.new()
     for i in 0..text.len() { let b = text.byte(i); out.push_byte(if (b < 32 && b != 10) || b == 127 { 63 } else { b }) }
     out.to_str() ?? ""
 }
 
 /// The changed lines, as the file has them and with the mutant in.
-priv fn changed(source: str, s: Site) -> (str, str) {
+pub fn changed(source: str, s: Site) -> (str, str) {
     let lo = s.range.lo
     while lo > 0 && source.byte(lo - 1) != '\n' { lo -= 1 }
     let hi = s.range.hi
@@ -60,12 +59,12 @@ priv fn changed(source: str, s: Site) -> (str, str) {
     (source[lo..hi].trim().clone(), "${source[lo..s.range.lo]}${s.replacement}${source[s.range.hi..hi]}".trim().clone())
 }
 
-priv fn first_lines(s: str) -> str {
+pub fn first_lines(s: str) -> str {
     let lines = s.lines()
     if lines.len() <= 3 { s.replace("\n", "\n     ") } else { "${lines[0]} … ${lines[lines.len() - 1].trim()}" }
 }
 
-priv fn covering_said(tests: [str]) -> str {
+pub fn covering_said(tests: [str]) -> str {
     let named: Vec<str> = []
     for i in 0..std.num.min(3, tests.len()) { named.push(tests[i].clone()) }
     let more = if tests.len() > 3 { " and ${tests.len() - 3} more" } else { "" }
@@ -73,7 +72,7 @@ priv fn covering_said(tests: [str]) -> str {
 }
 
 /// The file the first test that reaches a mutant is in: where one that catches it goes.
-priv fn test_file(run: Run, r: Result_) -> str {
+pub fn test_file(run: Run, r: Result_) -> str {
     for t in run.tests { if r.covered_by.len() > 0 && t.0 == r.covered_by[0] { return t.1.clone() } }
     "a *_tests.blood file"
 }
@@ -109,47 +108,6 @@ pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     safe(out)
 }
 
-/// A finding for a person: the code around it, what changed, and a test that would catch it.
-pub fn person_card(run: Run, f: Finding, shown: Shown) -> str {
-    let r = run.results[f.first]
-    let m = run.found.mutants[r.mutant]
-    let advice = advise(m, run.found.function_of(r.mutant), r.inputs)
-    let source = run.found.file_of(r.mutant)
-    let lines = source.text.lines()
-    let wide = "${std.num.min(m.line + 1, lines.len())}".len()
-    let gap = spaces(wide + 1)
-    let out = "\n [✗ MISSED] ${advice.headline.replace("`", "")}\n $gap┌─ ${source.path}:${m.line}\n $gap│\n"
-    for n in std.num.max(m.line, 2) - 1..std.num.min(m.line + 1, lines.len()) + 1 {
-        let number = "$n"
-        out.push(" ${spaces(wide - number.len())}$number │ ${lines[n - 1]}\n")
-        if n == m.line {
-            let (_, last) = line_column(source.text, m.site.caret.hi)
-            let (last_line, _) = line_column(source.text, m.site.caret.hi)
-            let carets = if last_line == m.line && last > m.column { last - m.column } else { 1 }
-            let marks = ""
-            for _ in 0..carets { marks.push("^") }
-            out.push(" $gap│ ${spaces(m.column - 1)}$marks ${advice.change.replace("`", "").replace(" becomes ", " changed to ")}\n")
-        }
-    }
-    let (before, after) = changed(source.text, m.site)
-    out.push(" $gap│\n    = mutant  - ${first_lines(before)}\n              + ${first_lines(after)}\n    = operator  ${m.site.operator}\n    = note: ")
-    let notes = advice.notes.map { n => n.replace("`", "") }
-    notes.push("covered by ${covering_said(r.covered_by)} (${if r.covered_by.len() == 1 { "its 1 covering test still passes" } else { "all ${r.covered_by.len()} covering tests still pass" }})")
-    out.push("${std.text.join(notes, "\n            ")}\n    = help: ${advice.help.replace("`", "")}\n")
-    if suggestion_of(shown, r.mutant) is .Some(s) {
-        out.push("\n            // in ${test_file(run, r)}\n            ${s.code.replace("\n", "\n            ")}\n            check today's value is the one you intend: the test pins what the code does now\n")
-    }
-    for h in f.also {
-        let other = run.results[h]
-        let o = run.found.mutants[other.mutant]
-        out.push("    = also missed on this line  ${o.id}: ${advise(o, run.found.function_of(other.mutant), other.inputs).change.replace("`", "")}\n")
-    }
-    let ids = m.id.clone()
-    for h in f.also { ids.push(" ${run.found.mutants[run.results[h].mutant].id}") }
-    out.push("\n    done when  mutastic verify $ids ${shown.dir} passes\n    reproduce  mutastic run --only=${ids.replace(" ", ",")} ${shown.dir}\n    or ignore  mutastic ignore ${m.id} --reason=\"<why>\" ${shown.dir}\n")
-    safe(out)
-}
-
 /// How a run is judged: on its score, or with `--fail-on-new` on the misses that aren't in the
 /// baseline.
 pub struct Verdict { pub passed: bool, pub baseline: Option<Baseline> = .None, pub floor: Option<u64> = .None }
@@ -178,7 +136,7 @@ pub fn judge(run: Run, baseline: Option<Baseline>, floor: Option<u64>) -> Verdic
 }
 
 /// `PASS · score 90.9% (threshold 80)`, or by the baseline `FAIL · 2 new misses, …`.
-priv fn verdict_said(run: Run, v: Verdict) -> str {
+pub fn verdict_said(run: Run, v: Verdict) -> str {
     let word = if v.passed { "PASS" } else { "FAIL" }
     let .Some(b) = v.baseline else {
         let caught = run.count(.Killed) + run.count(.Timeout)
@@ -243,51 +201,13 @@ pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) ->
     out
 }
 
-/// A run for a person.
-pub fn person_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) -> str {
+/// Some of a run's mutants for a coding agent: each miss, and how every one fared.
+pub fn agent_part(run: Run, shown: Shown) -> str {
     let all = findings(run, [])
-    let out = ""
-    if all.len() > 0 { out.push("\n Missed $RULER\n") }
-    for i in 0..std.num.min(most, all.len()) { out.push(person_card(run, all[i], shown)) }
-    if all.len() > most { out.push("\n …and ${all.len() - most} more lines with missed mutants: the report has them all\n") }
-    if hint_of(run, shown) is .Some(hint) { out.push("\n hint: ${hint.command}   (${hint.why})\n") }
-    let parts: Vec<str> = ["✓ ${run.count(.Killed) + run.count(.Timeout)} caught"]
-    if run.count(.Survived) > 0 { parts.push("✗ ${run.count(.Survived)} missed") }
-    if run.count(.NoCoverage) > 0 { parts.push("${run.count(.NoCoverage)} not covered") }
-    if run.count(.RuntimeError) > 0 { parts.push("${run.count(.RuntimeError)} not judged") }
-    if run.count(.Ignored) > 0 { parts.push("${run.count(.Ignored)} skipped (${skips(run)})") }
-    let with_misses: Set<u64> = Set.new()
-    let files: Set<u64> = Set.new()
-    for r in run.results { let _ = files.insert(run.found.function_of(r.mutant).file); if r.uncaught() { let _ = with_misses.insert(run.found.function_of(r.mutant).file) } }
-    out.push("\n     Files  ${files.len() - with_misses.len()} clean | ${with_misses.len()} with misses\n   Mutants  ${std.text.join(parts, " · ")} (${run.results.len()})\n")
-    out.push("  Duration  ${run.took_ms / 1000}.${run.took_ms % 1000 / 100}s\n     Tests  ${run.tests.len()} on blood ${run.toolchain}\n")
-    if reports != "" { out.push("   Reports  $reports\n") }
-    for i in 0..run.left_out.len() { out.push("${if i == 0 { "  Left out  " } else { "            " }}${run.left_out[i].name}${if run.left_out[i].reason == "" { " (--exclude-tests)" } else { ": ${run.left_out[i].reason}" }}${if run.left_out[i].matched { "" } else { " (no such test${if run.left_out[i].maybe == "" { "" } else { ": did you mean ${run.left_out[i].maybe}?" }})" }}\n") }
-    out.push("     Score  ${percent(run.score())}  ${judged(run, v)}\n")
-    out
-}
-
-/// `[PASS] 1 missed, above the threshold of 80.`, or what the baseline says.
-priv fn judged(run: Run, v: Verdict) -> str {
-    if v.baseline is .Some(_) { let said = verdict_said(run, v).split(" · "); return "[${said[0]}] ${said[1]}." }
-    let n = run.count(.Survived) + run.count(.NoCoverage)
-    if n == 0 { "[PASS] every mutant caught." } else { "[${if v.passed { "PASS" } else { "FAIL" }}] $n ${if run.count(.Survived) == n { "missed" } else { "missed or not covered" }}, ${if v.passed { "above" } else { "below" }} the threshold of ${run.threshold}." }
-}
-
-/// Why the skipped mutants are: `2 twin, 1 ignored, 4 don't compile`.
-priv fn skips(run: Run) -> str {
-    let (twins, ignored, broken, arid): (u64, u64, u64, u64) = (0, 0, 0, 0)
-    for r in run.results {
-        if !(r.status is .Ignored) { continue }
-        if r.reason.starts_with("twin") { twins += 1 } else if r.reason.starts_with("user") { ignored += 1 }
-        else if r.reason.starts_with("unviable") { broken += 1 } else { arid += 1 }
-    }
-    let out: Vec<str> = []
-    if twins > 0 { out.push("$twins twin") }
-    if ignored > 0 { out.push("$ignored ignored") }
-    if broken > 0 { out.push("$broken don't compile") }
-    if arid > 0 { out.push("$arid arid") }
-    std.text.join(out, ", ")
+    if all.len() == 0 { return fates(run) }
+    let cards = ""
+    for i in 0..all.len() { cards.push(agent_card(run, all[i], shown, if all.len() == 1 { "" } else { "${i + 1}. " })) }
+    "${agent_rules(shown.dir, "<id>")}${fenced(cards, shown.fence)}${fates(run)}"
 }
 
 /// How each mutant asked for by id fared, a line each.
@@ -380,14 +300,4 @@ pub fn last_run(r: Result_) -> str {
         .Ignored => "skipped: ${r.reason}"
         .RuntimeError => "not judged: ${r.reason}"
     }
-}
-
-/// What `mutastic explain` adds to a mutant's card.
-pub fn about(run: Run, r: Result_) -> str {
-    let m = run.found.mutants[r.mutant]
-    let f = run.found.function_of(r.mutant)
-    let source = run.found.file_of(r.mutant)
-    let was = plain(source.text[m.site.range.lo..m.site.range.hi])
-    let last = last_run(r)
-    safe("\n About this mutant $RULER\n    = change    $was → ${if m.site.replacement == "" { "(removed)" } else { plain(m.site.replacement) }}\n    = operator  ${m.site.operator}\n    = id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    = site      ${f.path}, ${source.path}:${m.line}:${m.column}\n    = last run  $last\n")
 }

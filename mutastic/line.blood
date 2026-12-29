@@ -32,13 +32,21 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--only", takes: .Value, shows: "=ID", says: "Run one mutant, or several split by commas, whatever --operators says" }
         Choice { name: "--at", takes: .Value, shows: "=PATH:LINE", says: "Only the mutants on a line of a source file, or with :FROM-TO on those lines; several split by commas" }
         Choice { name: "--workers", takes: .Value, shows: "=N", says: "How many mutants run side by side; half the cores, from 1 to 4, unless set" }
+        Choice { name: "--confirm-catches", takes: .Nothing, shows: "", says: "Run each catching test again on its own, to confirm the catch" }
+        Choice { name: "--kill-matrix", takes: .Nothing, shows: "", says: "Run every test that reaches a caught mutant, to name each that catches it, not only the first; slower" }
+        Choice { name: "--shard", takes: .Value, shows: "=N/M", says: "Run only the Nth of M shares of the mutants, to split one run across machines; it keeps its results in shares/N-of-M in .blood/mutastic" }
+        Choice { name: "--from-shards", takes: .Value, shows: "=DIR", says: "Run no mutants: put together the results every share of a split run kept, found anywhere in DIR, as the whole run" }
         Choice { name: "--force-coverage", takes: .Nothing, shows: "", says: "Build and run every test even when no mutant is there to run, to check or time the suite" }
         Choice { name: "--no-suggestions", takes: .Nothing, shows: "", says: "Don't look for a test that catches each missed mutant" }
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
         Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
-        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, agent for a coding agent, jsonl for a tool, an event a line; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
-        Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto or none" }
+        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
+        Choice { name: "--each-mutant", takes: .Nothing, shows: "", says: "A card for every missed mutant, not one for the mutants of each line" }
+        Choice { name: "--vocabulary", takes: .Value, shows: "=WORDS", says: "plain says caught and missed; classic says killed and survived. Also: MUTASTIC_VOCABULARY" }
+        Choice { name: "--color", takes: .Value, shows: "=WHEN", says: "Colour: auto, always or never; auto uses it on a terminal that wants it. Also: NO_COLOR, FORCE_COLOR" }
+        Choice { name: "--hyperlinks", takes: .Value, shows: "=WHEN", says: "File locations as links a terminal can open: auto, always or never; auto uses them on a terminal" }
+        Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto, bar, counter or none; here, lines unless none" }
         Choice { name: "--top", takes: .Value, shows: "=N", says: "How many of the queue next shows, at most one a function and two a file; 1 unless set, at most 25" }
         Choice { name: "--reason", takes: .Value, shows: "=WHY", says: "Why the mutant isn't worth a test: every ignore says" }
         Choice { name: "--as", takes: .Value, shows: "=KIND", says: "What sort of decision it is: equivalent, unreachable, telemetry, deprecated or accepted-risk" }
@@ -59,17 +67,17 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "run", synopsis: "mutastic run [DIR] [OPTIONS]", ids: false
             says: "Mutate the package and run its tests against each mutant"
-            options: ["--threshold", "--fail-on-new", "--since", "--only", "--at", "--workers", "--force-coverage", "--no-suggestions", "--exclude-tests", "--operators", "--report", "--format", "--progress", "--edition"]
+            options: ["--threshold", "--fail-on-new", "--since", "--only", "--at", "--workers", "--confirm-catches", "--kill-matrix", "--shard", "--from-shards", "--force-coverage", "--no-suggestions", "--exclude-tests", "--operators", "--report", "--format", "--each-mutant", "--vocabulary", "--color", "--hyperlinks", "--progress", "--edition"]
         }
         Command {
             name: "verify", synopsis: "mutastic verify ID... [DIR]", ids: true
             says: "Run mutants' tests: it passes when they catch every one not skipped"
-            options: ["--workers", "--exclude-tests", "--progress", "--edition"]
+            options: ["--workers", "--confirm-catches", "--exclude-tests", "--progress", "--edition"]
         }
         Command {
             name: "explain", synopsis: "mutastic explain ID [DIR]", ids: true
             says: "Everything known of one mutant, with its tests run"
-            options: ["--workers", "--no-suggestions", "--exclude-tests", "--format", "--progress", "--edition"]
+            options: ["--workers", "--confirm-catches", "--no-suggestions", "--exclude-tests", "--format", "--vocabulary", "--color", "--hyperlinks", "--progress", "--edition"]
         }
         Command {
             name: "ignore", synopsis: "mutastic ignore ID [DIR] --reason=WHY", ids: true
@@ -79,12 +87,12 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "next", synopsis: "mutastic next [DIR] [OPTIONS]", ids: false
             says: "Show the missed mutant most worth a test first, and why"
-            options: ["--since", "--workers", "--no-suggestions", "--exclude-tests", "--operators", "--format", "--progress", "--top", "--edition"]
+            options: ["--since", "--workers", "--confirm-catches", "--no-suggestions", "--exclude-tests", "--operators", "--format", "--vocabulary", "--color", "--hyperlinks", "--progress", "--top", "--edition"]
         }
         Command {
             name: "baseline", synopsis: "mutastic baseline [DIR]", ids: false
             says: "Record every mutant missed now, so later misses are told from them"
-            options: ["--workers", "--exclude-tests", "--operators", "--progress", "--prune", "--edition"]
+            options: ["--workers", "--confirm-catches", "--from-shards", "--exclude-tests", "--operators", "--progress", "--prune", "--edition"]
         }
         Command {
             name: "gate open", synopsis: "mutastic gate open [DIR]", ids: false
@@ -174,6 +182,8 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         if takes is .Nothing && equals is .Some(_) { fail Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
         if takes is .Value && equals is .None && i < args.len() { value = args[i].clone(); i += 1 }
         if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
+        let of = choices_of(name)
+        if of.len() > 0 && !of.contains(value) { fail Failed { code: "option-value", why: not_one_of(name, value, of) } }
         line.options.push((name, value))
     }
     if command.ids {
@@ -205,11 +215,34 @@ priv fn needs(name: str) -> str {
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set, defaults, stronger or all, or an operator's id"
-        "--format" => "one of full, agent or jsonl"
+        "--format" => "one of ${either(FORMATS)}"
+        "--vocabulary" | "--color" | "--hyperlinks" | "--progress" => "one of ${either(choices_of(name))}"
+        "--shard" => "a share and how many, as 2/4"
+        "--from-shards" => "the shares' directory, as --from-shards=DIR"
         "--hook" => "claude"
         "--report" => "json, html, sarif or none"
         _ => "see mutastic --help"
     }
+}
+
+pub const FORMATS: [str; 6] = ["full", "brief", "concise", "grouped", "agent", "jsonl"]
+
+/// `full, agent or jsonl`.
+pub fn either(of: [str]) -> str { "${std.text.join(of[..of.len() - 1].to_vec(), ", ")} or ${of[of.len() - 1]}" }
+
+/// The words an option takes, where they're all of its values.
+pub fn choices_of(name: str) -> Vec<str> {
+    match name {
+        "--vocabulary" => ["plain", "classic"]
+        "--color" | "--hyperlinks" => ["auto", "always", "never"]
+        "--progress" => ["auto", "bar", "counter", "none"]
+        _ => []
+    }
+}
+
+/// What's said of a value an option doesn't take: the one it's close to, or all it takes.
+pub fn not_one_of(name: str, value: str, of: Vec<str>) -> str {
+    match closest(value, of) { .Some(x) => "$name has no value $value. There's one called $x.", .None => "$name takes ${either(of)}, not $value" }
 }
 
 /// An option's whole number, between two others.

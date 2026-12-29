@@ -49,11 +49,11 @@ test "an id is an m and eight hex digits" {
 }
 
 test "a command line is read into its command, ids, directory and options" {
-    let line = try { mutastic.read_line(["verify", "m70d30f81", "m00000000", "shop", "--progress=plain", "--workers", "2"])? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    let line = try { mutastic.read_line(["verify", "m70d30f81", "m00000000", "shop", "--progress=counter", "--workers", "2"])? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
     assert line.command == "verify"
     assert line.ids == ["m70d30f81", "m00000000"]
     assert line.dir == "shop"
-    assert line.given("--progress") == .Some("plain")
+    assert line.given("--progress") == .Some("counter")
     assert line.given("--workers") == .Some("2")
     assert !line.has("--since")
 }

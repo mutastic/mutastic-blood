@@ -3,6 +3,10 @@ mutastic: 1 mutant to run in pricing
 mutastic: left out nothing: pricing.tests.big orders get ten percent of names no test of pricing. There's one called pricing.tests.big orders get ten percent off.
 mutastic: 3 tests pass; what they reach was recorded in N s
 
+ Missed ────────────────────────────────────────────────────────────
+
+ ❯ pricing.blood  1 missed in 1 function
+
  [✗ MISSED] no test checks discount() at total == 100
     ┌─ pricing.blood:13
     │
@@ -29,5 +33,13 @@ mutastic: 3 tests pass; what they reach was recorded in N s
     reproduce  mutastic run --only=m70d30f81 .
     or ignore  mutastic ignore m70d30f81 --reason="<why>" .
 
-mutastic: m70d30f81 is still missed
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 0 caught · ✗ 1 missed (1)
+  Worst at  pricing.Pricing.discount() 1 ✗
+ Test runs  2 (3 without coverage selection)
+  Duration N
+     Tests  3 on blood N · N workers
+  Left out  pricing.tests.big orders get ten percent of (--exclude-tests) (no such test: did you mean pricing.tests.big orders get ten percent off?)
+
+ [MISSED] m70d30f81 is still missed · done when mutastic verify m70d30f81 . passes
 exit 1

@@ -2,7 +2,9 @@ $ mutastic run --format=full --report=sarif
 mutastic: 11 mutants to run in pricing
 mutastic: 3 tests pass; what they reach was recorded in N s
 
- Missed ───────────────────────────────────────────────
+ Missed ────────────────────────────────────────────────────────────
+
+ ❯ pricing.blood  1 missed in 1 function
 
  [✗ MISSED] no test checks discount() at total == 100
     ┌─ pricing.blood:13
@@ -34,8 +36,10 @@ mutastic: 3 tests pass; what they reach was recorded in N s
 
      Files  0 clean | 1 with misses
    Mutants  ✓ 10 caught · ✗ 1 missed (11)
+  Worst at  pricing.Pricing.discount() 1 ✗
+ Test runs  14 (33 without coverage selection)
   Duration N
-     Tests  3 on blood N
+     Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.sarif
      Score  90.9%  [PASS] 1 missed, above the threshold of 80.
 exit 0

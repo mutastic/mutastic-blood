@@ -41,8 +41,8 @@ pub fn attempt(args: Vec<str>) -> u8
                 if args[i] == "--format" && i + 1 < args.len() { given = .Some(args[i + 1].clone()) }
             }
             let unset: Option<str> = .None
-            let format = try { format_of(given)? } catch { Failed { .. } => try { format_of(unset)? } catch { Failed { .. } => .Full } }
-            if format is .Full { return status }
+            let format = try { format_of(given)? } catch { Failed { .. } => try { format_of(unset)? } catch { Failed { .. } => .Person { detail: .Full } } }
+            if format is .Person { .. } { return status }
             let dir = try { read_line(args)?.dir } catch { Failed { .. } => "." }
             let path: Option<str> = if std.sys.Fs.exists(dir)? { .Some(std.sys.Fs.resolve(dir)?) } else { .None }
             std.sys.Stdio.write_out("${run_failed(code, why, dir, path, status)}\n")?
@@ -54,23 +54,24 @@ pub fn attempt(args: Vec<str>) -> u8
 
 /// Who the result is for: a person, a coding agent, or a tool.
 @derive(Copy, Eq)
-pub enum Format { Full, Agent, Jsonl }
+pub enum Format { Person { detail: Detail }, Agent, Jsonl }
 
 /// The format `given`, then the environment's, then an agent's when one runs mutastic.
 pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env } fails { Failed } {
     let said = given ?? std.sys.Env.var("MUTASTIC_FORMAT") ?? ""
     match said {
-        "full" => return .Full
+        "full" => return .Person { detail: .Full }
+        "brief" => return .Person { detail: .Brief }
+        "concise" => return .Person { detail: .Concise }
+        "grouped" => return .Person { detail: .Grouped }
         "agent" => return .Agent
         "jsonl" => return .Jsonl
         "" => ()
-        _ => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: if given is .None { "MUTASTIC_FORMAT takes full, agent or jsonl, not $said" } else {
-            match closest(said, ["full", "agent", "jsonl"]) { .Some(x) => "--format has no value $said. There's one called $x.", .None => "--format takes full, agent or jsonl, not $said" }
-        } }
+        _ => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: if given is .None { "MUTASTIC_FORMAT: $said isn't one of ${either(FORMATS)}" } else { not_one_of("--format", said, FORMATS.to_vec()) } }
     }
-    if std.sys.Env.var("MUTASTIC_AGENT") is .Some(a) && a != "" { return if a == "0" { .Full } else { .Agent } }
+    if std.sys.Env.var("MUTASTIC_AGENT") is .Some(a) && a != "" { return if a == "0" { .Person { detail: .Full } } else { .Agent } }
     if std.sys.Env.var("CLAUDECODE") is .Some(c) && c != "" { return .Agent }
-    .Full
+    .Person { detail: .Full }
 }
 
 priv fn progress(line: Line) -> bool needs { std.sys.Env } {
@@ -111,7 +112,7 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         threshold: line.number("--threshold", 80, 0, 100)?,
         workers: line.number("--workers", if line.has("--workers") { 1 } else { usual_workers() }, 1, 64)?,
         progress: progress(line),
-        tests_always: line.has("--force-coverage"),
+        tests_always: line.has("--force-coverage"), confirm: line.has("--confirm-catches"), matrix: line.has("--kill-matrix"),
     }
     // Split at commas once the tests are known: a name may have some.
     for t in config.exclude_tests { out.excluded.push(t.name.clone()); out.left_out.push(t.clone()) }
@@ -191,19 +192,21 @@ priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs
     let kinds = (line.given("--report") ?? "json,html").split(",")
     for k in kinds { if !(k == "json" || k == "html" || k == "sarif" || k == "none") { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $k" } } }
     let json = json_of(run, found)
-    let base = if line.dir == "." { ".blood/mutastic" } else { std.path.join(line.dir, ".blood/mutastic") }
+    let folder = match run.share { .Some(s) => "/${s.folder()}", .None => "" }
+    let work = "${work_dir(run.project)}$folder"
+    let base = "${if line.dir == "." { ".blood/mutastic" } else { std.path.join(line.dir, ".blood/mutastic") }}$folder"
     let out: Vec<str> = []
-    std.sys.Fs.make_dir_all(work_dir(run.project))?
+    std.sys.Fs.make_dir_all(work)?
     if kinds.contains("json") {
-        write_text("${work_dir(run.project)}/mutation.json", std.json.format_pretty(json.encode()) ?? "")?
+        write_text("$work/mutation.json", std.json.format_pretty(json.encode()) ?? "")?
         out.push("$base/mutation.json")
     }
     if kinds.contains("html") {
-        write_text("${work_dir(run.project)}/mutation.html", html_of(json))?
+        write_text("$work/mutation.html", html_of(json))?
         out.push("$base/mutation.html")
     }
     if kinds.contains("sarif") {
-        write_text("${work_dir(run.project)}/mutation.sarif", std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? "")?
+        write_text("$work/mutation.sarif", std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? "")?
         out.push("$base/mutation.sarif")
     }
     std.text.join(out, " · ")
@@ -227,10 +230,17 @@ priv fn tell_github(run: Run, v: Verdict) needs { std.sys.Fs, std.sys.Stdio, std
     write_text(file, "$before${summary(run, v, top)}")?
 }
 
+/// Keeps a share's events, for `--from-shards`, whatever the format shown.
+priv fn keep_share(line: Line, run: Run, found: Vec<Suggestion>) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let .Some(s) = run.share else { return }
+    write_text("${work_dir(run.project)}/${s.folder()}/events.jsonl", events_of(run, shown(line, found.clone())))?
+}
+
 priv fn run_command(line: Line) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
     let format = format_of(line.given("--format"))?
     let p = project(line.dir)?
+    let style = style_of(line, p.dir())?
     let baseline: Option<Baseline> = .None
     if line.has("--fail-on-new") {
         baseline = read_baseline(p.dir())?
@@ -238,36 +248,59 @@ priv fn run_command(line: Line) -> u8
     }
     let wanted = asked(line, p)?
     wanted.events = format is .Jsonl
-    let went = run(wanted)?
+    let shares = line.given("--from-shards")
+    if shares is .Some(_) {
+        for o in ["--shard", "--only", "--at", "--since", "--force-coverage"] {
+            if line.has(o) { fail Failed { code: "shards", why: "--from-shards puts the shares' results together as the whole run, and runs no mutant itself: not with $o, which the shares run with" } }
+        }
+    }
+    if line.given("--shard") is .Some(given) {
+        let share = share_named(given)?
+        share.version = VERSION.clone()
+        share.code = code_of(p)?
+        // One that doesn't finish mustn't leave the last one's events to be put together.
+        let file = "${work_dir(p)}/${share.folder()}/events.jsonl"
+        if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }
+        wanted.share = .Some(share)
+    }
+    let none: Vec<Suggestion> = []
+    let (went, given_tests) = match shares { .Some(dir) => from_shares(wanted, dir)?, .None => (run(wanted)?, none) }
+    if shares is .Some(_) && format is .Jsonl {
+        std.sys.Stdio.write_out("${run_started(p, .None)}\n")?
+        for r in went.results { if !(r.status is .Survived) { std.sys.Stdio.write_out("${mutant_finished(went.found, r, shell(line.dir))}\n")? } }
+    }
     some_at(line, went, wanted.operators)?
     let floor: Option<u64> = if line.has("--threshold") { .Some(went.threshold) } else { .None }
     if went.results.len() == 0 {
+        keep_share(line, went, [])?
         if format is .Jsonl { std.sys.Stdio.write_out("${run_finished(went, judge(went, baseline, floor), Told {})}\n")?; return 0 }
         std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
         return 0
     }
-    let found = suggestions(line, went)?
+    let found = if shares is .Some(_) { given_tests } else { suggestions(line, went)? }
+    keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
     if format is .Jsonl {
         let verdict = if part { Verdict { passed: settled(went) } } else { judge(went, baseline, floor) }
         let reports = if part { "" } else { write_reports(line, went, found)? }
         let with = shown(line, move found)
         for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
-        std.sys.Stdio.write_out("${phase_finished("mutants", went.took_ms - went.setup_ms)}\n")?
+        if shares is .None { std.sys.Stdio.write_out("${phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
         let told_of = Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hint: hint_of(went, with) }
         std.sys.Stdio.write_out("${run_finished(went, verdict, told_of)}\n")?
         return if verdict.passed { 0 } else { 1 }
     }
     if part {
         let with = shown(line, move found)
-        for f in findings(went, []) { std.sys.Stdio.write_out(person_card(went, f, with))? }
-        std.sys.Stdio.write_out("\n${fates(went)}")?
+        with.style = style
+        std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => agent_part(went, with) })?
         return if settled(went) { 0 } else { 1 }
     }
     let verdict = judge(went, baseline, floor)
     let reports = write_reports(line, went, found)?
     let with = shown(line, move found)
-    std.sys.Stdio.write_out(if format is .Agent { agent_run(went, verdict, with, reports, 10) } else { person_run(went, verdict, with, reports, 10) })?
+    with.style = style
+    std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => agent_run(went, verdict, with, reports, 10) })?
     tell_github(went, verdict)?
     if verdict.passed { 0 } else { 1 }
 }
@@ -288,11 +321,14 @@ priv fn verify_command(line: Line) -> u8
 
 priv fn explain_command(line: Line) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
-    let went = run(by_id(line, project(line.dir)?)?)?
     let format = format_of(line.given("--format"))?
+    let p = project(line.dir)?
+    let style = style_of(line, p.dir())?
+    let went = run(by_id(line, p)?)?
     let with = shown(line, suggestions(line, went)?)
+    with.style = style
     if format is .Jsonl {
-        std.sys.Stdio.write_out("${run_started(went.project)}\n")?
+        std.sys.Stdio.write_out("${run_started(went.project, .None)}\n")?
         for r in went.results { if !(r.status is .Survived) { std.sys.Stdio.write_out("${mutant_finished(went.found, r, with.dir)}\n")? } }
         for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
         std.sys.Stdio.write_out("${run_finished(went, Verdict { passed: settled(went) }, Told { only: line.ids[0].clone() })}\n")?
@@ -300,7 +336,7 @@ priv fn explain_command(line: Line) -> u8
         return 0
     }
     for f in findings(went, []) { std.sys.Stdio.write_out(person_card(went, f, with))? }
-    for r in went.results { std.sys.Stdio.write_out(about(went, r))? }
+    for r in went.results { std.sys.Stdio.write_out(about(went, r, with.style))? }
     0
 }
 
@@ -309,6 +345,7 @@ priv fn next_command(line: Line) -> u8
     let format = format_of(line.given("--format"))?
     let top = line.number("--top", 1, 1, 25)?
     let p = project(line.dir)?
+    let style = style_of(line, p.dir())?
     let went = run(asked(line, p)?)?
     let proposed = read_entries(p.dir(), PROPOSALS)?.map { e => e.id.clone() }
     let baseline = read_baseline(p.dir())? ?? Baseline {}
@@ -321,8 +358,10 @@ priv fn next_command(line: Line) -> u8
         let slot = Slot { dir: "${work_dir(p)}/copies/0", at: p.at.clone(), store: "${work_dir(p)}/stores/0" }
         for f in spread(all, top) { if suggest(slot, went.found, went.results[f.first])? is .Some(s) { found.push(s) } }
     }
-    if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, shown(line, move found)) { std.sys.Stdio.write_out("$e\n")? } }
-    else { std.sys.Stdio.write_out(next_said(went, all, top, baseline, waiting, shown(line, move found), format is .Agent))? }
+    let with = shown(line, move found)
+    with.style = style
+    if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
+    else { std.sys.Stdio.write_out(next_said(went, all, top, baseline, waiting, with, format is .Agent))? }
     if all.len() == 0 { 0 } else { 1 }
 }
 
@@ -341,7 +380,7 @@ priv fn baseline_command(line: Line) -> u8
         let .Some(old) = there else { std.sys.Stdio.eprintln("mutastic: there's no baseline to prune: `mutastic baseline` writes one"); return 1 }
         // Pruned under the operators it was taken with, or another set's mutants would look gone.
         if !line.has("--operators") && old.operators != "" { wanted.operators = operators_of(old.operators)? }
-        let went = run(wanted)?
+        let went = if line.given("--from-shards") is .Some(dir) { from_shares(wanted, dir)?.0 } else { run(wanted)? }
         let still: Vec<str> = []
         for r in went.results { if r.uncaught() || r.status is .RuntimeError { still.push(went.found.mutants[r.mutant].id.clone()) } }
         let gone = old.missed.filter { id => !has(still, id) }
@@ -349,7 +388,7 @@ priv fn baseline_command(line: Line) -> u8
         std.sys.Stdio.write_out(if gone.len() == 0 { "mutastic: the tests still catch none of the baseline's mutants: nothing to drop\n" } else { "mutastic: ${gone.len()} of the baseline's mutants ${if gone.len() == 1 { "is" } else { "are" }} caught now, and ${if gone.len() == 1 { "is" } else { "are" }} dropped from $BASELINE\n" })?
         return 0
     }
-    let went = run(wanted)?
+    let went = if line.given("--from-shards") is .Some(dir) { from_shares(wanted, dir)?.0 } else { run(wanted)? }
     write_text(file, baseline_text(went, named))?
     let n = went.count(.Survived) + went.count(.NoCoverage)
     std.sys.Stdio.write_out("mutastic: $n ${if n == 1 { "mutant" } else { "mutants" }} no test catches ${if n == 1 { "is" } else { "are" }} in $BASELINE: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them\n")?

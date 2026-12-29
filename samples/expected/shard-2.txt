@@ -1,0 +1,18 @@
+$ mutastic run --shard=2/2 --format=concise
+mutastic: 5 mutants to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+
+ Missed ────────────────────────────────────────────────────────────
+ ✗ pricing.blood:13 no test checks discount() at total == 100 m70d30f81
+
+ hint: mutastic explain m70d30f81 .   (why no test catches it; then mutastic verify m70d30f81 . once one does)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 4 caught · ✗ 1 missed (5)
+  Worst at  pricing.Pricing.discount() 1 ✗
+ Test runs  8 (15 without coverage selection)
+  Duration N
+     Tests  3 on blood N · N workers
+   Reports  .blood/mutastic/shares/2-of-2/mutation.json · .blood/mutastic/shares/2-of-2/mutation.html
+     Score  80.0%  [PASS] 1 missed, above the threshold of 80.
+exit 0

@@ -43,7 +43,7 @@ priv fn from_top(run: Run, top: str, file: str) -> str {
 pub fn top_of(p: Project) -> str needs { std.sys.Fs } fails { std.sys.IoError } { above(p.dir(), ".git")? ?? p.dir() }
 
 /// A path as a URI has it: what isn't plain in one, by its bytes.
-priv fn uri(path: str) -> str {
+pub fn uri(path: str) -> str {
     let hex = "0123456789ABCDEF"
     let out = ""
     let from: u64 = 0

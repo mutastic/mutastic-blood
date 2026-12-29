@@ -16,7 +16,7 @@ cp -R samples/pricing "$work/pricing"
 rm -rf "$work/pricing/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -39,6 +39,16 @@ expect events run --format=jsonl --workers=1
 expect events-next next --format=jsonl
 expect events-explain explain m70d30f81 --format=jsonl
 expect events-refused verify m00000000 --format=jsonl
+expect run-brief run --format=brief
+expect run-concise run --format=concise
+expect run-grouped run --format=grouped --vocabulary=classic
+expect explain-coloured explain m70d30f81 --color=always
+expect shard-1 run --shard=1/2 --format=concise
+expect shard-missing run --from-shards=.blood/mutastic
+expect shard-2 run --shard=2/2 --format=concise
+expect from-shards run --from-shards=.blood/mutastic --format=concise
+expect kill-matrix run --kill-matrix --only=mecf765b9 --format=jsonl
+expect confirmed verify mecf765b9 --confirm-catches
 expect left-out-nothing run --only=m70d30f81 "--exclude-tests=pricing.tests.big orders get ten percent of"
 expect next next --format=full
 expect explain explain m70d30f81

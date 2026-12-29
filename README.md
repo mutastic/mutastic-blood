@@ -78,6 +78,12 @@ dist/mutastic run samples/pricing
 code scanning. On GitHub Actions a run marks the first misses on a pull request's lines.
 `--format=jsonl` prints an event a line, for a tool. `mutastic <command> --help` lists the options.
 
+To split a run across machines, run `--shard=1/4` to `--shard=4/4` with `--threshold=0`, gather each
+one's `.blood/mutastic/shares`, and put them together with `--from-shards=DIR`: the result is the
+whole run's. `--confirm-catches` runs a catching test again on its own, so a flaky one doesn't
+count, and `--kill-matrix` names every test that catches a mutant. For a person, `--format` is also
+`brief`, `concise` or `grouped`.
+
 `gate open` keeps where a coding agent's task starts, and `gate check` says whether it's done: the
 tests pass, each mutant on the lines it changed is caught or proposed for a person to ignore, and it
 took no test away. With `--hook=claude` both answer as a Claude Code hook.
@@ -114,10 +120,8 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-Shards, `--confirm-catches`, `--kill-matrix`, the `brief`, `concise` and `grouped` formats,
-`--vocabulary`, `--color`, `--hyperlinks`, `--estimate`, `--each-mutant`, and `mutastic.yaml`'s
-`plugins:`, `filters:`, `build:` and `output:` rules. The other editions have them, and this one
-will too.
+`mutants --estimate`, and `mutastic.yaml`'s `plugins:`, `filters:`, `build:` and `output:` rules.
+The other editions have them, and this one will too.
 
 ## Commit messages
 
