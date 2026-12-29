@@ -1,0 +1,86 @@
+{
+  "binding": {
+    "name": "Blood",
+    "repository": "https://github.com/mutastic/mutastic-blood",
+    "contract": { "reads": "pin", "pins": "contract/pins" },
+    "selector": { "unit": "a Blood package, or a workspace member's directory", "difference": "N1" },
+    "buildTools": ["blood"],
+    "sources": { "languages": ["Blood"], "extensions": ["blood"] },
+    "testLibraries": ["Blood's own: `test \"…\"` blocks"],
+    "fixture": "samples/pricing",
+    "subdir": ".blood",
+    "captures": "samples/expected",
+    "masks": {
+      "toolchain": "blood [\\d.]+",
+      "work": ".blood/mutastic",
+      "unit": "Files",
+      "level": "change",
+      "tests": "\\w+_tests\\.blood",
+      "failed": "failed",
+      "function": "function",
+      "code": ["test \"", "assert ", "fn ", "pub ", "let ", "namespace "]
+    },
+    "errorNames": { "no-build-tool": "no-build-tool", "build-root": "build-root" },
+    "arid": {
+      "mutastic:output": { "reasons": ["arid: only writes output"], "example": "std.Log.info(\"saved $id\")" },
+      "mutastic:capacity": { "reasons": ["arid: only sizes a collection's first allocation"], "example": "names.reserve(orders.len() * 2)" }
+    },
+    "twins": [
+      "The same code: a returned comparison, `n > 0` as a function's last expression, made `true` or `false` by mutastic/return-value and by mutastic/remove-conditional."
+    ],
+    "ids": { "file": "pricing.blood", "from": "total >= 100", "to": "total\n        >= /* the threshold */ 100" },
+    "says": {
+      "N1": "DIR itself, a Blood package or a workspace member's directory",
+      "N8": "none: blood has no plugins",
+      "N10": "a package or a workspace member",
+      "N12": "`Files`",
+      "N14": "`on blood 0.0.26`",
+      "N15": "under .blood/mutastic; no log",
+      "N16": "`Pricing.discount()`",
+      "N17": "`= change` and the source site",
+      "N18": "a `test \"…\"` block, and test ids as `blood test` names them, `pricing.tests.big orders get ten percent off`",
+      "N19": "`test to add in pricing_tests.blood:`, with Blood code",
+      "N22": "`source`",
+      "N23": "Blood names: the namespace, with the type when there's one, and the function",
+      "N24": "`assertion`, `trap: <kind>`, or how blood says the test stopped",
+      "N25": "`[]`: finds no flaky test before the mutants",
+      "N26": "`description`",
+      "N27": "`blood`; `projectRoot` is the package's directory",
+      "N28": "as `caughtWith`",
+      "N32": "`blood test`'s failure text, with no command to run the test",
+      "N33": "blood",
+      "N35": "`shop.**`, `shop.Pricing.discount`",
+      "N40": "a Blood name",
+      "N41": "by function name",
+      "N42": ".blood/mutastic",
+      "N43": "`skipped`, for `@skip`",
+      "N44": "`assert`",
+      "N45": "has no library/reverse-ordering",
+      "N46": "has no library/swap-ends",
+      "N47": "has no library/plain-division",
+      "N48": "a `true` or `false` anywhere a value goes",
+      "N51": "a package with no test that isn't skipped raises `no-tests`; it raises neither of the others",
+      "N50": "a test, or a namespace of tests",
+      "A6": "`a count`",
+      "G39": "takes no rules file",
+      "N90": "doesn't look for it: there's no proptastic for Blood",
+      "N91": "sets none",
+      "N92": "sets none, and reads none",
+      "N93": "doesn't read one"
+    },
+    "docs": {
+      "site": "https://docs.mutastic.io/blood/",
+      "pages": "docs",
+      "deviations": {
+        "D6": { "kind": "engine", "does": "publishes no library: the `mutastic` command is its whole interface, so it has no API to document" },
+        "D7": { "kind": "engine", "does": "publishes no library, so it has no API reference" }
+      }
+    }
+  },
+  "differences": {
+    "N31": { "kind": "engine", "does": "`copy-build-failed`" },
+    "G38": { "kind": "engine" },
+    "C7": { "kind": "engine", "does": "names library, mutastic, optional and stream" },
+    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" }
+  }
+}
