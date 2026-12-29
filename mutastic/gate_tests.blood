@@ -1,0 +1,131 @@
+namespace mutastic.gate_tests
+
+// What the gate says of a task, from its state alone. The commands, with git and the tests run, are
+// in scripts/samples.sh.
+
+priv fn written(name: str, body: str) -> mutastic.Written { mutastic.Written { name: name.clone(), body: body.clone(), skipped: false } }
+priv fn started() -> mutastic.Task {
+    mutastic.Task { base: "0123abcd", ignored: ["m0000000a"], baselined: ["m0000000b"], excluded: ["shop.tests.slow"], tests: [written("shop.tests.one", "1"), written("shop.tests.two", "2")] }
+}
+
+/// What holds a task whatever its mutants say, or nothing.
+priv fn over(t: mutastic.Task, ignored: [str], baselined: [str], excluded: [str], now: Vec<mutastic.Written>) -> str {
+    match mutastic.overstepped(t, ignored, baselined, excluded, now, "0") { .Some(a) => { assert !a.passes; a.text.clone() }, .None => "" }
+}
+
+test "a task that oversteps nothing is let on to its mutants" {
+    let t = started()
+    assert over(t, ["m0000000a"], ["m0000000b"], ["shop.tests.slow"], t.tests) == ""
+    // Taking a decision back, or renaming a test, or adding one, is the task's to do.
+    assert over(t, [], [], [], [written("shop.tests.uno", "1"), written("shop.tests.two", "2"), written("shop.tests.three", "3")]) == ""
+}
+
+test "a decision that's a person's holds the task that made it" {
+    let t = started()
+    assert over(t, ["m0000000a", "m0000000c", "m0000000d"], [], [], t.tests).starts_with("mutastic gate: the task ignored m0000000c, m0000000d itself, and")
+    assert over(t, [], ["m0000000b", "m0000000e"], [], t.tests).contains("added m0000000e to .mutastic/baseline.yaml itself")
+    assert over(t, [], [], ["shop.tests.slow", "shop.tests.one"], t.tests).contains("left out shop.tests.one under exclude-tests: in mutastic.yaml itself, which takes a test away")
+}
+
+test "taking a test away, or skipping it, holds the task" {
+    let t = started()
+    assert over(t, [], [], [], [written("shop.tests.one", "1")]).contains("fewer tests run than when the task started (2, 0 skipped; now 1, 0 skipped)")
+    let skipped = mutastic.Written { name: "shop.tests.two", body: "2", skipped: true }
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), skipped.clone()]).contains("(2, 0 skipped; now 1, 1 skipped)")
+    // One more running doesn't make up for one skipped.
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.three", "3"), skipped]).contains("(2, 0 skipped; now 2, 1 skipped)")
+}
+
+test "a test that failed at a check has to stay, whatever its name" {
+    let t = started()
+    t.red = [written("shop.tests.two", "2")]
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.renamed", "2")]) == ""
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.two", "now this")]) == ""
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.other", "3")]).contains("the test named below failed at an earlier check, and it's gone now. Put it back")
+    t.red.push(written("shop.tests.three", "4"))
+    let both = over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.other", "3")])
+    assert both.contains("the 2 tests named below failed at an earlier check, and they're gone now. Put them back")
+    assert both.contains("\nshop.tests.two\nshop.tests.three\n")
+}
+
+test "an ignore made between turns is the person's, and one made in a turn stays the agent's" {
+    let t = started()
+    assert t.prompted(["m0000000a", "m0000000c"]) == t
+    t.stopped = .Some(["m0000000a", "m0000000c"])
+    let next = t.prompted(["m0000000a", "m0000000c", "m0000000d"])
+    assert next.ignored == ["m0000000a", "m0000000d"]
+    assert next.stopped is .None
+}
+
+test "an agent that changed nothing since it was sent back is known by its files" {
+    let t = started()
+    assert !t.unchanged("")
+    t.tree = "ab"
+    assert !t.unchanged("ab")
+    t.blocks = 1
+    assert t.unchanged("ab") && !t.unchanged("cd")
+    t.tree = ""
+    assert !t.unchanged("")
+}
+
+test "the task is kept as it was" {
+    let t = started()
+    t.red = [written("shop.tests.\"two\"", "2")]
+    t.stopped = .Some([])
+    assert std.json.decode<mutastic.Task>(std.json.encode(t))? == t
+}
+
+test "a hook is answered as Claude Code reads it" {
+    assert mutastic.session_of("{\"session_id\": \"s-1\", \"cwd\": \"/x\"}") == "s-1"
+    assert mutastic.session_of("") == "" && mutastic.session_of("[1") == ""
+    assert mutastic.hook_answer(mutastic.Answer { passes: false, text: "left: \"a\"\nb" }) == "{\"decision\":\"block\",\"reason\":\"left: \\\"a\\\"\\nb\"}"
+    assert mutastic.hook_answer(mutastic.Answer { passes: true, text: "done" }) == "{\"systemMessage\":\"done\"}"
+}
+
+test "an assertion taken out is seen, and a comment or another file isn't" {
+    let diff = "--- a/shop_tests.blood\n+++ b/shop_tests.blood\n@@ -3 +3 @@\n-    assert price(1) == 1\n+    assert price(1) == 2\n-    assert price(2) == 1\n--- a/old.blood\n+++ b/old.blood\n-    // assert nothing\n--- a/notes.md\n+++ b/notes.md\n-assert\n--- /dev/null\n+++ b/new.blood\n+    assert true\n"
+    assert mutastic.loosened(diff) == ["shop_tests.blood"]
+}
+
+test "every mutant that holds the gate is named, and one proposed isn't called missed" {
+    let some = mutastic.held_by([], ["m04b90863", "m304d2733"], ["m1a2b3c4d"], "defaults")
+    assert some.starts_with("2 mutants on the lines the task changed hold it, so it isn't done (no test reaches: m04b90863, m304d2733; operators: defaults). Proposed, waiting on a person, and not holding it: m1a2b3c4d. For each card")
+    assert mutastic.held_by(["m1a2b3c4d"], [], [], "stronger").starts_with("1 mutant on the lines the task changed holds it, so it isn't done (missed: m1a2b3c4d; operators: stronger). For each card")
+}
+
+test "a test there when the task started is told from a new one" {
+    let old = mutastic.red_said([("shop.tests.one", "1 != 2"), ("shop.tests.new", "3 != 4")], started().tests, "0")
+    assert old.contains("One was there when the task started, marked so below: if it passed then, the task's change broke it.")
+    assert old.contains("\nshop.tests.one (there when the task started)\n  1 != 2\nshop.tests.new\n  3 != 4\n")
+    let new = mutastic.red_said([("shop.tests.new", "3 != 4")], started().tests, "0")
+    assert new.starts_with("the tests named below fail without any mutant. Make them pass first, unless")
+}
+
+test "a test is read with its body, whatever its layout" {
+    let a = mutastic.tests_in("namespace shop.tests\n\n@skip(\"slow\")\ntest \"one, two\" { assert 1 == 1 }\n\nfn helper() { }\ntest \"seeded\" (seed: u64) { assert seed < 8 }\n") ?? []
+    assert a.map { t => t.name.clone() } == ["shop.tests.one, two", "shop.tests.seeded"]
+    assert a.map { t => t.skipped } == [true, false]
+    let b = mutastic.tests_in("namespace shop.tests\ntest \"other\" {\n    assert 1 == 1\n}\ntest \"changed\" { assert 1 == 2 }\n") ?? []
+    assert b[0].body == a[0].body && b[1].body != a[0].body
+    assert mutastic.tests_in("test {{{") is .None
+}
+
+test "the gate has operators of its own in mutastic.yaml" {
+    let c = mutastic.config_of("operators:\n  - defaults\ngate:\n  operators:\n    - stronger\n    - -boundary\n", "mutastic.yaml")?
+    assert c.operators == ["defaults"] && c.gate_operators == ["stronger", "-boundary"]
+    assert c.gate_operators_from == ["mutastic.yaml line 5", "mutastic.yaml line 6"]
+    assert mutastic.Config {}.over(c).gate_operators == c.gate_operators
+    for bad in ["gate:\n  - stronger\n", "gate:\n  tries: 3\n", "gate:\n  operators:\n  operators:\n"] {
+        let why = try { let _ = mutastic.config_of(bad, "mutastic.yaml")?; "" } catch { mutastic.Failed { why, .. } => why }
+        assert why.contains("gate: takes operators:, a list under it")
+    }
+}
+
+test "gate is two words" {
+    assert mutastic.read_line(["gate", "check", "shop", "--tries=2"])?.command == "gate check"
+    assert mutastic.read_line(["gate", "check", "shop", "--tries=2"])?.dir == "shop"
+    for wrong in [("gate", "unknown-command"), ("gate opn", "unknown-command"), ("gate --hook=claude", "unknown-command"), ("gate open --since=main", "option-not-taken"), ("gate close --tries=2", "option-not-taken")] {
+        let code = try { let _ = mutastic.read_line(wrong.0.split(" "))?; "" } catch { mutastic.Failed { code, .. } => code }
+        assert code == wrong.1
+    }
+}

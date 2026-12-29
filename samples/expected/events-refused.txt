@@ -1,0 +1,4 @@
+$ mutastic verify m00000000 --format=jsonl
+mutastic: verify doesn't take --format: mutastic verify ID... [DIR]
+{"schema":"mutastic.events/v1","edition":"blood","reason":"run-failed","code":"option-not-taken","message":"verify doesn't take --format: mutastic verify ID... [DIR]","where":{"directory":".","path":"/…/pricing"},"help":[],"exitCode":2,"rendered":"mutastic: verify doesn't take --format: mutastic verify ID... [DIR]\n"}
+exit 2

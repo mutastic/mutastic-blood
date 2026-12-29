@@ -1,0 +1,4 @@
+$ mutastic ignore --remove m70d30f81
+mutastic: m70d30f81 is no longer ignored: it runs again
+  removed from .mutastic/ignores.yaml
+exit 0

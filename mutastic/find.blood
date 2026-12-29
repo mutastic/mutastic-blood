@@ -1,0 +1,726 @@
+namespace mutastic
+
+pub const DEFAULTS: [str; 12] = [
+    "mutastic/boundary", "mutastic/remove-conditional", "mutastic/logical-connector", "mutastic/math",
+    "mutastic/return-value", "mutastic/remove-void-call", "mutastic/remove-discarded-call",
+    "mutastic/remove-assignment", "library/swap-string", "library/swap-math", "stream/swap-match",
+    "stream/remove-stage",
+]
+
+/// Those `stronger` adds, whose mutants are more often noise.
+pub const STRONGER: [str; 8] = [
+    "mutastic/other-comparison", "mutastic/other-arithmetic", "mutastic/remove-field-write", "mutastic/comparison",
+    "mutastic/remove-negation", "optional/always-default", "mutastic/bitwise", "mutastic/boolean-constant",
+]
+
+const CAPACITY: str = "arid: only sizes a collection's first allocation"
+pub const OUTPUT: str = "arid: only writes output"
+
+/// What the walk of one function has found so far.
+struct Walk { sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: u64 = 0 }
+
+/// Where the walk is: whether a block's last value is used, the place a `dbg` for this code goes,
+/// and whether it's in a match guard, which may not print.
+@derive(Copy)
+struct At { used: bool = true, place: Option<u64> = .None, guard: bool = false }
+
+/// A file as parsed, with its text.
+struct Code { text: str, tree: blood.Surface }
+
+priv fn span_of(s: blood.TextSpan) -> Span { Span { lo: s.lo.to_u64(), hi: s.hi.to_u64() } }
+priv fn Code.span(c: Code, e: blood.SurfaceExprId) -> Span { span_of(c.tree.exprs[e.index()].span) }
+priv fn Code.kind(c: Code, e: blood.SurfaceExprId) -> view blood.SurfaceExprKind { c.tree.exprs[e.index()].kind }
+priv fn Code.of(c: Code, s: Span) -> str { c.text[s.lo..s.hi].clone() }
+priv fn Code.said(c: Code, e: blood.SurfaceExprId) -> str { c.of(c.span(e)) }
+
+priv fn Walk.place(mut w: Walk, at: At, span: Span, kind: PlaceKind) -> At {
+    if at.guard { return at }
+
+    let place = Place { span, kind }
+    for i in 0..w.places.len() { if w.places[i] == place { return At { place: .Some(i), ..at } } }
+    w.places.push(place)
+    At { place: .Some(w.places.len() - 1), ..at }
+}
+
+priv fn Walk.push(mut w: Walk, at: At, operator: str, range: Span, replacement: str, move change: Change) {
+    w.sites.push(Site { operator: operator.clone(), range, caret: range, replacement: replacement.clone(), change, place: at.place })
+}
+
+/// The operator written after `from`, past white space, comments and closing parentheses.
+priv fn operator_at(text: str, from: u64) -> Span {
+    let i = from
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == '/' && i + 1 < text.len() && text.byte(i + 1) == '/' {
+            while i < text.len() && text.byte(i) != '\n' { i += 1 }
+        } else if b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == ')' { i += 1 } else { break }
+    }
+    let end = i
+    while end < text.len() && end - i < 2 && "<>=!&|+-*/%^".contains(text[end..end + 1]) {
+        // `a*-b`: a sign after an operator is the operand's.
+        if end > i && (text.byte(end) == '-' || text.byte(end) == '!' || text.byte(end) == '*') { break }
+        end += 1
+    }
+    Span { lo: i, hi: end }
+}
+
+/// What each binary operator becomes: the family's table.
+priv fn swaps(op: str) -> Vec<(str, str)> {
+    let boundary = "mutastic/boundary"
+    let compared = "mutastic/comparison"
+    let other = "mutastic/other-comparison"
+    let math = "mutastic/math"
+    let arithmetic = "mutastic/other-arithmetic"
+    let bits = "mutastic/bitwise"
+    let connector = "mutastic/logical-connector"
+    match op {
+        "<" => [(boundary, "<="), (compared, "!="), (other, ">=")]
+        "<=" => [(boundary, "<"), (compared, "=="), (other, ">")]
+        ">" => [(boundary, ">="), (compared, "!="), (other, "<=")]
+        ">=" => [(boundary, ">"), (compared, "=="), (other, "<")]
+        "==" => [(other, "!=")]
+        "!=" => [(other, "==")]
+        "&&" => [(connector, "||")]
+        "||" => [(connector, "&&")]
+        "+" => [(math, "-"), (arithmetic, "*")]
+        "-" => [(math, "+")]
+        "*" => [(math, "/"), (arithmetic, "+")]
+        "/" => [(math, "*"), (arithmetic, "%")]
+        "%" => [(arithmetic, "/")]
+        "&" => [(bits.clone(), "|"), (bits, "^")]
+        "|" => [(bits.clone(), "&"), (bits, "^")]
+        "^" => [(bits.clone(), "&"), (bits, "|")]
+        "+=" => [(math, "-=")]
+        "-=" => [(math, "+=")]
+        "*=" => [(math, "/=")]
+        "/=" => [(math, "*=")]
+        _ => []
+    }
+}
+
+priv fn change_of(operator: str, was: str, becomes: str) -> Change {
+    let (before, after) = (was.clone(), becomes.clone())
+    match operator {
+        "mutastic/boundary" => .Boundary { before, after }
+        "mutastic/comparison" => {
+            let differs = match before { "<" | ">=" => ">", ">" | "<=" => "<", _ => "" }
+            .Compared { before, after, differs }
+        }
+        "mutastic/other-comparison" => .Reversed { before, after }
+        "mutastic/logical-connector" => .Connector { before, after }
+        _ => .Math { before, after }
+    }
+}
+
+/// The operator between `left` and `right`, in the code at `whole`, to each it can become.
+priv fn swap(c: Code, mut w: Walk, at: At, whole: Span, left: Span, right: Span) {
+    let op = operator_at(c.text, left.hi)
+    let before = c.of(op)
+    for to in swaps(before) {
+        let (operator, after) = to.clone()
+        w.sites.push(Site {
+            operator: operator.clone(),
+            range: whole,
+            caret: op,
+            replacement: "${c.text[whole.lo..op.lo]}$after${c.text[op.hi..whole.hi]}",
+            change: change_of(operator, before, after),
+            operands: [plain(c.text[left.lo..left.hi]), plain(c.text[right.lo..right.hi])],
+            place: at.place,
+        })
+    }
+}
+
+/// Everything an expression holds, in source order.
+priv fn children(c: Code, e: blood.SurfaceExprId) -> Vec<blood.SurfaceExprId> {
+    let out: Vec<blood.SurfaceExprId> = []
+    match c.kind(e) {
+        .Unary { operand, .. } | .Propagate { operand } | .TryResult { operand } => out.push(operand)
+        .Binary { lhs, rhs, .. } => { out.push(lhs); out.push(rhs) }
+        .Field { base, .. } | .Applied { base, .. } => out.push(base)
+        .Call { callee, args, .. } => { out.push(callee); for a in args { out.push(a.value) } }
+        .DotCall { recv, args, .. } => { out.push(recv); for a in args { out.push(a.value) } }
+        .Index { base, index } => { out.push(base); out.push(index) }
+        .ByteSlice { base, lo, hi } => {
+            out.push(base)
+            if lo is .Some(x) { out.push(x) }
+            if hi is .Some(x) { out.push(x) }
+        }
+        .Is { value, .. } | .Fail { value } | .Move { value } => out.push(value)
+        .Closure { body, .. } | .Scope { body, .. } | .Fork { body } => out.push(body)
+        .Provide { items, body } => { for a in items { out.push(a.value) }; out.push(body) }
+        .Return { value } | .Break { value } => if value is .Some(x) { out.push(x) }
+        .LetPat { value, otherwise, body, .. } => {
+            out.push(value)
+            if otherwise is .Some(x) { out.push(x) }
+            out.push(body)
+        }
+        .Construct { head, fields, update } => {
+            out.push(head)
+            for f in fields { out.push(f.value) }
+            if update is .Some(x) { out.push(x) }
+        }
+        .Default { operand, fallback } => { out.push(operand); out.push(fallback) }
+        .Assign { place, value } => { out.push(place); out.push(value) }
+        .List { items } | .Tuple { items } => for x in items { out.push(x) }
+        .Comprehension { item, source, end, filter, .. } => {
+            out.push(item)
+            out.push(source)
+            if end is .Some(x) { out.push(x) }
+            if filter is .Some(x) { out.push(x) }
+        }
+        .Repeat { value, .. } => out.push(value)
+        .Let { value, body, .. } => { out.push(value); out.push(body) }
+        .Block { stmts, tail } => {
+            for x in stmts { out.push(x) }
+            if tail is .Some(x) { out.push(x) }
+        }
+        .If { cond, then_branch, else_branch } => {
+            out.push(cond)
+            out.push(then_branch)
+            if else_branch is .Some(x) { out.push(x) }
+        }
+        .Match { scrutinee, arms } => {
+            out.push(scrutinee)
+            for a in arms { if a.guard is .Some(g) { out.push(g) }; out.push(a.body) }
+        }
+        .Try { body, arms, .. } => {
+            out.push(body)
+            for a in arms { if a.guard is .Some(g) { out.push(g) }; out.push(a.body) }
+        }
+        .For { start, end, body, otherwise, .. } => {
+            out.push(start)
+            if end is .Some(x) { out.push(x) }
+            out.push(body)
+            if otherwise is .Some(x) { out.push(x) }
+        }
+        .TailLoop { init, body } => { for x in init { out.push(x.value) }; out.push(body) }
+        .While { cond, body } => { out.push(cond); out.push(body) }
+        .Recur { args } => for x in args { out.push(x) }
+        .Assert { cond } => out.push(cond)
+        .Defer { action, body } | .Errdefer { action, body } => { out.push(action); out.push(body) }
+        .All { arms } | .Race { arms, .. } => for x in arms { out.push(x) }
+        .WithTimeout { duration, body } => { out.push(duration); out.push(body) }
+        _ => ()
+    }
+    out
+}
+
+/// A statement of a block, as written: the parser nests what follows a `let` in it.
+@derive(Copy)
+struct Statement { node: blood.SurfaceExprId, span: Span, binds: bool }
+
+/// A block's statements in order, out of the nest the parser makes of its `let`s.
+priv fn statements(c: Code, block: blood.SurfaceExprId) -> Vec<Statement> {
+    let out: Vec<Statement> = []
+    let next: Option<blood.SurfaceExprId> = .Some(block)
+    let first = true
+    loop {
+        let .Some(at) = next else { break }
+        next = .None
+        let span = c.span(at)
+        match c.kind(at) {
+            // The rest of a block after a `let` ends where the block's `}` starts.
+            .Block { stmts, tail } if first || !(c.text.byte(span.lo) == '{' && c.text.byte(span.hi - 1) == '}') => {
+                for s in stmts { out.push(Statement { node: s, span: c.span(s), binds: false }) }
+                next = tail
+            }
+            .Let { name, value, body, .. } if !name.contains("#") && c.text[span.lo..span.hi].starts_with("let") => {
+                out.push(Statement { node: at, span: Span { lo: span.lo, hi: c.span(value).hi }, binds: true })
+                next = .Some(body)
+            }
+            .LetPat { value, body, .. } => {
+                out.push(Statement { node: at, span: Span { lo: span.lo, hi: c.span(value).hi }, binds: true })
+                next = .Some(body)
+            }
+            .Defer { action, body } | .Errdefer { action, body } => {
+                out.push(Statement { node: at, span: Span { lo: span.lo, hi: c.span(action).hi }, binds: true })
+                next = .Some(body)
+            }
+            _ => if span.hi > span.lo { out.push(Statement { node: at, span, binds: false }) }
+        }
+        first = false
+    }
+    // `{}` is a `()` the parser made up, as long as its braces.
+    if out.len() == 1 && out[0].span == c.span(block) { return [] }
+    out
+}
+
+/// Whether an `is` in the condition binds a name the code after it can use.
+priv fn binds(c: Code, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Closure { .. } => return false
+        .Is { pat, .. } => {
+            let p = span_of(c.tree.pats[pat.index()].span)
+            let said = c.text[p.lo..p.hi]
+            if said.contains("(") || said.contains("{") { return true }
+        }
+        _ => ()
+    }
+    for x in children(c, e) { if binds(c, x) { return true } }
+    false
+}
+
+priv fn is_comparison(op: std.meta.BinOp) -> bool { op is .Eq | .Ne | .Lt | .Le | .Gt | .Ge }
+
+/// A condition made always true, and always false.
+priv fn condition(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, both: bool) {
+    let code = c.said(e)
+    if code == "true" || code == "false" { return }
+    let bound = binds(c, e)
+    let operands: Vec<str> = match c.kind(e) {
+        .Binary { op, lhs, rhs } if is_comparison(op) => [plain(c.said(lhs)), plain(c.said(rhs))]
+        _ => []
+    }
+    for truth in [true, false] {
+        if truth && (bound || !both) { continue }
+        let to = if bound { "$code && false" } else { "$truth" }
+        w.push(at, "mutastic/remove-conditional", c.span(e), to, .Always { condition: "`${plain(code)}`", truth })
+        w.sites[w.sites.len() - 1].operands = operands.clone()
+    }
+}
+
+/// A returned value made each plain one of the function's type.
+priv fn returned(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let code = plain(c.said(e))
+    let ty = if w.returns.starts_with("view ") { w.returns[5..].clone() } else { w.returns.clone() }
+    let zero = match code { "0" | "0.0" | "0u8" | "0u16" | "0u32" | "0u64" | "0i8" | "0i16" | "0i32" | "0i64" => true, _ => false }
+    let to: Vec<str> = if whole_number(ty) { [if zero { "1" } else { "0" }] }
+        else if ty == "f32" || ty == "f64" { [if zero { "1.0" } else { "0.0" }] }
+        else if ty == "bool" { if code == "true" { ["false"] } else if code == "false" { ["true"] } else { ["true", "false"] } }
+        else if ty == "str" && code != "\"\"" { ["\"\""] }
+        else if (ty == "Ordering" || ty == "std.Ordering") && !code.ends_with(".Equal") { [".Equal"] }
+        else if ty.starts_with("Option<") && !code.ends_with(".None") { [".None"] }
+        else if ty.starts_with("Vec<") && code != "[]" { ["[]"] }
+        else { [] }
+    for value in to { w.push(at, "mutastic/return-value", c.span(e), value, .Returns { value: value.clone() }) }
+}
+
+/// The values a function's body gives: its last statement's, through each branch.
+priv fn tail(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    match c.kind(e) {
+        .Block { .. } => {
+            let all = statements(c, e)
+            if all.len() == 0 { return }
+            let last = all[all.len() - 1]
+            if last.binds { return }
+            let inside = w.place(at, last.span, .Statement)
+            tail(c, mut w, inside, last.node)
+        }
+        .If { then_branch, else_branch, .. } => {
+            tail(c, mut w, at, then_branch)
+            if else_branch is .Some(x) { tail(c, mut w, at, x) }
+        }
+        .Match { arms, .. } => for a in arms {
+            let inside = if c.kind(a.body) is .Block { .. } { at } else { w.place(at, c.span(a.body), .Arm) }
+            tail(c, mut w, inside, a.body)
+        }
+        .Return { .. } | .Fail { .. } | .TailLoop { .. } | .While { .. } | .For { .. } | .Break { .. } | .Recur { .. }
+        | .Assign { .. } | .Assert { .. } | .Provide { .. } | .Try { .. } | .Let { .. } | .LetPat { .. } | .Defer { .. }
+        | .Errdefer { .. } => ()
+        _ => returned(c, mut w, at, e)
+    }
+}
+
+priv fn is_call(c: Code, e: blood.SurfaceExprId) -> bool { c.kind(e) is .Call { .. } | .DotCall { .. } }
+
+/// A statement left out, when it's a call or a write whose value nothing uses.
+priv fn statement(c: Code, mut w: Walk, at: At, s: Statement) {
+    let code = plain(c.text[s.span.lo..s.span.hi])
+    let operator = ""
+    let e = s.node
+    while c.kind(e) is .Propagate { operand } { e = operand }
+    match c.kind(e) {
+        .Call { .. } | .DotCall { .. } => if !at.used { operator = "mutastic/remove-void-call" }
+        .Assign { place, .. } => operator = write_operator(c.said(place))
+        // `rows[next()].n += 1`: the parser takes the computed index out into a `let` first.
+        .Let { .. } if !s.binds => operator = "mutastic/remove-field-write"
+        .LetPat { pat, value, .. } => {
+            let p = span_of(c.tree.pats[pat.index()].span)
+            if c.text[p.lo..p.hi] == "_" && (is_call(c, value) || c.kind(value) is .Propagate { .. }) {
+                operator = "mutastic/remove-discarded-call"
+            }
+        }
+        _ => ()
+    }
+    if operator == "" { return }
+    w.push(at, operator, s.span, "", .Removed { statement: code.clone() })
+    let callee = code.split("(")[0]
+    let arid: Option<str> = if has(["dbg", "let _ = dbg"], callee) || callee.starts_with("std.Log.") || callee.starts_with("log.") { .Some(OUTPUT) }
+        else if callee.ends_with(".reserve") { .Some(CAPACITY) } else { .None }
+    w.sites[w.sites.len() - 1].skipped = arid
+}
+
+priv fn write_operator(place: str) -> str {
+    if place == "_" { "mutastic/remove-discarded-call" }
+    else if place.contains(".") || place.contains("[") { "mutastic/remove-field-write" }
+    else { "mutastic/remove-assignment" }
+}
+
+/// Where a call's name is: `min` of `std.num.min(a, b)`, `trim` of `s.trim()`.
+priv fn name_of(c: Code, e: blood.SurfaceExprId) -> Option<Span> {
+    match c.kind(e) {
+        .DotCall { member, member_hi, .. } => {
+            let hi = member_hi.to_u64()
+            if hi < member.len() { return .None }
+            .Some(Span { lo: hi - member.len(), hi })
+        }
+        .Call { callee, .. } => {
+            if !(c.kind(callee) is .Path { .. } | .Field { .. }) { return .None }
+            let s = c.span(callee)
+            let lo = s.hi
+            while lo > s.lo && blood.lex_word_byte(c.text.byte(lo - 1)) { lo -= 1 }
+            .Some(Span { lo, hi: s.hi })
+        }
+        _ => .None
+    }
+}
+
+/// A call's name to its counterpart.
+priv fn call(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, name: Span) {
+    let whole = c.span(e)
+    let before = c.of(name)
+    let (operator, after) = match before {
+        "starts_with" => ("library/swap-string", "ends_with")
+        "ends_with" => ("library/swap-string", "starts_with")
+        "trim_start" => ("library/swap-string", "trim_end")
+        "trim_end" => ("library/swap-string", "trim_start")
+        "to_lower" => ("library/swap-string", "to_upper")
+        "to_upper" => ("library/swap-string", "to_lower")
+        "min" => ("library/swap-math", "max")
+        "max" => ("library/swap-math", "min")
+        "floor" => ("library/swap-math", "ceil")
+        "ceil" => ("library/swap-math", "floor")
+        "any" => ("stream/swap-match", "all")
+        "all" => ("stream/swap-match", "any")
+        "filter" => {
+            // `xs.filter { … }` taken out, so everything passes it.
+            let block = operator_at(c.text, name.hi)
+            if name.lo > whole.lo + 1 && c.text.byte(block.lo) == '{' {
+                let kept = c.text[whole.lo..name.lo - 1].clone()
+                w.push(at, "stream/remove-stage", whole, kept, .Replaced { before: plain(c.of(whole)), after: plain(kept) })
+            }
+            return
+        }
+        _ => return
+    }
+    w.push(at, operator, name, after, .Swapped { before, after: after.clone() })
+}
+
+priv fn walk_children(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    for x in children(c, e) { walk(c, mut w, At { used: true, ..at }, x) }
+}
+
+/// An `||` outside parentheses would take the `&&` its record goes in with, so it's given some.
+priv fn condition_kind(c: Code, e: blood.SurfaceExprId) -> PlaceKind {
+    match c.kind(e) {
+        .Binary { op, lhs, .. } if op is .Or && c.span(lhs).lo == c.span(e).lo => .Either
+        _ => .Condition
+    }
+}
+
+/// A condition, and what's under it, which a `dbg` in front of it records.
+priv fn walk_condition(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, both: bool) {
+    let inside = At { used: true, ..w.place(at, c.span(e), condition_kind(c, e)) }
+    condition(c, mut w, inside, e, both)
+    walk(c, mut w, inside, e)
+}
+
+priv fn walk_arms(c: Code, mut w: Walk, at: At, arms: Vec<blood.SurfaceArm>) {
+    for a in arms {
+        if a.guard is .Some(g) {
+            let inside = At { used: true, guard: true, ..at }
+            condition(c, mut w, inside, g, true)
+            walk(c, mut w, inside, g)
+        }
+        let inside = if c.kind(a.body) is .Block { .. } { at } else { w.place(at, c.span(a.body), .Arm) }
+        walk(c, mut w, inside, a.body)
+    }
+}
+
+priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let span = c.span(e)
+    match c.kind(e) {
+        // A check of the code's own, a template and text: none has a mutant.
+        .Assert { .. } | .Quote { .. } | .Format { .. } | .TaggedFormat { .. } => ()
+        .Provide { items, .. } => {
+            let layers = ""
+            for i in items { layers.push(c.said(i.value)) }
+            if layers.contains("Unsafe") {
+                let inside = Walk { places: [] }
+                walk_children(c, mut inside, At { guard: true }, e)
+                w.in_unsafe += inside.sites.len()
+            } else { walk_children(c, mut w, at, e) }
+        }
+        .Block { .. } => {
+            let all = statements(c, e)
+            for i in 0..all.len() {
+                let s = all[i]
+                let inside = At { used: at.used && i + 1 == all.len(), ..w.place(at, s.span, .Statement) }
+                statement(c, mut w, inside, s)
+                if s.binds { walk_binding(c, mut w, inside, s.node) } else { walk(c, mut w, inside, s.node) }
+            }
+        }
+        .If { cond, then_branch, else_branch } => {
+            walk_condition(c, mut w, at, cond, true)
+            walk(c, mut w, at, then_branch)
+            if else_branch is .Some(x) { walk(c, mut w, at, x) }
+        }
+        .While { cond, body } => {
+            walk_condition(c, mut w, at, cond, false)
+            walk(c, mut w, At { used: false, ..at }, body)
+        }
+        .For { start, end, body, otherwise, .. } => {
+            let used = At { used: true, ..at }
+            walk(c, mut w, used, start)
+            if end is .Some(x) { walk(c, mut w, used, x) }
+            walk(c, mut w, At { used: false, ..at }, body)
+            if otherwise is .Some(x) { walk(c, mut w, used, x) }
+        }
+        .Match { scrutinee, arms } => {
+            walk(c, mut w, At { used: true, ..at }, scrutinee)
+            walk_arms(c, mut w, at, arms)
+        }
+        .Try { body, arms, .. } => {
+            walk(c, mut w, At { used: true, ..at }, body)
+            walk_arms(c, mut w, At { used: true, ..at }, arms)
+        }
+        .Return { value } => {
+            if value is .Some(x) { returned(c, mut w, at, x) }
+            walk_children(c, mut w, at, e)
+        }
+        .Binary { op, lhs, rhs } => {
+            // An `is` pattern's names are bound only where every side of an `&&` holds.
+            if !(op is .And && binds(c, e)) { 
+                // Its own span takes in the parentheses around it.
+                let (left, right) = (c.span(lhs), c.span(rhs))
+                swap(c, mut w, at, Span { lo: left.lo, hi: right.hi }, left, right)
+             }
+            let used = At { used: true, ..at }
+            walk(c, mut w, used, lhs)
+            let right = if op is .And | .Or { w.place(used, c.span(rhs), condition_kind(c, rhs)) } else { used }
+            walk(c, mut w, right, rhs)
+        }
+        .Default { operand, fallback } => {
+            if !(c.kind(fallback) is .Return { .. } | .Fail { .. } | .Break { .. } | .Recur { .. }) {
+                let after = c.said(fallback)
+                w.push(at, "optional/always-default", span, after, .Replaced { before: plain(c.of(span)), after: plain(after) })
+            }
+            walk(c, mut w, At { used: true, ..at }, operand)
+            walk(c, mut w, At { used: true, ..at }, fallback)
+        }
+        .Assign { place, value } => {
+            let used = At { used: true, ..at }
+            let right = value
+            // `a += b` is `a = a + b` to the parser: the code between says which was written.
+            if c.kind(value) is .Binary { rhs, .. } && c.of(operator_at(c.text, c.span(place).hi)).len() == 2 {
+                swap(c, mut w, at, span, c.span(place), c.span(rhs))
+                right = rhs
+            }
+            walk(c, mut w, used, place)
+            walk(c, mut w, used, right)
+        }
+        .Unary { op, operand } => {
+            // A number below zero is a value of its own, not one with its sign changed.
+            let after = if op is .Neg && span.len() > 1 { c.text[span.lo + 1..span.hi].trim().clone() } else { "" }
+            if after != "" && !(c.kind(operand) is .Lit { .. }) && after.split("(").len() == after.split(")").len() {
+                w.push(at, "mutastic/remove-negation", span, after, .Replaced { before: plain(c.of(span)), after: after.clone() })
+            }
+            walk(c, mut w, At { used: true, ..at }, operand)
+        }
+        .Lit { spelling } => if (spelling == "true" || spelling == "false") && c.of(span) == spelling {
+            let after = if spelling == "true" { "false" } else { "true" }
+            w.push(at, "mutastic/boolean-constant", span, after, .Replaced { before: spelling.clone(), after: after.clone() })
+        }
+        .Call { .. } | .DotCall { .. } => {
+            let name = name_of(c, e)
+            if name is .Some(n) { call(c, mut w, at, e, n) }
+            let first = w.sites.len()
+            walk_children(c, mut w, at, e)
+            let .Some(n) = name else { return }
+            let said = c.text[span.lo..n.hi]
+            if said.ends_with("with_capacity") || said.ends_with(".reserve") {
+                for i in first..w.sites.len() { w.sites[i].skipped = .Some(CAPACITY) }
+            }
+        }
+        _ => walk_children(c, mut w, at, e)
+    }
+}
+
+/// What a `let` or a `defer` holds, without the rest of the block the parser nests in it.
+priv fn walk_binding(c: Code, mut w: Walk, outer: At, e: blood.SurfaceExprId) {
+    let at = At { used: true, ..outer }
+    match c.kind(e) {
+        .Let { value, .. } => walk(c, mut w, at, value)
+        .LetPat { value, otherwise, .. } => {
+            walk(c, mut w, at, value)
+            if otherwise is .Some(x) { walk(c, mut w, at, x) }
+        }
+        .Defer { action, .. } | .Errdefer { action, .. } => walk(c, mut w, at, action)
+        _ => ()
+    }
+}
+
+/// The digest a mutant's id starts with, which stays while code around it moves: 16 hex digits of a
+/// SHA-256 of what it is, as every edition makes it.
+pub fn fingerprint_of(parts: [str]) -> str {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("blood")
+    for p in parts { bytes.push_byte(0); bytes.push_str(p) }
+    let hash = std.crypto.sha256(bytes.view_of())
+    let digits = "0123456789abcdef"
+    let out = ""
+    for i in 0..8 {
+        let b = hash[i].to_u64()
+        out.push(digits[b / 16..b / 16 + 1])
+        out.push(digits[b % 16..b % 16 + 1])
+    }
+    out
+}
+
+/// The 1-based line and column, in characters, of a byte.
+pub fn line_column(text: str, at: u64) -> (u64, u64) {
+    let line: u64 = 1
+    let start: u64 = 0
+    for i in 0..at { if text.byte(i) == '\n' { line += 1; start = i + 1 } }
+    let column: u64 = 1
+    for i in start..at { if text.byte(i) < 128 || text.byte(i) >= 192 { column += 1 } }
+    (line, column)
+}
+
+priv fn add_function(mut found: Found, c: Code, item: blood.SurfaceItem, ns: str, file: u64, owner: str, mut places: Vec<Place>, operators: [str]) {
+    let .Fn { generics, params, ret, needs_row, fails_row, body } = item.kind else { return }
+    if params.len() == 0 && needs_row is .None && fails_row is .None && c.of(span_of(item.name_span)).ends_with(".new") {
+        found.news.push("$ns.${c.of(span_of(item.name_span))}")
+    }
+    if c.span(body).lo == c.span(body).hi { return }
+    let returns = match ret { .Some(t) => { let s = span_of(c.tree.types[t.index()].span); plain(c.text[s.lo..s.hi]) }, .None => "" }
+    let walked = Walk { places: std.mem.take(mut places), returns: returns.clone() }
+    if returns != "" { tail(c, mut walked, At {}, body) }
+    walk(c, mut walked, At { used: returns != "" }, body)
+    found.in_unsafe += walked.in_unsafe
+    places = std.mem.take(mut walked.places)
+    let sites = std.mem.take(mut walked.sites).filter { s => has(operators, s.operator) }
+    if sites.len() == 0 { return }
+    // In the order they're written; the sort keeps the walk's order at one place.
+    let order: Vec<(u64, u64, u64)> = []
+    for i in 0..sites.len() { order.push((sites[i].caret.lo, sites[i].range.lo, i)) }
+    order.sort()
+    let name_span = span_of(item.name_span)
+    let declared = c.of(name_span)
+    let last = declared.split(".")
+    let name = last[last.len() - 1].clone()
+    let whole = span_of(item.span)
+    let path = if owner == "" { "$ns.$declared" } else { "$ns.$owner.$declared" }
+    let inner = c.span(body)
+    let parameters: Vec<Parameter> = []
+    let by_value = true
+    for p in params {
+        let s = span_of(c.tree.types[p.ty.index()].span)
+        by_value = by_value && p.binder is blood.Binder.View
+        parameters.push(Parameter { name: p.name.clone(), ty: plain(c.text[s.lo..s.hi]) })
+    }
+    let said = c.of(inner)
+    let inputs: Vec<str> = []
+    for p in parameters { if !rebinds(said, p.name) { inputs.push(p.name.clone()) } }
+    let index = found.functions.len()
+    found.functions.push(Function {
+        name, path: path.clone(), ns: ns.clone(), file, span: whole,
+        body_open: if c.text.byte(inner.lo) == '{' { inner.lo + 1 } else { inner.lo },
+        parameters, returns,
+        public: owner != "" || !item.private_item,
+        plain: by_value && generics.len() == 0 && needs_row is .None && fails_row is .None,
+        inputs,
+    })
+    let seen: Map<str, u64> = Map.new()
+    for o in order {
+        let site = sites[o.2].clone()
+        let original = plain(c.text[site.range.lo..site.range.hi])
+        let to = plain(site.replacement)
+        let key = "${site.operator}\n$original\n$to"
+        let nth = (seen.lookup(key) ?? 0) + 1
+        seen.insert(key, nth)
+        let (line, column) = line_column(c.text, site.caret.lo)
+        let fingerprint = fingerprint_of([found.files[file].path.clone(), path.clone(), site.operator.clone(), original, to, "$nth"])
+        let skipped = site.skipped.clone()
+        found.mutants.push(Mutant { id: "m${fingerprint[..8]}", fingerprint, site, function: index, line, column, skipped })
+    }
+}
+
+pub fn has(list: [str], x: str) -> bool {
+    for l in list { if l == x { return true } }
+    false
+}
+
+priv fn rebinds(body: str, name: str) -> bool {
+    if body.contains("let $name") { return true }
+    for l in body.lines() {
+        let line = l.trim()
+        if line.starts_with("$name = ") || line.starts_with("$name += ") || line.starts_with("$name -= ") { return true }
+    }
+    false
+}
+
+/// Skips each mutant that makes the same code as another at its place: only the first of the
+/// strongest set runs.
+priv fn mark_twins(mut found: Found) {
+    let runs: Map<str, u64> = Map.new()
+    let key_of = Vec.filled<str>(found.mutants.len(), "")
+    for i in 0..found.mutants.len() {
+        let m = found.mutants[i]
+        if m.skipped is .Some(_) { continue }
+        let key = "${found.functions[m.function].file}:${m.site.range.lo}..${m.site.range.hi}:${m.site.replacement}"
+        let better = match runs.lookup(key) {
+            .Some(j) => !has(DEFAULTS, found.mutants[j].site.operator) && has(DEFAULTS, m.site.operator)
+            .None => true
+        }
+        if better { runs.insert(key.clone(), i) }
+        key_of[i] = key
+    }
+    for i in 0..found.mutants.len() {
+        if runs.lookup(key_of[i]) is .Some(j) && j != i {
+            found.mutants[i].skipped = .Some("twin: same as ${found.mutants[j].id}")
+        }
+    }
+}
+
+/// The tests written in a file, or none when the parser refuses it.
+pub fn tests_in(text: str) -> Option<Vec<Written>> {
+    let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { return .None } }
+    let c = Code { text: text.clone(), tree }
+    let out: Vec<Written> = []
+    for item in c.tree.items {
+        let .Test { body, .. } = item.kind else { continue }
+        out.push(Written {
+            name: "${item.ns}.${item.name}", body: fingerprint_of([plain(c.of(c.span(body)))]),
+            skipped: item.attrs.any { a => a.path == "skip" },
+        })
+    }
+    .Some(out)
+}
+
+/// The mutants of `files`, each a path and its text.
+pub fn find(files: Vec<(str, str)>, operators: [str]) -> Found {
+    let found = Found {}
+    for f in files {
+        let (path, text) = f.clone()
+        let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { found.refused.push(path); continue } }
+        let c = Code { text: text.clone(), tree }
+        let file = found.files.len()
+        found.files.push(SourceFile { path, text })
+        let places: Vec<Place> = []
+        for item in c.tree.items {
+            match item.kind {
+                .Fn { .. } => add_function(mut found, c, item, item.ns, file, "", mut places, operators)
+                .Impl { for_ty, members, .. } => {
+                    let s = span_of(c.tree.types[for_ty.index()].span)
+                    let owner = plain(c.text[s.lo..s.hi]).split("<")[0].clone()
+                    for m in members { add_function(mut found, c, c.tree.members[m.index()], item.ns, file, owner, mut places, operators) }
+                }
+                _ => ()
+            }
+        }
+        found.files[file].places = places
+    }
+    mark_twins(mut found)
+    found
+}

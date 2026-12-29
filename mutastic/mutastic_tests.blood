@@ -1,0 +1,222 @@
+namespace mutastic.tests
+
+const SHOP: str = "namespace shop\n\npub fn price(n: u64) -> u64 {\n    if n >= 10 { return n - 1 }\n    n\n}\n"
+
+priv fn shop(operators: str) -> mutastic.Found fails { mutastic.Failed } {
+    mutastic.find([("shop.blood", SHOP.clone())], mutastic.operators_of(operators)?)
+}
+
+/// The code of the failure reading a command line ends in; empty when it's read.
+priv fn refused(args: [str]) -> str {
+    try { let _ = mutastic.read_line(args)?; "" } catch { mutastic.Failed { code, .. } => code }
+}
+
+test "a boundary is found where it is, by line and column" {
+    let found = try { shop("defaults")? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    let at: Vec<str> = []
+    for m in found.mutants { at.push("${m.line}:${m.column} ${m.site.operator}") }
+    assert mutastic.has(at, "4:10 mutastic/boundary")
+    assert found.functions[0].path == "shop.price"
+}
+
+test "a mutant keeps its id when code above it moves" {
+    let operators = try { mutastic.operators_of("defaults")? } catch { mutastic.Failed { .. } => { assert false; return } }
+    let before = mutastic.find([("shop.blood", SHOP.clone())], operators)
+    let after = mutastic.find([("shop.blood", SHOP.replace("pub fn price", "/// What it costs.\n/// In pounds.\npub fn price"))], operators)
+    assert before.mutants.len() > 0
+    assert before.mutants.len() == after.mutants.len()
+    for i in 0..before.mutants.len() {
+        assert before.mutants[i].id == after.mutants[i].id
+        assert before.mutants[i].line + 2 == after.mutants[i].line
+        assert mutastic.is_id(before.mutants[i].id)
+    }
+}
+
+test "a file the parser refuses is named, and the others still count" {
+    let operators = try { mutastic.operators_of("defaults")? } catch { mutastic.Failed { .. } => { assert false; return } }
+    let found = mutastic.find([("bad.blood", "pub fn ("), ("shop.blood", SHOP.clone())], operators)
+    assert found.refused == ["bad.blood"]
+    assert found.files.len() == 1
+}
+
+test "an id is an m and eight hex digits" {
+    assert mutastic.is_id("m70d30f81")
+    assert !mutastic.is_id("m70d30f8")
+    assert !mutastic.is_id("m70d30f811")
+    assert !mutastic.is_id("x70d30f81")
+    assert !mutastic.is_id("m70d30fg1")
+    assert !mutastic.is_id("m70D30f81")
+}
+
+test "a command line is read into its command, ids, directory and options" {
+    let line = try { mutastic.read_line(["verify", "m70d30f81", "m00000000", "shop", "--progress=counter", "--workers", "2"])? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    assert line.command == "verify"
+    assert line.ids == ["m70d30f81", "m00000000"]
+    assert line.dir == "shop"
+    assert line.given("--progress") == .Some("counter")
+    assert line.given("--workers") == .Some("2")
+    assert !line.has("--since")
+}
+
+test "a command line that can't be read says which way" {
+    assert refused(["rnu"]) == "unknown-command"
+    assert refused(["run", "--formt=agent"]) == "unknown-option"
+    assert refused(["explain", "m70d30f81", "--threshold=2"]) == "option-not-taken"
+    assert refused(["run", "--at"]) == "option-value"
+    assert refused(["verify", "shop/"]) == "needs-id"
+    assert refused(["run", "a", "b"]) == "extra-words"
+}
+
+test "a number an option takes is held to its range" {
+    let line = mutastic.Line { command: "run", options: [("--threshold", "100")] }
+    assert (try { line.number("--threshold", 80, 0, 100)? } catch { mutastic.Failed { .. } => 999 }) == 100
+    assert (try { line.number("--workers", 7, 1, 100)? } catch { mutastic.Failed { .. } => 999 }) == 7
+    assert (try { line.number("--threshold", 80, 0, 99)? } catch { mutastic.Failed { .. } => 999 }) == 999
+    assert (try { line.number("--threshold", 80, 101, 200)? } catch { mutastic.Failed { .. } => 999 }) == 999
+}
+
+test "places are a file and a line, or lines" {
+    let at = try { mutastic.places("a.blood:3,b/c.blood:4-9")? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    assert at.len() == 2
+    assert at[0].file == "a.blood" && at[0].first == 3 && at[0].last == 3
+    assert at[1].file == "b/c.blood" && at[1].first == 4 && at[1].last == 9
+    for bad in ["a.blood", "a.blood:0", "a.blood:9-4", "a.blood:3:2", ":3", "a.blood:x"] {
+        assert (try { mutastic.places(bad)?.len() } catch { mutastic.Failed { .. } => 0 }) == 0
+    }
+}
+
+test "ignores are read back as written, quotes and all" {
+    let kept = mutastic.Entry { id: "m70d30f81", at: "shop.blood > shop.price", change: "`>=` becomes `>`", code: "if n >= 'a' { }", reason: "it's: rounded", kind: "equivalent" }
+    let text = mutastic.text_of([kept.clone()], mutastic.IGNORES)
+    let read = try { mutastic.entries_of(text, "ignores.yaml")? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    assert read == [kept]
+    assert read[0].skips_for() == "user: equivalent: it's: rounded (ignored)"
+}
+
+test "an ignore without a reason is refused, by its line" {
+    let why = try { let _ = mutastic.entries_of("ignores:\n  - id: m70d30f81\n", "ignores.yaml")?; "" } catch { mutastic.Failed { why, .. } => why }
+    assert why == "ignores.yaml line 2: the entry has no reason: every entry needs an id and a reason"
+}
+
+test "a baseline tells the misses from the timeouts, and prunes by id" {
+    let text = "operators: defaults\nbaseline:\n  - id: m00000001\n    at: 'a'\n  - id: m00000002\n    at: 'b'\ntimeouts:\n  - id: m00000003\n    at: 'c'\n"
+    let b = mutastic.baseline_of(text)
+    assert b.operators == "defaults"
+    assert b.missed == ["m00000001", "m00000002"]
+    assert b.timed_out == ["m00000003"]
+    assert mutastic.pruned(text, ["m00000001"]) == text.replace("  - id: m00000001\n    at: 'a'\n", "")
+}
+
+test "a diff's added lines, by file" {
+    assert mutastic.added("@@ -12,3 +14,5 @@ fn x") == .Some((14, 18))
+    assert mutastic.added("@@ -12 +14 @@") == .Some((14, 14))
+    assert mutastic.added("@@ -12,3 +11,0 @@") == .None
+    assert mutastic.added("+14,5") == .None
+    let lines = mutastic.added_lines("+++ b/a.blood\n@@ -1 +1,2 @@\n+x\n+++ /dev/null\n@@ -1,2 +0,0 @@\n+++ b/b.blood\n@@ -3,0 +4 @@\n")
+    assert lines.len() == 2
+    assert lines[0].file == "a.blood" && lines[0].first == 1 && lines[0].last == 2
+    assert lines[1].file == "b.blood" && lines[1].first == 4 && lines[1].last == 4
+}
+
+test "a manifest gives the name, the dependencies and the members" {
+    let m = mutastic.manifest("// name: \"no\"\nPackage {\n    name: \"shop\"\n    deps: [Dep { name: \"core\", source: .Path { path: \"../core\" } }]\n}\n")
+    assert m.name == "shop"
+    assert m.deps.len() == 1
+    assert m.deps[0].path == "../core"
+    let text = "Workspace { members: [\"core\", \"apps/*\"] }"
+    let w = mutastic.manifest(text)
+    assert w.members == ["core", "apps/*"]
+    assert text[w.list.lo..w.list.hi] == "[\"core\", \"apps/*\"]"
+}
+
+test "the closest word is a slip or two away, or none is" {
+    assert mutastic.closest("verfy", ["run", "verify"]) == .Some("verify")
+    assert mutastic.closest("zebra", ["run", "verify"]) == .None
+}
+
+test "a score is said to a tenth" {
+    assert mutastic.percent(765) == "76.5%"
+    assert mutastic.percent(1000) == "100.0%"
+    assert mutastic.percent(7) == "0.7%"
+}
+
+test "a word a shell would change is quoted" {
+    assert mutastic.shell("shop") == "shop"
+    assert mutastic.shell("my shop") != "my shop"
+}
+
+const CONFIGURED: str = "extends: ../mutastic.yaml # the team's\nrules:\n  - skip: shop.generated.**\n    reason: >-\n      written by\n      a generator\n  - mutate: shop.audit\n    arid: [mutastic:output]\n    reason: 'what the auditor reads'\noperators:\n  - stronger\n  - -mutastic/math\nexclude-tests:\n  - test: shop.tests.old\n    reason: until the change lands\ntimeout-ceiling: 2m\n"
+
+/// Why a `mutastic.yaml` is refused; empty when it's read.
+priv fn misread(text: str) -> str {
+    try { let _ = mutastic.config_of(text, "mutastic.yaml")?; "" } catch { mutastic.Failed { why, .. } => why }
+}
+
+test "mutastic.yaml is read key by key" {
+    let c = try { mutastic.config_of(CONFIGURED, "mutastic.yaml")? } catch { mutastic.Failed { why, .. } => { assert why == ""; return } }
+    assert c.rules == [
+        mutastic.Rule { mutate: false, target: "shop.generated.**", reason: "written by a generator" }
+        mutastic.Rule { mutate: true, target: "shop.audit", reason: "what the auditor reads", arid: ["mutastic:output"] }
+    ]
+    assert c.operators == ["stronger", "-mutastic/math"]
+    assert c.exclude_tests == [mutastic.LeftOut { name: "shop.tests.old", reason: "until the change lands" }]
+    assert c.timeout_ceiling == .Some(120)
+    assert c.extends == .Some(("../mutastic.yaml", 1))
+}
+
+test "a line of mutastic.yaml that isn't understood is named" {
+    assert misread("rule:\n") == "mutastic.yaml line 1: rule: isn't a section. There's one called rules:."
+    assert misread("rules:\n  - skip: shop.a\noperators:\n") == "mutastic.yaml line 3: the rule `skip: shop.a` needs a `reason:` under it"
+    assert misread("rules:\n  - skip: shop.a\n") == "mutastic.yaml line 2: the rule `skip: shop.a` needs a `reason:` under it"
+    assert misread("rules:\n  - skpi: shop.a\n") == "mutastic.yaml line 2: skpi: isn't a rule. There's one called skip:."
+    assert misread("operators: [stronger]\n") == "mutastic.yaml line 1: operators: takes a list, an item a line under it:\n  operators:\n    - stronger"
+    assert misread("timeout-ceiling: 10\n") == "mutastic.yaml line 1: `timeout-ceiling:` takes a time above 0 with its unit, such as 10m, 90s or 2h, not 10"
+    assert misread("build:\n  - x\n") == "mutastic.yaml line 1: the Blood edition doesn't read build:. Take it out to run"
+    assert misread("rules:\n  - skip: a\n    reason: b\n    arid: [mutastic:output]\n").starts_with("mutastic.yaml line 4: `arid:` goes on a `mutate:` rule")
+    assert misread("rules:\n  - mutate: a\n    arid: [mutastic:outptu]\n    reason: b\n") == "mutastic.yaml line 3: mutastic:outptu isn't an arid rule. There's one called mutastic:output."
+}
+
+priv fn covers(target: str, path: str) -> bool { mutastic.Rule { mutate: false, target: target.clone() }.covers(path) }
+
+test "a rule covers a function, or all that something holds" {
+    assert covers("shop.generated.**", "shop.generated.proto.Order.new")
+    assert covers("shop.*.Money", "shop.money.Money.add")
+    assert covers("shop.*", "shop.total")
+    assert covers("shop.Money.fmt", "shop.Money.fmt")
+    assert !covers("shop.*", "shop.money.Money.add")
+    assert !covers("shop.Money.fmt", "shop.Money.add")
+    assert !covers("shop.*.Money", "shop.a.b.Money.add")
+}
+
+test "a file's own say comes before that of the one it extends" {
+    let own = mutastic.Config { operators: ["stronger"], rules: [mutastic.Rule { mutate: false, target: "a", reason: "mine" }] }
+    let parent = mutastic.Config { operators: ["defaults"], rules: [mutastic.Rule { mutate: false, target: "b", reason: "theirs" }], timeout_ceiling: .Some(9) }
+    let both = own.over(parent)
+    assert both.operators == ["stronger"]
+    assert both.rules.map { r => r.target.clone() } == ["a", "b"]
+    assert both.timeout_ceiling == .Some(9)
+}
+
+test "a skip rule skips a function's mutants, with its reason" {
+    let found = try { shop("defaults")? } catch { mutastic.Failed { .. } => { assert false; return } }
+    mutastic.Config { rules: [mutastic.Rule { mutate: false, target: "shop.price", reason: "old" }] }.apply(mut found)
+    assert found.mutants.len() > 0
+    for m in found.mutants { if !(m.skipped ?? "").starts_with("twin") { assert m.skipped == .Some("user: old (rule `skip: shop.price`)") } }
+}
+
+test "a workflow command escapes what would end it" {
+    assert mutastic.data("50% of\r\nit") == "50%25 of%0D%0Ait"
+    assert mutastic.property("mutastic: missed m1, 50%") == "mutastic%3A missed m1%2C 50%25"
+}
+
+test "every operator says what it does, and what a miss means" {
+    for o in mutastic.DEFAULTS { assert mutastic.explains(o).contains(" A miss means ") }
+    for o in mutastic.STRONGER { assert mutastic.explains(o).contains(" A miss means ") }
+}
+
+test "a word of --exclude-tests is split at commas only when it names no test whole" {
+    let tests = ["shop.tests.one, two", "shop.tests.three", "other.tests.four"]
+    assert mutastic.names_meant("shop.tests.one, two", tests) == ["shop.tests.one, two"]
+    assert mutastic.names_meant("shop.tests", tests) == ["shop.tests"]
+    assert mutastic.names_meant("shop.tests.three, other,", tests) == ["shop.tests.three", "other"]
+}

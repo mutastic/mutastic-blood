@@ -1,0 +1,38 @@
+$ mutastic explain m70d30f81
+mutastic: 1 mutant to run in pricing
+mutastic: 3 tests pass; what they reach was recorded in N s
+
+ [✗ MISSED] no test checks discount() at total == 100
+    ┌─ pricing.blood:13
+    │
+ 12 │ pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
+ 13 │     if total >= 100 {
+    │              ^^ >= changed to >
+ 14 │         return total / 10
+    │
+    = mutant  - if total >= 100 {
+              + if total > 100 {
+    = operator  mutastic/boundary
+    = note: every test calls discount() away from the boundary
+            inputs seen: 40, 250 (none is 100)
+            covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
+    = help: test discount() with total = 100 and assert the result
+
+            // in pricing_tests.blood
+            test "discount at the edge, total 100" {
+                assert pricing.Pricing.new().discount(100) == 10 // today 10 · with this mutant 0
+            }
+            check today's value is the one you intend: the test pins what the code does now
+
+    done when  mutastic verify m70d30f81 . passes
+    reproduce  mutastic run --only=m70d30f81 .
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" .
+
+ About this mutant ────────────────────────────────────────────────────────────
+    = change    total >= 100 → total > 100
+    = operator  mutastic/boundary
+    = id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
+                no line number goes in, so the id stays the same when code above it moves
+    = site      pricing.Pricing.discount, pricing.blood:13:14
+    = last run  missed: every covering test still passed
+exit 0

@@ -1,0 +1,17 @@
+namespace pricing.tests
+
+test "small orders pay full price" {
+    assert pricing.Pricing.new().discount(40) == 0
+}
+
+// Only far from the edge: `>=` turning into `>` goes unnoticed.
+test "big orders get ten percent off" {
+    assert pricing.Pricing.new().discount(250) == 25
+}
+
+// Through the test seam, and right at the edge.
+test "shipping is free from the threshold" {
+    let p = pricing.Pricing.with_free_shipping_from(40)
+    assert p.shipping(40) == 0
+    assert p.shipping(39) == 5
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "mutastic",
+          "version": "0.1.0",
+          "informationUri": "https://docs.mutastic.io",
+          "rules": [
+            {
+              "id": "mutastic/boundary",
+              "shortDescription": {
+                "text": "< becomes <=, and >= becomes >."
+              },
+              "fullDescription": {
+                "text": "< becomes <=, and >= becomes >. A miss means no test uses the value at the edge.",
+                "markdown": "`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "mutation-testing",
+                  "tests"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "originalUriBaseIds": {
+        "%SRCROOT%": {
+          "uri": "file:///…/pricing/"
+        }
+      },
+      "results": [
+        {
+          "ruleId": "mutastic/boundary",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "no test checks discount() at total == 100"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "pricing.blood",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 13,
+                  "startColumn": 14,
+                  "endColumn": 16
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "mutasticId/v1": "m70d30f81"
+          },
+          "properties": {
+            "id": "m70d30f81",
+            "status": "Survived",
+            "change": "`>=` becomes `>`"
+          }
+        }
+      ]
+    }
+  ]
+}

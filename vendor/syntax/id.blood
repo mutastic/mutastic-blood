@@ -1,0 +1,21 @@
+namespace blood;
+
+/// Dense table coordinates. A key carries no arena pointer; a lookup still checks bounds.
+@deriver(
+    std.meta.derive_ordinal,
+    uses: [
+        std.arena.narrow_u8,
+        std.arena.narrow_u16,
+        std.arena.narrow_u32,
+        std.arena.check_ordinal_bound,
+        std.u8.to_u64,
+        std.u16.to_u64,
+        std.u32.to_u64,
+    ],
+)
+pub trait Ordinal { fn of(value: u64) -> Self from {}; fn index(id: Self) -> u64 }
+
+/// All named ordinals narrow under the same law, including append at the largest valid index.
+@inline
+pub fn ordinal_word(value: u64) -> u32 requires value <= std.u32.MAX_U64 { value.to_u32() }
+

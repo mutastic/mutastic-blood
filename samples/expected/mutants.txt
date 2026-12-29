@@ -1,0 +1,14 @@
+$ mutastic mutants
+mff112643 pricing.blood:13:8 mutastic/remove-conditional total >= 100 is always true in pricing.Pricing.discount
+mecf765b9 pricing.blood:13:8 mutastic/remove-conditional total >= 100 is always false in pricing.Pricing.discount
+m70d30f81 pricing.blood:13:14 mutastic/boundary >= becomes > in pricing.Pricing.discount
+m5d11f312 pricing.blood:14:16 mutastic/return-value returns 0 instead in pricing.Pricing.discount
+m3c1970ad pricing.blood:14:22 mutastic/math / becomes * in pricing.Pricing.discount
+m1a8e3416 pricing.blood:16:5 mutastic/return-value returns 1 instead in pricing.Pricing.discount
+mf41ca1b3 pricing.blood:21:8 mutastic/remove-conditional total < p.free_shipping_from is always true in pricing.Pricing.shipping
+md73f2c6c pricing.blood:21:8 mutastic/remove-conditional total < p.free_shipping_from is always false in pricing.Pricing.shipping
+m22501bb0 pricing.blood:21:14 mutastic/boundary < becomes <= in pricing.Pricing.shipping
+mf22e4b5a pricing.blood:22:16 mutastic/return-value returns 0 instead in pricing.Pricing.shipping
+m6759fd58 pricing.blood:24:5 mutastic/return-value returns 1 instead in pricing.Pricing.shipping
+11 mutants
+exit 0

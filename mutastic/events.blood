@@ -1,0 +1,322 @@
+namespace mutastic
+
+/// `--format=jsonl`: the `mutastic.events/v1` stream every edition writes, an event a line, and the
+/// `run-failed` a coding agent reads on stdout when mutastic can't run.
+priv fn event(reason: str) -> std.json.ObjectBuilder {
+    let o = std.json.object()
+    o.push("schema", told("mutastic.events/v1"))
+    o.push("edition", told("blood"))
+    o.push("reason", told(reason))
+    o
+}
+
+priv fn count(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+priv fn flag(on: bool) -> std.json.Value { std.json.Value.Bool { value: on } }
+priv fn array(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for x in items { out.push(x.clone()) }
+    std.json.Value.List { items: out }
+}
+priv fn words_of(items: Vec<str>) -> std.json.Value { array(items.map { x => told(x) }) }
+priv fn tenths(n: u64) -> std.json.Value { std.json.Value.from_f64(n.to_f64() / 10.0) }
+
+/// A phase begins: `reading`, `building`, `coverage` or `mutants`.
+pub fn phase_started(phase: str) -> str { let o = event("phase-started"); o.push("phase", told(phase)); o.finish().encode() }
+pub fn phase_finished(phase: str, ms: u64) -> str {
+    let o = event("phase-finished")
+    o.push("phase", told(phase))
+    o.push("durationMs", count(ms))
+    o.finish().encode()
+}
+pub fn run_started(p: Project, share: Option<Share>) -> str {
+    let o = event("run-started")
+    o.push("project", told(p.name))
+    if share is .Some(s) {
+        let which = std.json.object()
+        which.push("number", count(s.number))
+        which.push("of", count(s.of))
+        which.push("version", told(s.version))
+        which.push("code", told(s.code))
+        o.push("share", which.finish())
+    }
+    o.push("rule", told(RULE))
+    o.push("decline", told(DECLINE))
+    o.finish().encode()
+}
+
+/// Why a mutant wasn't run, as the kind the schema names.
+priv fn skip_kind(reason: str) -> str {
+    for kind in ["twin", "arid", "unviable"] { if reason.starts_with(kind) { return kind.clone() } }
+    "user"
+}
+
+/// The rule that skips code no test should check, by its id.
+pub fn arid_rule(reason: str) -> Option<str> {
+    if reason == OUTPUT || reason.starts_with("arid: only calls ") { .Some("mutastic:output") } else if reason.starts_with("arid") { .Some("mutastic:capacity") } else { .None }
+}
+
+/// One mutant, as it finishes, and as `next` offers it. A missed one says what to do in `rendered`,
+/// which needs the whole run.
+priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, dir: str, suggestion: Option<Suggestion>, rendered: str) {
+    let m = found.mutants[r.mutant]
+    let f = found.function_of(r.mutant)
+    let source = found.file_of(r.mutant)
+    let (range, replacement) = claim(m.site)
+    let at = line_column(source.text, range.lo)
+    o.push("id", told(m.id))
+    o.push("fingerprint", told(m.fingerprint))
+    o.push("status", told(r.status.name()))
+    o.push("operator", told(m.site.operator))
+    let location = std.json.object()
+    location.push("file", told(source.path))
+    location.push("line", count(at.0))
+    location.push("column", count(at.1))
+    location.push("class", told("${f.path[..f.path.len() - f.name.len() - 1]}"))
+    location.push("method", told(f.name))
+    o.push("location", location.finish())
+    let mutation = std.json.object()
+    mutation.push("original", told("${source.text[range.lo..range.hi]}"))
+    mutation.push("replacement", told(replacement))
+    mutation.push("description", told(advise(m, f, r.inputs).change))
+    let applied = std.json.object()
+    applied.push("level", told("source"))
+    applied.push("text", told("${plain(source.text[m.site.range.lo..m.site.range.hi])} -> ${m.site.replacement}"))
+    mutation.push("applied", applied.finish())
+    o.push("mutation", mutation.finish())
+    if r.status is .Ignored | .RuntimeError | .NoCoverage && r.reason != "" { o.push("statusReason", told(r.reason)) }
+    if r.status is .Ignored {
+        o.push("skipKind", told(skip_kind(r.reason)))
+        if arid_rule(r.reason) is .Some(rule) { o.push("skipRule", told(rule)) }
+        if r.reason.starts_with("twin: same as ") { o.push("sameAs", told("${r.reason[14..]}")) }
+    }
+    o.push("coveredBy", words_of(r.covered_by))
+    if r.killed_by != "" {
+        o.push("caughtBy", told(r.killed_by))
+        if r.killed_by_all.len() > 0 { o.push("caughtByAll", words_of(r.killed_by_all)) }
+        o.push("caughtWith", told(r.reason))
+        o.push("failureOrigin", told(if r.by_assertion { "assertion" } else { "unknown" }))
+    }
+    if r.unconfirmed != "" { o.push("unconfirmedCatchBy", told(r.unconfirmed)) }
+    if r.inputs.len() > 0 {
+        let inputs = std.json.object()
+        for i in r.inputs { inputs.push(i.0, array(i.1.map { n => whole(n) })) }
+        o.push("inputs", inputs.finish())
+    }
+    if suggestion is .Some(s) {
+        let t = std.json.object()
+        t.push("testClass", told("${f.ns}.tests"))
+        t.push("name", told(s.name))
+        t.push("code", told(s.code))
+        t.push("call", told(s.call))
+        t.push("today", told(s.today))
+        t.push("withMutant", told(s.mutated))
+        o.push("suggestedTest", t.finish())
+        let c = std.json.object()
+        c.push("call", told(s.call))
+        c.push("parameters", words_of(s.values.map { v => v.0.clone() }))
+        c.push("arguments", array(s.values.map { v => whole(v.1) }))
+        c.push("receiver", array([]))
+        c.push("today", told(s.today))
+        c.push("withMutant", told(s.mutated))
+        o.push("suggestion", c.finish())
+    }
+    o.push("testsRun", count(r.tests_run))
+    o.push("durationMs", count(r.took_ms))
+    if !(r.status is .Survived) { return }
+    o.push("doneWhen", told("mutastic verify ${m.id} $dir passes"))
+    o.push("reproduce", told("mutastic run --only=${m.id} $dir"))
+    o.push("ignore", told("mutastic ignore ${m.id} --reason=\"<why>\" $dir"))
+    o.push("propose", told("mutastic ignore ${m.id} --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir"))
+    o.push("rendered", told(rendered))
+}
+
+/// A mutant that isn't missed, which has nothing more to say once it has run.
+pub fn mutant_finished(found: Found, r: Result_, dir: str) -> str {
+    let o = event("mutant-finished")
+    mutant_fields(mut o, found, r, dir, .None, "")
+    o.finish().encode()
+}
+
+/// Each missed mutant, once a test has been looked for.
+pub fn missed_finished(run: Run, shown: Shown) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..run.results.len() {
+        let r = run.results[i]
+        if !(r.status is .Survived) { continue }
+        let o = event("mutant-finished")
+        mutant_fields(mut o, run.found, r, shown.dir, suggestion_of(shown, r.mutant), agent_card(run, alone(run, i), shown, ""))
+        out.push(o.finish().encode())
+    }
+    out
+}
+
+/// A missed mutant as a finding of its own, without the others on its line.
+priv fn alone(run: Run, result: u64) -> Finding {
+    let m = run.found.mutants[run.results[result].mutant]
+    Finding { first: result, also: [], prior: 1, covering: 1, function: m.function, file: run.found.functions[m.function].file, line: m.line }
+}
+
+/// What only a kind of run says of itself: `--only`'s mutant, `--at`'s lines, `--fail-on-new`.
+pub struct Told { pub only: str = "", pub at: str = "", pub reports: Vec<str> = [], pub hint: Option<Hint> = .None }
+
+/// The last event of a run: the counts, the score and the verdict.
+pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
+    let o = event("run-finished")
+    let toolchain = std.json.object()
+    toolchain.push("name", told("blood"))
+    toolchain.push("version", told(run.toolchain))
+    o.push("toolchain", toolchain.finish())
+    o.push("mutants", count(run.results.len()))
+    for s in [("killed", Status.Killed), ("survived", Status.Survived), ("timeout", Status.Timeout), ("noCoverage", Status.NoCoverage), ("ignored", Status.Ignored), ("runtimeError", Status.RuntimeError)] {
+        o.push(s.0, count(run.count(s.1)))
+    }
+    o.push("notReached", count(0))
+    let caught = run.count(.Killed) + run.count(.Timeout)
+    let reached = caught + run.count(.Survived)
+    let all = reached + run.count(.NoCoverage)
+    o.push("score", if all == 0 { std.json.Value.Null } else { tenths(run.score()) })
+    o.push("threshold", count(run.threshold))
+    o.push("passed", flag(v.passed))
+    if v.baseline is .Some(b) {
+        o.push("failOnNew", flag(true))
+        o.push("newMisses", words_of(new_misses(run, b)))
+        let known: u64 = 0
+        for r in run.results { if r.uncaught() && has(b.missed, run.found.mutants[r.mutant].id) { known += 1 } }
+        o.push("inBaseline", count(known))
+    }
+    if more.at != "" { o.push("at", words_of(more.at.split(",").map { x => x.trim().clone() })) } else if more.only != "" { o.push("only", told(more.only)) }
+    o.push("coveredScore", if reached == 0 { std.json.Value.Null } else { tenths((caught * 2000 + reached) / (reached * 2)) })
+    o.push("tests", count(run.tests.len()))
+    o.push("workers", count(run.workers))
+    o.push("workersStarted", count(run.workers))
+    o.push("coverageMs", count(run.coverage_ms))
+    o.push("flaky", array([]))
+    o.push("flakyEvidence", array([]))
+    let out = std.buf.new<std.json.Value>()
+    for t in run.left_out {
+        let one = std.json.object()
+        one.push("test", told(t.name))
+        one.push("reason", if t.reason == "" { std.json.Value.Null } else { told(t.reason) })
+        one.push("matched", std.json.Value.Bool(t.matched))
+        one.push("maybe", if t.maybe == "" { std.json.Value.Null } else { told(t.maybe) })
+        out.push(one.finish())
+    }
+    o.push("testsLeftOut", std.json.Value.List { items: out })
+    o.push("likelyFlaky", array([]))
+    o.push("unrelatedCatches", array([]))
+    o.push("reports", words_of(more.reports))
+    o.push("staleIgnores", words_of(run.stale))
+    let hints: Vec<std.json.Value> = []
+    if more.hint is .Some(next) {
+        let h = std.json.object()
+        h.push("command", told(next.command))
+        h.push("why", told(next.why))
+        hints.push(h.finish())
+    }
+    o.push("hints", array(hints))
+    o.push("durationMs", count(run.took_ms))
+    o.finish().encode()
+}
+
+/// `next`'s events: each item it shows, then how many wait.
+pub fn next_events(run: Run, all: Vec<Finding>, top: u64, baseline: Baseline, waiting: u64, shown: Shown) -> Vec<str> {
+    let out: Vec<str> = []
+    let these = spread(all, top)
+    for i in 0..these.len() {
+        let f = these[i]
+        let r = run.results[f.first]
+        let o = event("next-item")
+        mutant_fields(mut o, run.found, r, shown.dir, suggestion_of(shown, r.mutant), agent_card(run, alone(run, f.first), shown, ""))
+        let ids = [run.found.mutants[r.mutant].id.clone()].to_vec()
+        for h in f.also { ids.push(run.found.mutants[run.results[h].mutant].id.clone()) }
+        o.push("ids", words_of(ids))
+        let factors: Vec<std.json.Value> = []
+        let why = whys(run, f, baseline)
+        let signals: Vec<(str, std.json.Value)> = []
+        if why.len() > 2 { signals.push(("baseline", told(if known(run, f, baseline) { "legacy" } else { "new" }))) }
+        signals.push(("operator", told(if f.prior == 2 { "condition-or-removal" } else { "other" })))
+        signals.push(("coveringTests", count(f.covering)))
+        for n in 0..why.len() {
+            let one = std.json.object()
+            one.push("signal", told(signals[n].0))
+            one.push("value", signals[n].1)
+            one.push("why", told(why[n]))
+            factors.push(one.finish())
+        }
+        let rank = std.json.object()
+        rank.push("position", count(i + 1))
+        rank.push("order", told("run-1"))
+        rank.push("factors", array(factors))
+        o.push("rank", rank.finish())
+        out.push(o.finish().encode())
+    }
+    let (mutants, held): (u64, u64) = (0, 0)
+    for f in all { mutants += 1 + f.also.len(); if known(run, f, baseline) { held += 1 } }
+    let o = event("next-finished")
+    o.push("queued", count(all.len()))
+    o.push("mutants", count(mutants))
+    o.push("shown", count(these.len()))
+    o.push("legacy", count(held))
+    o.push("waiting", count(waiting))
+    out.push(o.finish().encode())
+    out
+}
+
+/// mutastic couldn't run: why, by the failure's kind, and each command its words offer.
+pub fn run_failed(code: str, why: str, dir: str, path: Option<str>, exit: u8) -> str {
+    let o = event("run-failed")
+    o.push("code", told(code))
+    o.push("message", told(why.lines()[0]))
+    let place = std.json.object()
+    place.push("directory", told(dir))
+    place.push("path", match path { .Some(p) => told(p), .None => std.json.Value.Null })
+    o.push("where", place.finish())
+    let help: Vec<std.json.Value> = []
+    for l in why.lines() {
+        if !(l.starts_with("  mutastic ") || l.starts_with("  blood ")) { continue }
+        let one = std.json.object()
+        one.push("applicability", told(if l.contains("<") { "placeholders" } else if why.contains("There's one called") { "maybe" } else { "exact" }))
+        one.push("command", told(l.trim()))
+        help.push(one.finish())
+    }
+    o.push("help", array(help))
+    o.push("exitCode", count(exit.to_u64()))
+    o.push("rendered", told("mutastic: $why\n"))
+    o.finish().encode()
+}
+
+/// What `explain` knows of a mutant beyond its result.
+pub fn explained(run: Run, r: Result_) -> str {
+    let m = run.found.mutants[r.mutant]
+    let f = run.found.function_of(r.mutant)
+    let source = run.found.file_of(r.mutant)
+    let was = plain(source.text[m.site.range.lo..m.site.range.hi])
+    let o = event("mutant-explained")
+    o.push("id", told(m.id))
+    let applied = std.json.object()
+    applied.push("level", told("source"))
+    applied.push("text", told("$was -> ${m.site.replacement}"))
+    applied.push("original", told(was))
+    applied.push("replacement", told(m.site.replacement))
+    applied.push("description", told("the code this mutant puts in place of the original, in a copy of the package"))
+    o.push("applied", applied.finish())
+    let operator = std.json.object()
+    operator.push("id", told(m.site.operator))
+    operator.push("description", told(explains(m.site.operator)))
+    o.push("operator", operator.finish())
+    o.push("fingerprint", told(m.fingerprint))
+    o.push("idDescription", told("${m.id}: `m` and the first 8 hex digits of its fingerprint, ${m.fingerprint}, a SHA-256 of the file, function, operator, site and change"))
+    o.push("idNote", told("no line number goes in, so the id stays the same when code above it moves"))
+    let ordinal: u64 = 1
+    for i in 0..r.mutant { if run.found.mutants[i].function == m.function && run.found.mutants[i].site.range.lo != m.site.range.lo && (i == 0 || run.found.mutants[i - 1].site.range.lo != run.found.mutants[i].site.range.lo) { ordinal += 1 } }
+    let site = std.json.object()
+    site.push("ordinal", count(ordinal))
+    site.push("method", told(f.path))
+    site.push("description", told("`$was` in ${f.path}, line ${m.line}, column ${m.column}"))
+    o.push("site", site.finish())
+    let last = std.json.object()
+    last.push("status", told(r.status.name()))
+    last.push("description", told(last_run(r)))
+    o.push("lastRun", last.finish())
+    o.finish().encode()
+}

@@ -1,0 +1,4 @@
+$ mutastic rnu
+mutastic: mutastic has no command rnu. There's one called run.
+  mutastic run
+exit 2
