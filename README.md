@@ -71,6 +71,7 @@ dist/mutastic run samples/pricing
 | `mutastic ignore ID --reason=WHY` | Record a decision not to test one |
 | `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
 | `mutastic gate open\|check\|close [DIR]` | Hold a coding agent's task until its changed lines are tested |
+| `mutastic init --agents [DIR]` | Print notes for a coding agent's AGENTS.md, or write them with `--write` |
 | `mutastic mutants [DIR]` | List the mutants without running anything |
 
 `mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
@@ -113,7 +114,7 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-`init`, shards, `--confirm-catches`, `--kill-matrix`, the `brief`, `concise` and `grouped` formats,
+Shards, `--confirm-catches`, `--kill-matrix`, the `brief`, `concise` and `grouped` formats,
 `--vocabulary`, `--color`, `--hyperlinks`, `--estimate`, `--each-mutant`, and `mutastic.yaml`'s
 `plugins:`, `filters:`, `build:` and `output:` rules. The other editions have them, and this one
 will too.

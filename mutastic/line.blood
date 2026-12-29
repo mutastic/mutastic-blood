@@ -48,6 +48,8 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--prune", takes: .Nothing, shows: "", says: "Take away every ignore whose line has changed; with baseline, every mutant the tests catch now" }
         Choice { name: "--hook", takes: .Value, shows: "=AGENT", says: "Answer as a coding agent's hook does, reading its input on stdin: claude" }
         Choice { name: "--tries", takes: .Value, shows: "=N", says: "How many times a hooked check sends the agent back before it's over to a person; 3 unless set" }
+        Choice { name: "--agents", takes: .Nothing, shows: "", says: "The notes for a coding agent's instructions" }
+        Choice { name: "--write", takes: .Maybe, shows: "[=FILE]", says: "Write the notes in DIR's AGENTS.md, or in FILE there, in place of an older version's" }
         Choice { name: "--edition", takes: .Value, shows: "=NAME", says: "Which edition answers: blood, here" }
     ]
 }
@@ -103,6 +105,11 @@ pub fn commands() -> Vec<Command> {
             name: "mutants", synopsis: "mutastic mutants [DIR]", ids: false
             says: "List the mutants, without building or running anything"
             options: ["--at", "--operators", "--edition"]
+        }
+        Command {
+            name: "init", synopsis: "mutastic init --agents [DIR]", ids: false
+            says: "Print notes for a coding agent's AGENTS.md or CLAUDE.md, and write them with --write"
+            options: ["--agents", "--write", "--edition"]
         }
     ]
 }

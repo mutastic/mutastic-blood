@@ -20,6 +20,7 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command.
 - `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
 - `mutastic/gate.blood`: a coding agent's task, held to the lines it changed.
+- `mutastic/init.blood`: the notes `init --agents` gives, the same words as every edition's.
 - `mutastic/config.blood`: `mutastic.yaml`. `ci.blood`: SARIF, and what GitHub Actions is told.
 - `mutastic/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
 - `vendor/syntax`: Blood's parser, copied, with its `priv` fields made `pub`. Don't edit it
@@ -33,7 +34,8 @@ just test      # the edition's tests, then each command on samples/pricing
 ## Conventions
 
 1. Any lint in `mutastic/` fails the build.
-2. Never write to the project under test, except `.blood/mutastic/` and `.mutastic/`.
+2. Never write to the project under test, except `.blood/mutastic/` and `.mutastic/`, and the file
+   `init --write` is given.
 3. Never fail on a user's source: a file the parser refuses is named and left out.
 4. When a run can't tell whether a mutant is caught, it isn't called caught.
 5. The words, ids, exit codes and files are the contract's. A change to one starts there.

@@ -151,3 +151,34 @@ test "a command that can't run says why on stderr, and as an event where one is 
         assert attempted(["run", "--format=xml", "/w"])?.0 == ""
     }
 }
+
+test "the agent notes are printed, written once, and replaced where older" {
+    provide { std.sys.MemFs } {
+        shops()?
+        let notes = mutastic.agent_notes(mutastic.VERSION)
+        assert says(["init", "/w/core"])?.starts_with("option-value: init needs --agents")
+        assert says(["init", "--agents", "/w/none"])? == "no-directory: there's no directory /w/none for the notes"
+        assert says(["init", "--agents", "/w/core"])? == "${notes}To add them to /w/core/AGENTS.md: mutastic init --agents --write /w/core\n0"
+        assert !std.sys.Fs.exists("/w/core/AGENTS.md")?
+        assert says(["init", "--agents", "--write", "/w/core"])? == "mutastic: wrote mutastic ${mutastic.VERSION}'s agent notes to /w/core/AGENTS.md\n0"
+        assert std.sys.Fs.read_text("/w/core/AGENTS.md")? == notes
+        assert says(["init", "--agents", "--write", "/w/core"])? == "mutastic: /w/core/AGENTS.md has these notes already\n0"
+        std.sys.Fs.write("/w/core/AGENTS.md", std.bytes.of_str("# Ours\n\n${mutastic.agent_notes("0.9")}\nAfter"))?
+        std.sys.Fs.write("/w/core/CLAUDE.md", std.bytes.of_str("Read the code.\n"))?
+        assert says(["init", "--agents", "/w/core"])?.contains("has mutastic 0.9's agent notes. To replace them: ")
+        let said = says(["init", "--agents", "--write", "/w/core"])?
+        assert said.starts_with("mutastic: replaced 0.9's agent notes in /w/core/AGENTS.md with ${mutastic.VERSION}'s\n") && said.contains("Claude Code reads CLAUDE.md: ")
+        assert std.sys.Fs.read_text("/w/core/AGENTS.md")? == "# Ours\n\n$notes\nAfter"
+        assert says(["init", "--agents", "--write=CLAUDE.md", "/w/core"])?.ends_with("to /w/core/CLAUDE.md\n0")
+        assert std.sys.Fs.read_text("/w/core/CLAUDE.md")? == "Read the code.\n\n$notes"
+    }
+}
+
+test "notes without their last line, or their first, are no block" {
+    assert mutastic.block_in("<!-- mutastic 1.4.0 agent notes -->\nno end\n") is .None
+    assert mutastic.block_in("<!-- end of mutastic agent notes -->\n") is .None
+    let open = "a\n<!-- mutastic 1.4.0 agent notes -->\nx\n<!-- end of mutastic agent notes -->"
+    assert mutastic.block_in(open) == .Some(mutastic.Block { start: 2, end: open.len(), version: "1.4.0" })
+    assert mutastic.with_notes("no line end", "1", "f").0 == .Some("no line end\n\n${mutastic.agent_notes("1")}")
+    assert mutastic.unread("words\n") && !mutastic.unread(" @AGENTS.md \n")
+}
