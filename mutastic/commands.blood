@@ -179,7 +179,7 @@ pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, 
 pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
     let typed = ""
     for o in ["--since", "--operators"] {
-        if line.given(o) is .Some(value) { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
+        if line.given(o) is .Some(value) && value != "" { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
     }
     Shown { dir: shell(line.dir), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0" }
 }
@@ -187,10 +187,16 @@ pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std
 /// A mark no text in the code can have foreseen.
 pub fn fence_of() -> str needs { std.sys.Clock } { fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
 
-/// Writes the reports asked for, and says where they are.
-priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
+/// The reports asked for, each by its kind.
+priv fn report_kinds(line: Line) -> Vec<str> fails { Failed } {
     let kinds = (line.given("--report") ?? "json,html").split(",")
     for k in kinds { if !(k == "json" || k == "html" || k == "sarif" || k == "none") { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $k" } } }
+    kinds
+}
+
+/// Writes the reports asked for, and says where they are.
+priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
+    let kinds = report_kinds(line)?
     let json = json_of(run, found)
     let folder = match run.share { .Some(s) => "/${s.folder()}", .None => "" }
     let work = "${work_dir(run.project)}$folder"
@@ -241,6 +247,8 @@ priv fn run_command(line: Line) -> u8
     let format = format_of(line.given("--format"))?
     let p = project(line.dir)?
     let style = style_of(line, p.dir())?
+    // Refused before the run, not after it.
+    let _ = report_kinds(line)?
     let baseline: Option<Baseline> = .None
     if line.has("--fail-on-new") {
         baseline = read_baseline(p.dir())?
