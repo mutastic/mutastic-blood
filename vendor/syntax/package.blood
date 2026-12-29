@@ -1,0 +1,5 @@
+/// Blood's own parser, from `compiler/syntax` in github.com/anomalyco/blood at c464f85 (MIT).
+Package {
+    name: "blood_syntax"
+    caps: []
+}

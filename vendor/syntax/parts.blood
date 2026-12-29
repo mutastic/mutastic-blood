@@ -1,0 +1,61 @@
+/// The few definitions Blood's parser takes from the rest of its compiler, copied as they are
+/// from `compiler/ir`, `compiler/codec` and `compiler/def.blood` (MIT).
+namespace blood
+
+@derive(Eq, bind.Pack, blood.Name, Copy)
+pub enum Binder { View, Mut, Move }
+
+@derive(Eq, std.Hash, bind.Pack, Copy)
+pub struct NominalOrigin { a: u64, b: u64 }
+
+@derive(Eq, bind.Pack, Copy)
+pub enum Cap { Fs, Net, Process, Env, Stdio, Tty, Clock, Random, Db, Scheduler, Ffi, Unsafe, Poll, TlsRoots, Signals, Caps, HostTelemetry }
+
+pub fn Cap.bit(c: Cap) -> u32 {
+    match c {
+        Cap.Fs => 1u32 << 0, Cap.Net => 1u32 << 1, Cap.Process => 1u32 << 2, Cap.Env => 1u32 << 3,
+        Cap.Stdio => 1u32 << 4, Cap.Tty => 1u32 << 5, Cap.Clock => 1u32 << 6, Cap.Random => 1u32 << 10,
+        Cap.Db => 1u32 << 11, Cap.Scheduler => 1u32 << 12, Cap.Ffi => 1u32 << 13, Cap.Unsafe => 1u32 << 14,
+        Cap.Poll => 1u32 << 15, Cap.TlsRoots => 1u32 << 16, Cap.Signals => 1u32 << 17,
+        Cap.Caps => 1u32 << 18, Cap.HostTelemetry => 1u32 << 19
+    }
+}
+
+@derive(Eq, Copy)
+pub enum DeferKind { Always, OnFail }
+
+@derive(Eq, bind.Pack, Copy)
+pub enum DeclOwnership { Affine, Copy, Linear }
+
+pub fn builtin_copy_member(member: str) -> bool { member == "copy" || member == "clone" }
+
+pub fn builtin_self_member(member: str) -> bool { builtin_copy_member(member) || member == "to_owned" }
+
+/// The parser never makes one; a refusal's type names it.
+@derive(bind.Pack, Eq)
+pub struct TyTree { pub root: u32 }
+
+pub const POLL_HOST_CAPS: u32 =
+    Cap.Net.bit() | Cap.Fs.bit() | Cap.Process.bit() | Cap.Tty.bit() | Cap.Ffi.bit()
+
+pub fn widen_derived_caps(caps: u32) -> u32 {
+    let out = caps
+    if (out & POLL_HOST_CAPS) != 0u32 { out |= Cap.Poll.bit() }
+    if (out & Cap.Fs.bit()) != 0u32 { out |= Cap.TlsRoots.bit() }
+    if (out & Cap.Process.bit()) != 0u32 { out |= Cap.Signals.bit() }
+    if (out & Cap.Ffi.bit()) != 0u32 { out |= Cap.Caps.bit() | Cap.HostTelemetry.bit() }
+    out
+}
+
+/// The parser never makes one; a refusal's type names it.
+@derive(bind.Pack, Eq)
+pub struct SlotPath { pub raw: u32 }
+
+/// Whether `name` is a type the language has, for `foreign` blocks; the parser asks only that.
+pub fn primitive_type(name: str) -> Option<bool> {
+    if name == "bool" || name == "str" || blood.codec.scalar_spelled(name) is .Some(_) { .Some(true) } else { .None }
+}
+
+namespace blood.codec
+
+pub const IDENT_MAX: u64 = 128
