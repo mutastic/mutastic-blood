@@ -10,7 +10,7 @@ priv fn list(items: Vec<std.json.Value>) -> std.json.Value {
     std.json.Value.List { items: out }
 }
 priv fn texts(items: Vec<str>) -> std.json.Value { list(items.map { x => text(x) }) }
-priv fn whole(n: Num) -> std.json.Value { if n.below { std.json.Value.from_i64(0 - n.size.to_i64()) } else { number(n.size) } }
+pub fn whole(n: Num) -> std.json.Value { if n.below { std.json.Value.from_i64(0 - n.size.to_i64()) } else { number(n.size) } }
 priv fn at_line(at: (u64, u64)) -> std.json.Value {
     let o = std.json.object()
     o.push("line", number(at.0))

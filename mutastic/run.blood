@@ -330,9 +330,11 @@ pub struct Asked {
     /// Tests to leave out, each by its name or its namespace.
     pub excluded: Vec<str> = []
     /// The same tests as the summary names them, each with its reason.
-    pub left_out: Vec<str> = []
+    pub left_out: Vec<LeftOut> = []
     /// The most seconds one mutant's tests may take: `timeout-ceiling:`.
     pub ceiling: Option<u64> = .None
+    /// Whether each phase and mutant is an event on stdout as it finishes.
+    pub events: bool = false
     /// Whether to say on stderr how the run goes.
     pub progress: bool = true
 }
@@ -346,7 +348,11 @@ pub struct Run {
     pub tests: Vec<(str, str)>
     pub test_files: Vec<SourceFile>
     /// The tests left out, each with why.
-    pub left_out: Vec<str>
+    pub left_out: Vec<LeftOut>
+    /// The ignores that no longer hold, by id.
+    pub stale: Vec<str> = []
+    pub workers: u64 = 0
+    pub coverage_ms: u64 = 0
     pub threshold: u64
     pub setup_ms: u64
     pub took_ms: u64
@@ -439,6 +445,12 @@ pub fn read_package(p: Project, operators: [str]) -> (Found, Vec<SourceFile>) ne
     (found, tests)
 }
 
+/// Whether a decision's mutant is still there, on the line as it was.
+pub fn holds(found: Found, e: Entry) -> bool {
+    for i in 0..found.mutants.len() { if found.mutants[i].id == e.id { return found.line_of(i) == e.code } }
+    false
+}
+
 /// Whether a mutant is on one of the lines.
 pub fn on(lines: Vec<Lines>, found: Found, mutant: u64) -> bool {
     let line = found.mutants[mutant].line
@@ -516,12 +528,17 @@ priv fn refusals(workers: [Slot], found: Found, groups: Vec<Vec<u64>>) -> Map<u6
 }
 
 /// What the tests reach, and the functions the recording had to leave out.
-struct Recorded { reaches: Vec<Reach>, left_out: Set<u64>, bases: Vec<u64> }
+struct Recorded { reaches: Vec<Reach>, left_out: Set<u64>, bases: Vec<u64>, tests: Vec<str> }
 
 /// Whether a test is one to leave out: named, or in a namespace that's named.
 pub fn left_out_of(excluded: [str], test_name: str) -> bool {
     for e in excluded { if test_name == e || test_name.starts_with("$e.") { return true } }
     false
+}
+
+/// What's said of a name that left out no test, with the one it's close to offered and never taken.
+pub fn unmatched(t: LeftOut, package: str) -> str {
+    "${t.name} names no test of $package.${if t.maybe == "" { "" } else { " There's one called ${t.maybe}." }}"
 }
 
 /// Whether a test passes on its own.
@@ -578,8 +595,9 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
         }
         if !fewer { fail Failed { code: "copy-build-failed", why: "the package compiles, but mutastic's copy of it, which records what the tests reach, doesn't:\n${errors[0]}" } }
     }
+    let tests = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false)).map { t => t.name.clone() }
     let names: Vec<str> = []
-    for t in tests_of(plain_slot, plain_slot.blood(["--json", "test", "--list"], 600, false)) { if !left_out_of(excluded, t.name) { names.push(t.name.clone()) } }
+    for t in tests { if !left_out_of(excluded, t) { names.push(t.clone()) } }
     if names.len() == 0 { fail Failed { code: "no-tests", why: "no test of the package ran, so there's nothing to judge its mutants by.\nAdd one in a *_tests.blood file, and check it runs:\n  blood test" } }
     let reaches: Vec<Reach> = []
     reached_by(slot, plain_slot, found, names, mut reaches)
@@ -594,7 +612,7 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, excluded: [str]) -> R
         }
         fail Failed { code: "red-baseline", why: "${r.name} fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: ${r.detail}\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"${r.name}\"" }
     }
-    Recorded { reaches: steady, left_out, bases }
+    Recorded { reaches: steady, left_out, bases, tests }
 }
 
 /// The tests that reach a mutant's code.
@@ -611,6 +629,9 @@ priv fn covering(found: Found, recorded: Recorded, index: u64) -> Vec<str> {
     out
 }
 
+priv fn say(asked: Asked, event: str) needs { std.sys.Stdio } { if asked.events { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } } }
+priv fn since(from_ns: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - from_ns) / 1_000_000 }
+
 priv fn tell(asked: Asked, line: str) needs { std.sys.Stdio } { if asked.progress { std.sys.Stdio.eprintln("mutastic: $line") } }
 
 /// Finds the package's mutants, runs those asked for, and gives how each fared.
@@ -619,8 +640,10 @@ pub fn run(asked: Asked) -> Run
     let started = std.sys.Clock.wall()
     let from_ns = std.sys.Clock.now()
     let p = asked.project
+    say(asked, phase_started("reading"))
     let (found, test_files) = read_package(p, asked.operators)?
     let among = chosen(found, asked)?
+    say(asked, phase_finished("reading", since(from_ns)))
     let done = Run {
         project: p.clone(), found: Found {}, results: [], tests: [], test_files, left_out: asked.left_out.clone(), threshold: asked.threshold, setup_ms: 0, took_ms: 0, toolchain: "", started,
     }
@@ -629,7 +652,15 @@ pub fn run(asked: Asked) -> Run
     for i in among {
         if found.mutants[i].skipped is .Some(why) { results.push(Result_ { mutant: i, status: .Ignored, reason: why.clone() }) } else { live.push(i) }
     }
-    if live.len() == 0 { done.results = move results; done.found = move found; return done }
+    done.stale = read_entries(p.dir(), IGNORES)?.filter { e => !holds(found, e) }.map { e => e.id.clone() }
+    if live.len() == 0 {
+        say(asked, run_started(p))
+        for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
+        done.results = move results; done.found = move found
+        return done
+    }
+    let building = std.sys.Clock.now()
+    say(asked, phase_started("building"))
     tell(asked, "${live.len()} mutant${if live.len() == 1 { "" } else { "s" }} to run in ${p.name}")
 
     let work = work_dir(p)
@@ -666,8 +697,21 @@ pub fn run(asked: Asked) -> Run
     if copied.contains(false) { fail Failed { code: "disk", why: "couldn't copy the package into $work. mutastic keeps its work there: it needs to be writable, with room to spare" } }
     let workers = slots.slice(0, count)
     let refused = refusals(workers, found, grouped(found, live))
+    say(asked, run_started(p))
+    say(asked, phase_finished("building", since(building)))
+    say(asked, phase_started("coverage"))
+    let covering_from = std.sys.Clock.now()
     let recorded = record(slots[count], first, found, asked.excluded)?
-    done.setup_ms = (std.sys.Clock.now() - from_ns) / 1_000_000
+    for t in mut done.left_out {
+        if (recorded.tests.any { name => left_out_of([t.name.clone()], name) }) { continue }
+        t.matched = false
+        t.maybe = closest(t.name, recorded.tests) ?? ""
+        std.sys.Stdio.eprintln("mutastic: left out nothing: ${unmatched(t, p.name)}")
+    }
+    done.workers = count
+    done.coverage_ms = since(covering_from)
+    done.setup_ms = since(from_ns)
+    say(asked, phase_finished("coverage", done.coverage_ms))
     tell(asked, "${recorded.reaches.len()} tests pass; what they reach was recorded in ${done.setup_ms / 1000} s")
 
     let todo: Vec<(u64, Vec<str>)> = []
@@ -676,6 +720,11 @@ pub fn run(asked: Asked) -> Run
         let tests = covering(found, recorded, i)
         if tests.len() == 0 { results.push(Result_ { mutant: i, status: .NoCoverage, reason: "no test reaches this line" }) } else { todo.push((i, tests)) }
     }
+    if todo.len() == 0 && asked.only.len() == 0 && asked.lines is .None && (results.any { r => r.status is .NoCoverage }) {
+        fail Failed { code: "nothing-covered", why: "${if recorded.reaches.len() == 1 { "1 test" } else { "${recorded.reaches.len()} tests" }} ran and passed in ${p.name}, but reached none of its code with mutants, so a score would measure nothing: every mutant would read as reached by no test. Write a test that calls this code" }
+    }
+    say(asked, phase_started("mutants"))
+    for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
     let next = std.sync.Atomic.new(0u64)
     let ran = std.tasks.par_map_dynamic(workers, 1) { s =>
         let out: Vec<Result_> = []
@@ -683,13 +732,16 @@ pub fn run(asked: Asked) -> Run
             let n = next.fetch_add(1, .Relaxed)
             if n >= todo.len() { break }
             if n > 0 && n % 100 == 0 { tell(asked, "$n of ${todo.len()} run") }
-            out.push(run_one(s, found, todo[n].0, todo[n].1.clone(), times, asked.ceiling))
+            let r = run_one(s, found, todo[n].0, todo[n].1.clone(), times, asked.ceiling)
+            r.inputs = inputs_of(found, r.mutant, r.covered_by, recorded.reaches)
+            // One missed is said once a test has been looked for.
+            if !(r.status is .Survived) { say(asked, mutant_finished(found, r, asked.typed)) }
+            out.push(r)
         }
         out
     }
     for part in move ran { for r in move part { results.push(move r) } }
     results.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
-    for i in 0..results.len() { results[i].inputs = inputs_of(found, results[i].mutant, results[i].covered_by, recorded.reaches) }
     done.results = move results
     done.found = move found
     done.tests = recorded.reaches.map { r => (r.name.clone(), r.path.clone()) }

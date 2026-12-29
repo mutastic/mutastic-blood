@@ -16,9 +16,9 @@ pub struct Rule {
     pub arid: Vec<str> = []
 }
 
-/// A test every run leaves out, and why.
+/// A test every run leaves out, and why. `matched` is whether it named any test, and `maybe` the test it was likely meant as when not.
 @derive(Eq)
-pub struct LeftOut { pub name: str, pub reason: str }
+pub struct LeftOut { pub name: str, pub reason: str, pub matched: bool = true, pub maybe: str = "" }
 
 pub struct Config {
     pub rules: Vec<Rule> = []

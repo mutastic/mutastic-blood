@@ -13,6 +13,8 @@ pub fn Line.given(line: Line, name: str) -> Option<str> {
     for o in line.options { if o.0 == name { out = .Some(o.1.clone()) } }
     out
 }
+/// The first mutant `--only` names.
+pub fn Line.ids_only(line: Line) -> str { (line.given("--only") ?? "").split(",")[0].trim().clone() }
 pub fn Line.has(line: Line, name: str) -> bool { line.given(name) is .Some(_) }
 
 /// What an option takes after its name.
@@ -34,7 +36,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
         Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
-        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, agent for a coding agent; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
+        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, agent for a coding agent, jsonl for a tool, an event a line; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
         Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto or none" }
         Choice { name: "--top", takes: .Value, shows: "=N", says: "How many of the queue next shows, at most one a function and two a file; 1 unless set, at most 25" }
         Choice { name: "--reason", takes: .Value, shows: "=WHY", says: "Why the mutant isn't worth a test: every ignore says" }
@@ -62,7 +64,7 @@ pub fn commands() -> Vec<Command> {
         Command {
             name: "explain", synopsis: "mutastic explain ID [DIR]", ids: true
             says: "Everything known of one mutant, with its tests run"
-            options: ["--no-suggestions", "--exclude-tests", "--progress", "--edition"]
+            options: ["--no-suggestions", "--exclude-tests", "--format", "--progress", "--edition"]
         }
         Command {
             name: "ignore", synopsis: "mutastic ignore ID [DIR] --reason=WHY", ids: true
@@ -168,7 +170,7 @@ priv fn needs(name: str) -> str {
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set, defaults, stronger or all, or an operator's id"
-        "--format" => "full or agent"
+        "--format" => "full, agent or jsonl"
         "--report" => "json, html, sarif or none"
         _ => "see mutastic --help"
     }

@@ -345,7 +345,7 @@ priv fn statement(c: Code, mut w: Walk, at: At, s: Statement) {
     if operator == "" { return }
     w.push(at, operator, s.span, "", .Removed { statement: code.clone() })
     let callee = code.split("(")[0]
-    let arid: Option<str> = if callee == "dbg" || callee.starts_with("std.Log.") || callee.starts_with("log.") { .Some(OUTPUT) }
+    let arid: Option<str> = if has(["dbg", "let _ = dbg"], callee) || callee.starts_with("std.Log.") || callee.starts_with("log.") { .Some(OUTPUT) }
         else if callee.ends_with(".reserve") { .Some(CAPACITY) } else { .None }
     w.sites[w.sites.len() - 1].skipped = arid
 }
@@ -520,8 +520,9 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             walk(c, mut w, used, right)
         }
         .Unary { op, operand } => {
-            if op is .Neg && !(c.kind(operand) is .Path { .. } | .Lit { .. }) && c.text.byte(c.span(operand).lo) != '(' {
-                let after = c.said(operand)
+            // A number below zero is a value of its own, not one with its sign changed.
+            let after = if op is .Neg && span.len() > 1 { c.text[span.lo + 1..span.hi].trim().clone() } else { "" }
+            if after != "" && !(c.kind(operand) is .Lit { .. }) && after.split("(").len() == after.split(")").len() {
                 w.push(at, "mutastic/remove-negation", span, after, .Replaced { before: plain(c.of(span)), after: after.clone() })
             }
             walk(c, mut w, At { used: true, ..at }, operand)
@@ -559,16 +560,16 @@ priv fn walk_binding(c: Code, mut w: Walk, outer: At, e: blood.SurfaceExprId) {
     }
 }
 
-/// The id a mutant keeps while code around it moves: `m` and 8 digits of a SHA-256 of what it is,
-/// as every edition makes it.
-pub fn id_of(parts: [str]) -> str {
+/// The digest a mutant's id starts with, which stays while code around it moves: 16 hex digits of a
+/// SHA-256 of what it is, as every edition makes it.
+pub fn fingerprint_of(parts: [str]) -> str {
     let bytes = std.bytes.Bytes.new()
     bytes.push_str("blood")
     for p in parts { bytes.push_byte(0); bytes.push_str(p) }
     let hash = std.crypto.sha256(bytes.view_of())
     let digits = "0123456789abcdef"
-    let out = "m"
-    for i in 0..4 {
+    let out = ""
+    for i in 0..8 {
         let b = hash[i].to_u64()
         out.push(digits[b / 16..b / 16 + 1])
         out.push(digits[b % 16..b % 16 + 1])
@@ -639,9 +640,9 @@ priv fn add_function(mut found: Found, c: Code, item: blood.SurfaceItem, ns: str
         let nth = (seen.lookup(key) ?? 0) + 1
         seen.insert(key, nth)
         let (line, column) = line_column(c.text, site.caret.lo)
-        let id = id_of([found.files[file].path.clone(), path.clone(), site.operator.clone(), original, to, "$nth"])
+        let fingerprint = fingerprint_of([found.files[file].path.clone(), path.clone(), site.operator.clone(), original, to, "$nth"])
         let skipped = site.skipped.clone()
-        found.mutants.push(Mutant { id, site, function: index, line, column, skipped })
+        found.mutants.push(Mutant { id: "m${fingerprint[..8]}", fingerprint, site, function: index, line, column, skipped })
     }
 }
 

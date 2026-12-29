@@ -3,7 +3,7 @@ namespace mutastic
 /// What code hosts read of a run: SARIF 2.1.0, for code scanning and an editor's viewers, and what
 /// GitHub Actions is told, with no token: a warning on the line of each of the first misses, and a
 /// summary for the job's page. Paths are from the top of the git repository, as both resolve them.
-priv fn told(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+pub fn told(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
 
 /// How many misses get an annotation: as many as the agent format shows.
 const ANNOTATED: u64 = 10
@@ -15,7 +15,7 @@ pub fn explains(operator: str) -> str {
         "mutastic/remove-conditional" => "A condition is always true, or always false. A miss means no test needs one side of it."
         "mutastic/comparison" | "mutastic/other-comparison" => "A comparison becomes another one. A miss means no test tells the two apart."
         "mutastic/logical-connector" => "`&&` becomes `||`, and the reverse. A miss means no test has one side true and the other false."
-        "mutastic/remove-negation" => "A `!` or a `-` is dropped. A miss means no test tells the value from its opposite."
+        "mutastic/remove-negation" => "`-x` becomes `x`. A miss means no test tells the value from its opposite."
         "mutastic/boolean-constant" => "`true` becomes `false`, and the reverse. A miss means no test checks what it decides."
         "mutastic/bitwise" | "mutastic/other-arithmetic" => "An operator on numbers becomes another one. A miss means no test checks the result."
         "mutastic/math" => "An arithmetic operator becomes another one. A miss means no test checks the result."

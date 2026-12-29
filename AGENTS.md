@@ -18,12 +18,16 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.
 - `mutastic/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command.
+- `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
 - `mutastic/config.blood`: `mutastic.yaml`. `ci.blood`: SARIF, and what GitHub Actions is told.
 - `mutastic/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
 - `vendor/syntax`: Blood's parser, copied, with its `priv` fields made `pub`. Don't edit it
   otherwise: copy a newer one.
 - `samples/expected`: what each command says. `sh scripts/samples.sh --update` writes it again;
   review the change as code.
+- `mutastic/golden_tests.blood`: whole reports and events from a made-up run. After a change to
+  what's said, `sh scripts/golden.sh` writes the expected texts again; review those too.
+- `mutastic/commands_tests.blood`: commands on a project kept in memory.
 
 ## Conventions
 

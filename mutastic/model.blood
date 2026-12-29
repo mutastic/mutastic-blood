@@ -40,6 +40,8 @@ pub struct Place { pub span: Span, pub kind: PlaceKind }
 
 pub struct Mutant {
     pub id: str
+    /// Its id's whole digest, 16 hex digits of it.
+    pub fingerprint: str
     pub site: Site
     /// Its function, as an index into `Found.functions`.
     pub function: u64

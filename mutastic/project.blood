@@ -13,12 +13,6 @@ pub struct Project {
 
 pub fn Project.dir(p: Project) -> str { if p.at == "" { p.root.clone() } else { std.path.join(p.root, p.at) } }
 
-/// A path `blood` said, which starts at `root`, from the package's own directory.
-pub fn Project.own(p: Project, path: str) -> Option<str> {
-    if p.at == "" { return .Some(path.clone()) }
-    if path.starts_with("${p.at}/") { .Some(path[p.at.len() + 1..].clone()) } else { .None }
-}
-
 /// What a manifest says that matters here.
 pub struct Manifest { pub name: str = "", pub deps: Vec<Dependency> = [], pub members: Vec<str> = [], pub list: Span = Span { lo: 0, hi: 0 } }
 

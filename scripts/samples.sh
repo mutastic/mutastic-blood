@@ -16,7 +16,7 @@ cp -R samples/pricing "$work/pricing"
 rm -rf "$work/pricing/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/'; }
+steady() { sed -E 's/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -34,6 +34,12 @@ expect run-agent run --format=agent
 expect report-sarif run --format=full --report=sarif
 cat "$work/pricing/.blood/mutastic/mutation.sarif" | sed "s#file://.*/pricing/#file:///…/pricing/#" > "$work/out"
 if [ "$update" = 1 ]; then cp "$work/out" samples/expected/mutation.sarif; elif ! diff -u samples/expected/mutation.sarif "$work/out"; then echo "not as expected: mutation.sarif" >&2; failed=1; fi
+# One worker, so that the events come in one order.
+expect events run --format=jsonl --workers=1
+expect events-next next --format=jsonl
+expect events-explain explain m70d30f81 --format=jsonl
+expect events-refused verify m00000000 --format=jsonl
+expect left-out-nothing run --only=m70d30f81 "--exclude-tests=pricing.tests.big orders get ten percent of"
 expect next next --format=full
 expect explain explain m70d30f81
 expect verify-missed verify m70d30f81
@@ -49,7 +55,7 @@ expect known run --fail-on-new --format=full
 printf '\ntest "ten percent at the edge" {\n    assert pricing.Pricing.new().discount(100) == 10\n}\n' >> "$work/pricing/pricing_tests.blood"
 expect verify-caught verify m70d30f81
 expect prune baseline --prune
-printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\nexclude-tests:\n  - test: pricing.tests.shipping is free from the threshold\n    reason: until the change lands\n' > "$work/pricing/mutastic.yaml"
+printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\nexclude-tests:\n  - test: pricing.tests.big orders get ten percent off\n    reason: until the change lands\n' > "$work/pricing/mutastic.yaml"
 expect configured run --format=full
 printf 'rules:\n  - skip: pricing.Pricing.discount\n' > "$work/pricing/mutastic.yaml"
 expect config-refused run

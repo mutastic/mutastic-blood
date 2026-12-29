@@ -105,7 +105,7 @@ mutant is run against those tests alone.
 
 ## Not here yet
 
-The event stream, the coding agent gate, `init`, shards, `--confirm-catches`, `--kill-matrix`, and
+The coding agent gate, `init`, shards, `--confirm-catches`, `--kill-matrix`, and
 `mutastic.yaml`'s `plugins:`, `filters:`, `gate:`, `build:` and `output:` rules. The other editions have them, and this one will
 too.
 

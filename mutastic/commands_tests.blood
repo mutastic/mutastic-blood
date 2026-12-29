@@ -1,0 +1,153 @@
+namespace mutastic.commands_tests
+
+// Each command that runs no test, on a project kept in memory: what it says, what it exits with,
+// and the files it leaves. Those that run tests are in scripts/samples.sh, on a real `blood`.
+
+const PRICE: str = "namespace shop\n\npub fn price(n: u64) -> u64 {\n    if n >= 10 { return n - 1 }\n    n\n}\n"
+
+/// A workspace at /w: shop, which needs core by its path, and other, which nothing needs.
+priv fn shops() needs { std.sys.Fs } fails { std.sys.IoError } {
+    for f in [
+        ("/w/workspace.blood", "Workspace {\n    members: [\"apps/*\", \"core\"]\n}\n")
+        ("/w/package.lock", "lock\n")
+        ("/w/core/package.blood", "Package { name: \"core\" }\n"), ("/w/core/core.blood", "namespace core\n")
+        ("/w/apps/shop/package.blood", "Package { name: \"shop\", deps: [Dep { name: \"core\", source: .Path { path: \"../../core\" } }] }\n")
+        ("/w/apps/shop/shop.blood", PRICE.clone()), ("/w/apps/shop/shop_tests.blood", "namespace shop.tests\n")
+        ("/w/apps/shop/deep/more.blood", "namespace shop.deep\n"), ("/w/apps/shop/.blood/old.blood", "namespace old\n")
+        ("/w/apps/other/package.blood", "Package { name: \"other\" }\n")
+        ("/w/loose/package.blood", "Package { name: \"loose\" }\n")
+    ] {
+        let up: Option<str> = try std.path.parent(f.0)
+        std.sys.Fs.make_dir_all(up ?? "/")?
+        std.sys.Fs.write(f.0, std.bytes.of_str(f.1))?
+    }
+}
+
+/// What a command line says on stdout, then what it exits with, or why it's refused.
+priv fn says(args: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic } {
+        let status = try { "${mutastic.command(args.to_vec())?}" } catch { mutastic.Failed { code, why } => "$code: $why", _ => ? }
+        "${std.text.from_utf8(std.sys.Stdio.CaptureControl.stdout_bytes())?}${std.text.from_utf8(std.sys.Stdio.CaptureControl.stderr_bytes())?}$status"
+    }
+}
+
+test "a package in a workspace is found with what it needs, and no more" {
+    provide { std.sys.MemFs } {
+        shops()?
+        let p = mutastic.project("/w/apps/shop/deep")?
+        assert p.root == "/w" && p.at == "apps/shop" && p.name == "shop"
+        assert p.needed == ["apps/shop", "core"]
+        assert p.dir() == "/w/apps/shop"
+        assert mutastic.sources(p.dir())? == (["deep/more.blood", "shop.blood"], ["shop_tests.blood"])
+        let alone = mutastic.project("/w/loose")?
+        assert alone.root == "/w/loose" && alone.at == ""
+    }
+}
+
+test "a copy has the packages needed, and a workspace of those alone" {
+    provide { std.sys.MemFs } {
+        shops()?
+        mutastic.project("/w/apps/shop")?.copy_to("/copy")?
+        assert std.sys.Fs.read_text("/copy/workspace.blood")? == "Workspace {\n    members: [\"apps/shop\", \"core\"]\n}\n"
+        assert std.sys.Fs.read_text("/copy/apps/shop/shop.blood")? == PRICE
+        assert std.sys.Fs.exists("/copy/core/core.blood")? && std.sys.Fs.exists("/copy/package.lock")?
+        assert !std.sys.Fs.exists("/copy/apps/other")? && !std.sys.Fs.exists("/copy/apps/shop/.blood")?
+    }
+}
+
+test "a directory that isn't a package is refused, with what to type" {
+    provide { std.sys.MemFs } {
+        shops()?
+        assert says(["mutants", "/nowhere"])?.starts_with("no-directory: there's no directory /nowhere in ")
+        assert says(["mutants", "/w"])? == "build-root: /w is a workspace's root, and mutastic tests one package at a time.\nIt has 3 packages. To test one:\n  mutastic run /w/apps/other\n  mutastic run /w/apps/shop\n  mutastic run /w/core"
+        std.sys.Fs.make_dir_all("/empty")?
+        assert says(["mutants", "/empty"])?.starts_with("no-project: ")
+    }
+}
+
+test "mutants lists them, those of a line, and those the project's operators choose" {
+    provide { std.sys.MemFs } {
+        shops()?
+        let all = says(["mutants", "/w/apps/shop"])?
+        assert all.contains(" shop.blood:4:10 mutastic/boundary >= becomes > in shop.price\n")
+        assert all.lines().len() == 7
+        assert says(["mutants", "--at=shop.blood:5", "/w/apps/shop"])?.lines().len() == 2
+        assert says(["mutants", "--at=nope.blood:5", "/w/apps/shop"])?.starts_with("outside-sources: nope.blood isn't one of shop's sources, which are:\n  deep/more.blood\n  shop.blood")
+        std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("operators:\n  - mutastic/boundary\n"))?
+        assert says(["mutants", "/w/apps/shop"])?.lines().len() == 2
+        std.sys.Fs.write("/w/apps/shop/mutastic.yaml", std.bytes.of_str("extends: ../../mutastic.yaml\nrules:\n  - skip: shop.price\n    reason: old\n"))?
+        assert says(["mutants", "/w/apps/shop"])?.contains("user: old (rule `skip: shop.price`)")
+        std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("operators:\n  - mutastic/bondary\n"))?
+        assert says(["mutants", "/w/apps/shop"])?.starts_with("config: /w/mutastic.yaml line 2: mutastic has no operator mutastic/bondary. There's one called mutastic/boundary.")
+        std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("extends: apps/shop/mutastic.yaml\n"))?
+        assert says(["mutants", "/w/apps/shop"])?.starts_with("config: extends: goes round in a loop: ")
+        std.sys.Fs.remove("/w/mutastic.yaml")?
+        assert says(["mutants", "/w/apps/shop"])? == "config: mutastic.yaml line 1: extends ../../mutastic.yaml, which isn't there"
+    }
+}
+
+test "an ignore is proposed, accepted, holds, and is removed" {
+    provide { std.sys.MemFs } {
+        shops()?
+        let id = says(["mutants", "--operators=mutastic/boundary", "/w/apps/shop"])?.split(" ")[0].clone()
+        let because = "--reason=Differs only when n is 10. That can't happen because no price is."
+        assert says(["ignore", "$id", "/w/apps/shop"])?.starts_with("needs-id: ignore needs a reason")
+        assert says(["ignore", "$id", "--reason=x", "--as=lazy", "/w/apps/shop"])?.starts_with("option-value: --as takes ")
+        assert says(["ignore", "$id", "--propose", "--as=equivalent", "--reason=no", "/w/apps/shop"])?.starts_with("option-value: a proposal that a mutant is equivalent needs a reason")
+        assert says(["ignore", "$id", "--propose", "--reason=when <case>", "/w/apps/shop"])?.starts_with("option-value: the reason still has the template's")
+        assert says(["ignore", "m00000000", "$because", "/w/apps/shop"])?.starts_with("unknown-id: ")
+        assert says(["ignore", "--accept", "$id", "/w/apps/shop"])?.ends_with("nothing to accept\n1")
+        assert says(["ignore", "$id", "--propose", "--as=equivalent", "$because", "/w/apps/shop"])?.ends_with("\n0")
+        assert mutastic.read_entries("/w/apps/shop", mutastic.PROPOSALS)?.len() == 1
+        assert says(["mutants", "/w/apps/shop"])?.contains("(ignored)") == false
+        assert says(["ignore", "--accept", "$id", "/w/apps/shop"])?.ends_with("\n0")
+        assert mutastic.read_entries("/w/apps/shop", mutastic.PROPOSALS)?.len() == 0
+        assert mutastic.read_entries("/w/apps/shop", mutastic.IGNORES)?[0].code == "if n >= 10 { return n - 1 }"
+        assert says(["mutants", "/w/apps/shop"])?.contains("(ignored)")
+        assert says(["ignore", "--prune", "/w/apps/shop"])? == "mutastic: every ignore still holds: nothing to remove\n0"
+        std.sys.Fs.write("/w/apps/shop/shop.blood", std.bytes.of_str(PRICE.replace("n - 1", "n - 2")))?
+        assert !says(["mutants", "/w/apps/shop"])?.contains("(ignored)")
+        assert says(["ignore", "--prune", "/w/apps/shop"])?.starts_with("mutastic: removed 1 ignore that no longer holds: $id\n")
+        assert says(["ignore", "--remove", "$id", "/w/apps/shop"])?.ends_with("nothing to remove\n1")
+    }
+}
+
+test "help and the version are said without a project" {
+    provide { std.sys.MemFs } {
+        assert says(["--version"])? == "mutastic-blood ${mutastic.VERSION}\n0"
+        for c in mutastic.commands() {
+            assert says(["--help"])?.contains(c.name)
+            let own = says([c.name.clone(), "--help"])?
+            assert own.contains(c.synopsis)
+            for o in c.options { assert own.contains(o) }
+            for l in own.lines() { assert l.len() <= 104 }
+        }
+        assert says([])?.ends_with("2")
+        assert says(["run", "--edition=rust"])?.starts_with("option-value: this is mutastic's Blood edition")
+    }
+}
+
+/// What `attempt` leaves on stdout, on stderr, and as its exit status.
+priv fn attempted(args: [str]) -> (str, str, u8) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic } {
+        let status = mutastic.attempt(args.to_vec())?
+        (std.text.from_utf8(std.sys.Stdio.CaptureControl.stdout_bytes())?.clone(), std.text.from_utf8(std.sys.Stdio.CaptureControl.stderr_bytes())?.clone(), status)
+    }
+}
+
+test "a command that can't run says why on stderr, and as an event where one is read" {
+    provide { std.sys.MemFs } {
+        shops()?
+        let person = attempted(["run", "--format=full", "/w"])?
+        assert person.0 == "" && person.2 == 2
+        assert person.1.starts_with("mutastic: /w is a workspace's root")
+        for how in ["run --format=jsonl /w", "run --format agent /w"] {
+            let tool = attempted(how.split(" "))?
+            assert tool.1 == person.1 && tool.2 == 2
+            assert tool.0.starts_with("{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-failed\"")
+            assert tool.0.contains("\"code\":\"build-root\"") && tool.0.lines().len() == 1
+        }
+        // A format there isn't is a slip a person made.
+        assert attempted(["run", "--format=xml", "/w"])?.0 == ""
+    }
+}
