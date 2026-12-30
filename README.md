@@ -187,10 +187,9 @@ x86-64 and macOS on Apple silicon, and a later Blood will likely need a later mu
 other editions', held to their shared contract. [CHANGELOG.md](CHANGELOG.md) says what each release
 changes.
 
-The pages here are its docs for now: [operators](docs/operators.md), [skipped mutants](docs/arid.md) and
-[equivalent ones](docs/equivalence.md). They'll be at
-[docs.mutastic.io/blood](https://docs.mutastic.io/blood/), where cards' links to an operator lead: that
-address answers nothing yet.
+Its docs are in [docs/](docs/README.md) for now. They'll be at
+[docs.mutastic.io/blood](https://docs.mutastic.io/blood/), where `--help` leads: that address answers
+nothing yet.
 
 ## Contributing
 
