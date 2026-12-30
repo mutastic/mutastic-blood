@@ -1,6 +1,6 @@
 $ mutastic run --kill-matrix --only=mecf765b9 --format=jsonl
 {"schema":"mutastic.events/v1","edition":"blood","reason":"phase-started","phase":"reading"}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 {"schema":"mutastic.events/v1","edition":"blood","reason":"phase-finished","phase":"reading","durationMs":0}
 {"schema":"mutastic.events/v1","edition":"blood","reason":"phase-started","phase":"building"}
 building  1 mutant in N copies · N workers

@@ -596,7 +596,7 @@ const RUN: str = "$$ mutastic run /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -631,7 +631,7 @@ $$ mutastic run --format=concise --kill-matrix /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -671,7 +671,7 @@ $$ mutastic run --format=grouped /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -733,7 +733,7 @@ $$ mutastic run --format=brief --workers=1 --no-suggestions --report=none /shop
   Duration  2.6s (setup 840ms, coverage 70ms, mutants 1.6s)
      Tests  6 on blood 0.0.26 · 1 worker
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -938,7 +938,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
   start with: assert shop.kind(2) == 2
 <<end mutastic-data cbbc21cb>>
 hint: `mutastic next --format=agent /shop` (the 3 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -969,7 +969,7 @@ missed mde5b074d: no test checks `price()` at `n == 10`
 <<end mutastic-data 0d1eae06>>
 mutastic: mde5b074d is still missed
 mutastic: me73790c7 is still missed: no test reaches its line
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  2 mutants in 2 copies · 2 workers
 built     2 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 2 mutants
@@ -977,7 +977,7 @@ ran       2 mutants in 210ms · ✓ 0 caught · ✗ 1 missed · ○ 1 not covere
 exit 1
 $$ mutastic run --format=agent --only=m657ffe70 /shop
 mutastic: m657ffe70 is caught by shop.tests.big
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -1012,7 +1012,7 @@ mutastic: mde5b074d is still missed
 mutastic: m657ffe70 is caught by shop.tests.big
 mutastic: m8166b064 is caught by shop.tests.big
 mutastic: ma506b20a is caught by shop.tests.small
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -1070,7 +1070,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
 - shop.blood:25 kind() (1 mutant)
   or propose: mutastic ignore m886486ea --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data 44840d1f>>
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -1119,7 +1119,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
 <<end mutastic-data 70c23e44>>
 
 then: run `mutastic next /shop` again for the next one; when it says nothing is left, you're done
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -1144,7 +1144,7 @@ const UNSTEADY: str = "$$ mutastic run --no-suggestions --workers=1 --format=con
      Tests  2 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  75.0%  [FAIL] Below the threshold of 80: 1 missed, 0 not covered.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1225,7 +1225,7 @@ $$ mutastic run --no-suggestions --workers=1 /shop
      Tests  2 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  25.0%  [FAIL] A test that caught mutants fails on its own, with no mutant in.  · 50.0% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1274,7 +1274,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    reproduce: mutastic run --only=m97bb35ac /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic explain m49f8df31 /shop` (why no test catches it; then mutastic verify m49f8df31 /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1352,7 +1352,7 @@ $$ mutastic run --no-suggestions --workers=1 /shop
      Tests  2 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  25.0%  [FAIL] Below the threshold of 80: 1 missed, 2 not covered.  · 50.0% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1401,7 +1401,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    reproduce: mutastic run --only=m97bb35ac /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic explain m49f8df31 /shop` (why no test catches it; then mutastic verify m49f8df31 /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1445,7 +1445,7 @@ $$ mutastic run --no-suggestions --workers=1 /shop
      Tests  4 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  75.0%  [FAIL] Below the threshold of 80: 1 missed, 0 not covered.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  4 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1476,7 +1476,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    or propose: mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic explain m49f8df31 /shop` (why no test catches it; then mutastic verify m49f8df31 /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  4 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1515,7 +1515,7 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    or propose: mutastic ignore m97bb35ac --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic next --format=agent /shop` (the 2 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1544,7 +1544,7 @@ $$ mutastic run --no-suggestions --workers=1 --format=concise /shop
      Tests  2 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  25.0%  [FAIL] Below the threshold of 80: 1 missed, 2 not covered.  ▼ 25.0 vs last run (same code)  · 50.0% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1590,7 +1590,7 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    or propose: mutastic ignore m97bb35ac --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic next --format=agent /shop` (the 2 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1616,7 +1616,7 @@ $$ mutastic run --no-suggestions --workers=1 --format=concise /shop
      Tests  2 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  50.0%  [FAIL] Below the threshold of 80: 2 missed, 0 not covered.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1661,7 +1661,7 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    or propose: mutastic ignore m97bb35ac --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic next --format=agent /shop` (the 2 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1685,7 +1685,7 @@ $$ mutastic run --no-suggestions --workers=1 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-revised\",\"id\":\"m97bb35ac\",\"fingerprint\":\"97bb35acc201d429\",\"status\":\"NoCoverage\",\"operator\":\"mutastic/math\",\"location\":{\"file\":\"shop.blood\",\"line\":3,\"column\":33,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"+\",\"replacement\":\"-\",\"description\":\"`+` becomes `-`\",\"applied\":{\"level\":\"source\",\"text\":\"n + 1 -> n - 1\"}},\"statusReason\":\"only shop.tests.fickle reached it, and it's likely flaky: its catch didn't count\",\"coveredBy\":[],\"flakyCatchBy\":\"shop.tests.fickle\",\"inputs\":{\"n\":[3]},\"testsRun\":0,\"durationMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":770}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":4,\"killed\":1,\"survived\":1,\"timeout\":0,\"noCoverage\":2,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":25.0,\"threshold\":80,\"passed\":false,\"coveredScore\":50.0,\"tests\":2,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"previousScore\":50.0,\"sameCodeAsLastRun\":true,\"sameMutasticAsLastRun\":true,\"changedSinceLastRun\":[{\"id\":\"mdbbf30ce\",\"before\":\"Killed\",\"after\":\"NoCoverage\",\"caughtBy\":\"shop.tests.fickle\"}],\"likelyFlaky\":[{\"test\":\"shop.tests.fickle\",\"mutants\":[\"m97bb35ac\"],\"reasons\":[\"changed-since-last-run\"],\"rerun\":[\"mdbbf30ce\",\"m97bb35ac\"]}],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic explain m49f8df31 /shop\",\"why\":\"why no test catches it; then mutastic verify m49f8df31 /shop once one does\"}],\"durationMs\":1680,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1727,7 +1727,7 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    or propose: mutastic ignore m97bb35ac --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data ae9e57be>>
 hint: `mutastic next --format=agent /shop` (the 2 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1777,7 +1777,7 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop for each of m9deba14f, m97bb35ac, mdc11921d, m5c35fa8a, m23052b67
 <<end mutastic-data 8725cf8f>>
 hint: `mutastic next --operators=stronger --format=agent /shop` (the 6 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  12 mutants in 1 copy · 1 worker
 built     12 mutants in 280ms · 1 withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 12 mutants
@@ -1786,7 +1786,7 @@ exit 1
 $$ mutastic verify --workers=1 m97bb35ac /shop
 mutastic: m97bb35ac is still missed
 watched: shop.tests.fickle, likely flaky in an earlier run: each catch it made had to repeat 3 times; 2 of 3 runs held
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -1797,7 +1797,7 @@ flaky-watch.tsv
 project	/shop
 operators	library/plain-division,library/reverse-ordering,library/swap-ends,library/swap-index-of,library/swap-math,library/swap-string,library/unchecked-arithmetic,mutastic/arithmetic-replacement,mutastic/bitwise,mutastic/boolean-constant,mutastic/boundary,mutastic/comparison,mutastic/constant-value,mutastic/keep-operand,mutastic/logical-connector,mutastic/math,mutastic/null-parameter,mutastic/omit-call,mutastic/other-arithmetic,mutastic/other-comparison,mutastic/remove-assignment,mutastic/remove-conditional,mutastic/remove-discarded-call,mutastic/remove-field-write,mutastic/remove-negation,mutastic/remove-struct-field,mutastic/remove-switch-arm,mutastic/remove-void-call,mutastic/return-value,mutastic/string-constant,mutastic/swap-arguments,mutastic/unwrap-try,optional/always-default,optional/empty,optional/no-default,optional/swap-present,stream/remove-stage,stream/swap-match
 code	9be7a677c2cb929c
-tool	a7eba0fd1ca75d97
+tool	a72d812b516cc66d
 score	45.5
 m1aba64da	Ignored	-
 m21a04df3	Killed	shop.tests.gift
@@ -1834,7 +1834,7 @@ const AUDIT: str = "$$ mutastic run --no-suggestions --workers=1 --format=full /
       Tests  2 on blood 0.0.26 · 1 worker
     Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
       Score  100.0%  [PASS] Every mutant was caught.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1856,7 +1856,7 @@ $$ mutastic run --no-suggestions --workers=1 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m97bb35ac\",\"fingerprint\":\"97bb35acc201d429\",\"status\":\"Killed\",\"operator\":\"mutastic/math\",\"location\":{\"file\":\"shop.blood\",\"line\":3,\"column\":33,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"+\",\"replacement\":\"-\",\"description\":\"`+` becomes `-`\",\"applied\":{\"level\":\"source\",\"text\":\"n + 1 -> n - 1\"}},\"coveredBy\":[\"shop.tests.price\"],\"caughtBy\":\"shop.tests.price\",\"caughtWith\":\"assertion\",\"failureOrigin\":\"assertion\",\"inputs\":{\"n\":[3]},\"testsRun\":1,\"durationMs\":3}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":700}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":4,\"killed\":2,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":2,\"runtimeError\":0,\"notReached\":0,\"score\":100.0,\"threshold\":80,\"passed\":true,\"coveredScore\":100.0,\"aridAudit\":{\"ran\":2,\"caught\":1,\"caughtByAssertion\":1,\"missed\":0,\"notCovered\":1,\"checkedIn\":[\"shop.Order.hash()\"],\"bringBack\":\"rules:\\n  - mutate: shop.Order.hash\\n    arid: [mutastic:debug-representations]\\n    reason: <why a test should check it>\\n\"},\"tests\":2,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"previousScore\":100.0,\"sameCodeAsLastRun\":true,\"sameMutasticAsLastRun\":true,\"changedSinceLastRun\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[],\"durationMs\":1610,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  4 mutants in 1 copy · 1 worker
 built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
@@ -1878,14 +1878,14 @@ $$ mutastic explain md7fa0707 /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.Order.hash, shop.blood:7:54
     = last run  skipped: arid: `Hash.hash` may give any value consistent with `Eq`
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 $$ mutastic explain md7fa0707 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"md7fa0707\",\"fingerprint\":\"d7fa07072203aad3\",\"status\":\"Ignored\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":7,\"column\":54,\"class\":\"shop.Order\",\"method\":\"hash\"},\"mutation\":{\"original\":\"7\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"7 -> 0\"}},\"statusReason\":\"arid: `Hash.hash` may give any value consistent with `Eq`\",\"skipKind\":\"arid\",\"skipRule\":\"mutastic:debug-representations\",\"coveredBy\":[],\"testsRun\":0,\"durationMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"\"},\"mutants\":1,\"killed\":0,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":1,\"runtimeError\":0,\"notReached\":0,\"score\":null,\"threshold\":80,\"passed\":true,\"only\":\"md7fa0707\",\"coveredScore\":null,\"tests\":0,\"workers\":0,\"workersStarted\":0,\"coverageMs\":0,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":0,\"sleptMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"md7fa0707\",\"applied\":{\"level\":\"source\",\"text\":\"7 -> 0\",\"original\":\"7\",\"replacement\":\"0\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/return-value\",\"description\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"fingerprint\":\"d7fa07072203aad3\",\"idDescription\":\"md7fa0707: `m` and the first 8 hex digits of its fingerprint, d7fa07072203aad3, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":1,\"method\":\"shop.Order.hash\",\"description\":\"`7` in shop.Order.hash, line 7, column 54\"},\"arid\":{\"id\":\"mutastic:debug-representations\",\"description\":\"An `impl std.Hash`. A `std.Show` stays counted: its text is for people, and `\\\"$$x\\\"` writes it.\",\"docs\":\"https://docs.mutastic.io/reference/arid/#debug-representations\",\"bringBack\":\"rules:\\n  - mutate: shop.Order.hash\\n    arid: [mutastic:debug-representations]\\n    reason: <why a test should check it>\\n\"},\"lastRun\":{\"status\":\"Ignored\",\"description\":\"skipped: arid: `Hash.hash` may give any value consistent with `Eq`\"}}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 "
 test "audit" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } { assert audit_said()? == AUDIT } }
@@ -1922,7 +1922,7 @@ const EVENTS: str = "$$ mutastic run --format=jsonl --workers=1 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m6b773590\",\"fingerprint\":\"6b773590152e0c27\",\"status\":\"Survived\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":17,\"column\":5,\"class\":\"shop\",\"method\":\"down\"},\"mutation\":{\"original\":\"n\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n -> 0\"}},\"coveredBy\":[\"shop.tests.down\"],\"inputs\":{\"from\":[2]},\"testsRun\":1,\"durationMs\":3,\"doneWhen\":\"mutastic verify m6b773590 /shop passes\",\"reproduce\":\"mutastic run --only=m6b773590 /shop\",\"ignore\":\"mutastic ignore m6b773590 --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore m6b773590 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed m6b773590: no test checks what `down()` returns here\\n   at shop.blood:17\\n   - n\\n   + 0\\n   operator: mutastic/return-value\\n   covered by: shop.tests.down; all still pass with the change\\n   evidence: tests reach this return, but none fails when it returns `0`\\n   evidence: inputs seen: from = 2\\n   fix: assert the value `down()` returns on this path, with inputs where it isn't `0`\\n   done when: mutastic verify m6b773590 /shop passes\\n   reproduce: mutastic run --only=m6b773590 /shop\\n   or propose: mutastic ignore m6b773590 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":1820}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":21,\"killed\":11,\"survived\":3,\"timeout\":2,\"noCoverage\":3,\"ignored\":2,\"runtimeError\":0,\"notReached\":0,\"score\":68.4,\"threshold\":80,\"passed\":false,\"coveredScore\":81.3,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic next /shop\",\"why\":\"the 3 missed mutants one at a time, the one most worth a test first\"}],\"durationMs\":2730,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -1941,7 +1941,7 @@ $$ mutastic run --format=jsonl --workers=1 --only=mde5b074d,m657ffe70 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mde5b074d\",\"fingerprint\":\"de5b074dda06d4ce\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":10,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\"}},\"coveredBy\":[\"shop.tests.small\",\"shop.tests.big\"],\"inputs\":{\"n\":[3,20]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"price at the edge, n 10\",\"code\":\"test \\\"price at the edge, n 10\\\" {\\n    assert shop.price(10) == 9 // today 9 · with this mutant 10\\n}\",\"call\":\"shop.price(10)\",\"today\":\"9\",\"withMutant\":\"10\"},\"suggestion\":{\"call\":\"shop.price(10)\",\"parameters\":[\"n\"],\"arguments\":[10],\"receiver\":[],\"today\":\"9\",\"withMutant\":\"10\"},\"testsRun\":2,\"durationMs\":3,\"doneWhen\":\"mutastic verify mde5b074d /shop passes\",\"reproduce\":\"mutastic run --only=mde5b074d /shop\",\"ignore\":\"mutastic ignore mde5b074d --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed mde5b074d: no test checks `price()` at `n == 10`\\n   at shop.blood:4\\n   - if n >= 10 { return n - 1 }\\n   + if n > 10 { return n - 1 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small, shop.tests.big; all still pass with the change\\n   evidence: every test calls `price()` away from the boundary\\n   evidence: inputs seen: 3, 20 (none is 10)\\n   fix: test `price()` with `n = 10` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"price at the edge, n 10\\\" {\\n         assert shop.price(10) == 9 // today 9 · with this mutant 10\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify mde5b074d /shop passes\\n   reproduce: mutastic run --only=mde5b074d /shop\\n   or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":840}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":2,\"killed\":1,\"survived\":1,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":50.0,\"threshold\":80,\"passed\":false,\"only\":\"mde5b074d\",\"coveredScore\":50.0,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic explain mde5b074d /shop\",\"why\":\"why no test catches it; then mutastic verify mde5b074d /shop once one does\"}],\"durationMs\":1750,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  2 mutants in 1 copy · 1 worker
 built     2 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 2 mutants
@@ -1951,7 +1951,7 @@ $$ mutastic next --format=jsonl --top=2 --workers=1 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-item\",\"id\":\"mde5b074d\",\"fingerprint\":\"de5b074dda06d4ce\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":10,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\"}},\"coveredBy\":[\"shop.tests.small\",\"shop.tests.big\"],\"inputs\":{\"n\":[3,20]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"price at the edge, n 10\",\"code\":\"test \\\"price at the edge, n 10\\\" {\\n    assert shop.price(10) == 9 // today 9 · with this mutant 10\\n}\",\"call\":\"shop.price(10)\",\"today\":\"9\",\"withMutant\":\"10\"},\"suggestion\":{\"call\":\"shop.price(10)\",\"parameters\":[\"n\"],\"arguments\":[10],\"receiver\":[],\"today\":\"9\",\"withMutant\":\"10\"},\"testsRun\":2,\"durationMs\":3,\"doneWhen\":\"mutastic verify mde5b074d /shop passes\",\"reproduce\":\"mutastic run --only=mde5b074d /shop\",\"ignore\":\"mutastic ignore mde5b074d --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed mde5b074d: no test checks `price()` at `n == 10`\\n   at shop.blood:4\\n   - if n >= 10 { return n - 1 }\\n   + if n > 10 { return n - 1 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small, shop.tests.big; all still pass with the change\\n   evidence: every test calls `price()` away from the boundary\\n   evidence: inputs seen: 3, 20 (none is 10)\\n   fix: test `price()` with `n = 10` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"price at the edge, n 10\\\" {\\n         assert shop.price(10) == 9 // today 9 · with this mutant 10\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify mde5b074d /shop passes\\n   reproduce: mutastic run --only=mde5b074d /shop\\n   or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\",\"ids\":[\"mde5b074d\"],\"rank\":{\"position\":1,\"order\":\"run-1\",\"factors\":[{\"signal\":\"operator\",\"value\":\"condition-or-removal\",\"why\":\"a condition or a removal: it changes what the code decides or does\"},{\"signal\":\"coveringTests\",\"value\":2,\"why\":\"2 tests run it, and none checks it\"}]}}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-item\",\"id\":\"m49f8df31\",\"fingerprint\":\"49f8df315e1b34df\",\"status\":\"Survived\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":8,\"column\":31,\"class\":\"shop\",\"method\":\"gift\"},\"mutation\":{\"original\":\"n == 0\",\"replacement\":\"true\",\"description\":\"returns `true` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n == 0 -> true\"}},\"coveredBy\":[\"shop.tests.gift\"],\"inputs\":{\"n\":[0]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"gift with n 1\",\"code\":\"test \\\"gift with n 1\\\" {\\n    assert !shop.gift(1) // today false · with this mutant true\\n}\",\"call\":\"shop.gift(1)\",\"today\":\"false\",\"withMutant\":\"true\"},\"suggestion\":{\"call\":\"shop.gift(1)\",\"parameters\":[\"n\"],\"arguments\":[1],\"receiver\":[],\"today\":\"false\",\"withMutant\":\"true\"},\"testsRun\":1,\"durationMs\":3,\"doneWhen\":\"mutastic verify m49f8df31 /shop passes\",\"reproduce\":\"mutastic run --only=m49f8df31 /shop\",\"ignore\":\"mutastic ignore m49f8df31 --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed m49f8df31: no test checks `gift()` returning `false` here\\n   at shop.blood:8\\n   - pub fn gift(n: u64) -> bool { n == 0 }\\n   + pub fn gift(n: u64) -> bool { true }\\n   operator: mutastic/return-value\\n   covered by: shop.tests.gift; all still pass with the change\\n   evidence: tests reach this return, but none fails when it returns `true`\\n   evidence: inputs seen: n = 0\\n   fix: add a test where `gift()` returns `false` here, and assert it\\n   test to add in shop_tests.blood:\\n     test \\\"gift with n 1\\\" {\\n         assert !shop.gift(1) // today false · with this mutant true\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify m49f8df31 /shop passes\\n   reproduce: mutastic run --only=m49f8df31 /shop\\n   or propose: mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\",\"ids\":[\"m49f8df31\"],\"rank\":{\"position\":2,\"order\":\"run-1\",\"factors\":[{\"signal\":\"operator\",\"value\":\"condition-or-removal\",\"why\":\"a condition or a removal: it changes what the code decides or does\"},{\"signal\":\"coveringTests\",\"value\":1,\"why\":\"1 test runs it, and none checks it\"}]}}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-finished\",\"queued\":3,\"mutants\":3,\"shown\":2,\"legacy\":0,\"waiting\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -1962,7 +1962,7 @@ $$ mutastic explain mde5b074d --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mde5b074d\",\"fingerprint\":\"de5b074dda06d4ce\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":10,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\"}},\"coveredBy\":[\"shop.tests.small\",\"shop.tests.big\"],\"inputs\":{\"n\":[3,20]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"price at the edge, n 10\",\"code\":\"test \\\"price at the edge, n 10\\\" {\\n    assert shop.price(10) == 9 // today 9 · with this mutant 10\\n}\",\"call\":\"shop.price(10)\",\"today\":\"9\",\"withMutant\":\"10\"},\"suggestion\":{\"call\":\"shop.price(10)\",\"parameters\":[\"n\"],\"arguments\":[10],\"receiver\":[],\"today\":\"9\",\"withMutant\":\"10\"},\"testsRun\":2,\"durationMs\":3,\"doneWhen\":\"mutastic verify mde5b074d /shop passes\",\"reproduce\":\"mutastic run --only=mde5b074d /shop\",\"ignore\":\"mutastic ignore mde5b074d --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed mde5b074d: no test checks `price()` at `n == 10`\\n   at shop.blood:4\\n   - if n >= 10 { return n - 1 }\\n   + if n > 10 { return n - 1 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small, shop.tests.big; all still pass with the change\\n   evidence: every test calls `price()` away from the boundary\\n   evidence: inputs seen: 3, 20 (none is 10)\\n   fix: test `price()` with `n = 10` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"price at the edge, n 10\\\" {\\n         assert shop.price(10) == 9 // today 9 · with this mutant 10\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify mde5b074d /shop passes\\n   reproduce: mutastic run --only=mde5b074d /shop\\n   or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":1,\"killed\":0,\"survived\":1,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":0.0,\"threshold\":80,\"passed\":false,\"only\":\"mde5b074d\",\"coveredScore\":0.0,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":1470,\"sleptMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"mde5b074d\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\",\"original\":\"n >= 10\",\"replacement\":\"n > 10\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/boundary\",\"description\":\"`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.\"},\"fingerprint\":\"de5b074dda06d4ce\",\"idDescription\":\"mde5b074d: `m` and the first 8 hex digits of its fingerprint, de5b074dda06d4ce, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":2,\"method\":\"shop.price\",\"description\":\"`n >= 10` in shop.price, line 4, column 10\"},\"lastRun\":{\"status\":\"Survived\",\"description\":\"missed: every covering test still passed\"}}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -1973,7 +1973,7 @@ $$ mutastic explain m657ffe70 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m657ffe70\",\"fingerprint\":\"657ffe706084ac31\",\"status\":\"Killed\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":25,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"n - 1\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n - 1 -> 0\"}},\"coveredBy\":[\"shop.tests.big\"],\"caughtBy\":\"shop.tests.big\",\"caughtWith\":\"assertion\",\"failureOrigin\":\"assertion\",\"inputs\":{\"n\":[20]},\"testsRun\":1,\"durationMs\":3}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":1,\"killed\":1,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":100.0,\"threshold\":80,\"passed\":true,\"only\":\"m657ffe70\",\"coveredScore\":100.0,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":1470,\"sleptMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"m657ffe70\",\"applied\":{\"level\":\"source\",\"text\":\"n - 1 -> 0\",\"original\":\"n - 1\",\"replacement\":\"0\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/return-value\",\"description\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"fingerprint\":\"657ffe706084ac31\",\"idDescription\":\"m657ffe70: `m` and the first 8 hex digits of its fingerprint, 657ffe706084ac31, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":4,\"method\":\"shop.price\",\"description\":\"`n - 1` in shop.price, line 4, column 25\"},\"lastRun\":{\"status\":\"Killed\",\"description\":\"caught by shop.tests.big (assertion)\"}}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -1984,7 +1984,7 @@ test "events" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Te
 
 const VERIFY: str = "$$ mutastic verify mde5b074d /shop
 mutastic: mde5b074d is still missed
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -1992,7 +1992,7 @@ ran       1 mutant in 210ms · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered
 exit 1
 $$ mutastic verify m657ffe70 --confirm-catches /shop
 mutastic: m657ffe70 is caught by shop.tests.big
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2001,7 +2001,7 @@ exit 0
 $$ mutastic verify me73790c7 m657ffe70 /shop
 mutastic: m657ffe70 is caught by shop.tests.big
 mutastic: me73790c7 is still missed: no test reaches its line
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  2 mutants in 2 copies · 2 workers
 built     2 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 2 mutants
@@ -2009,19 +2009,19 @@ ran       2 mutants in 210ms · ✓ 1 caught · ✗ 0 missed · ○ 1 not covere
 exit 1
 $$ mutastic verify mbc076d74 /shop
 mutastic: mbc076d74 is caught by shop.tests.down
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
 ran       1 mutant in 210ms · ✓ 1 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 0
 $$ mutastic verify mde5b0744 /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: mde5b0744 isn't a mutant of shop. There's one called mde5b074d.
   mutastic verify mde5b074d /shop
 exit 2
 $$ mutastic verify m00000000 /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: m00000000 isn't a mutant of shop. To see them:
   mutastic mutants /shop
 exit 2
@@ -2066,7 +2066,7 @@ const EXPLAIN: str = "$$ mutastic explain mde5b074d /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.price, shop.blood:4:10
     = last run  missed: every covering test still passed
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2081,7 +2081,7 @@ $$ mutastic explain m657ffe70 /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.price, shop.blood:4:25
     = last run  caught by shop.tests.big (assertion)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2096,7 +2096,7 @@ $$ mutastic explain m697e9d50 /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.down, shop.blood:16:19
     = last run  caught: the tests didn't finish in time
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2111,7 +2111,7 @@ $$ mutastic explain me73790c7 /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.spare, shop.blood:10:31
     = last run  not covered: no test reaches its line
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2126,7 +2126,7 @@ $$ mutastic explain m886486ea /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.kind, shop.blood:25:14
     = last run  not covered: no test reaches its line
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2168,7 +2168,7 @@ Next: 1 of 3 lines with missed mutants in shop
    2 tests run it, and none checks it
 
 Then: mutastic next /shop, for the next one
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -2224,7 +2224,7 @@ Next: the first 2 of 3 lines with missed mutants in shop
    1 test runs it, and none checks it
 
 Then: mutastic next /shop, for the next one
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -2269,7 +2269,7 @@ Next: 1 of 2 lines with missed mutants in shop; 1 mutant proposed for ignoring, 
    1 test runs it, and none checks it
 
 Then: mutastic next /shop, for the next one
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -2277,7 +2277,7 @@ ran       19 mutants in 1.2s · ✓ 11 caught · ✗ 3 missed · ○ 3 not cover
 exit 1
 $$ mutastic next /shop
 Next: nothing missed is left in shop but 1 mutant proposed for ignoring, waiting on a person to accept it (.mutastic/proposals.yaml)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2285,7 +2285,7 @@ ran       6 mutants in 560ms · ✓ 5 caught · ✗ 1 missed · ○ 0 not covere
 exit 0
 $$ mutastic next /shop
 Next: nothing missed is left in shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2302,7 +2302,7 @@ mutastic: there's no baseline to prune: `mutastic baseline` writes one
 exit 1
 $$ mutastic baseline /shop
 mutastic: 1 mutant no test catches is in .mutastic/baseline.yaml: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2313,7 +2313,7 @@ mutastic: there's a baseline already, in .mutastic/baseline.yaml. `mutastic base
 exit 1
 $$ mutastic baseline --prune /shop
 mutastic: the tests still catch none of the baseline's mutants: nothing to drop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2335,7 +2335,7 @@ $$ mutastic run --fail-on-new --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] no new misses, 1 in the baseline.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2371,7 +2371,7 @@ $$ mutastic run --fail-on-new --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  62.5%  [FAIL] 2 new misses, not in the baseline (1 in it): m49f8df31, m21a04df3.  ▼ 20.8 vs last run (code changed)  · 83.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 4 copies · 4 workers
 built     8 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 8 mutants
@@ -2414,7 +2414,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
   start with: assert shop.gift(0)
 <<end mutastic-data 266ea880>>
 hint: `mutastic explain mde5b074d /shop` (why no test catches it; then mutastic verify mde5b074d /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 4 copies · 4 workers
 built     8 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 8 mutants
@@ -2439,7 +2439,7 @@ $$ mutastic run --fail-on-new --format=jsonl --workers=1 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mde5b074d\",\"fingerprint\":\"de5b074dda06d4ce\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":10,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\"}},\"coveredBy\":[\"shop.tests.small\",\"shop.tests.big\"],\"inputs\":{\"n\":[3,20]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"price at the edge, n 10\",\"code\":\"test \\\"price at the edge, n 10\\\" {\\n    assert shop.price(10) == 9 // today 9 · with this mutant 10\\n}\",\"call\":\"shop.price(10)\",\"today\":\"9\",\"withMutant\":\"10\"},\"suggestion\":{\"call\":\"shop.price(10)\",\"parameters\":[\"n\"],\"arguments\":[10],\"receiver\":[],\"today\":\"9\",\"withMutant\":\"10\"},\"testsRun\":2,\"durationMs\":3,\"doneWhen\":\"mutastic verify mde5b074d /shop passes\",\"reproduce\":\"mutastic run --only=mde5b074d /shop\",\"ignore\":\"mutastic ignore mde5b074d --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed mde5b074d: no test checks `price()` at `n == 10`\\n   at shop.blood:4\\n   - if n >= 10 { return n - 1 }\\n   + if n > 10 { return n - 1 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small, shop.tests.big; all still pass with the change\\n   evidence: every test calls `price()` away from the boundary\\n   evidence: inputs seen: 3, 20 (none is 10)\\n   fix: test `price()` with `n = 10` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"price at the edge, n 10\\\" {\\n         assert shop.price(10) == 9 // today 9 · with this mutant 10\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify mde5b074d /shop passes\\n   reproduce: mutastic run --only=mde5b074d /shop\\n   or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":1120}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":8,\"killed\":5,\"survived\":1,\"timeout\":0,\"noCoverage\":2,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":62.5,\"threshold\":80,\"passed\":false,\"failOnNew\":true,\"newMisses\":[\"m49f8df31\",\"m21a04df3\"],\"inBaseline\":1,\"coveredScore\":83.3,\"tests\":2,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"previousScore\":62.5,\"sameCodeAsLastRun\":true,\"sameMutasticAsLastRun\":true,\"changedSinceLastRun\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic explain mde5b074d /shop\",\"why\":\"why no test catches it; then mutastic verify mde5b074d /shop once one does\"}],\"durationMs\":2030,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 1 copy · 1 worker
 built     8 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 8 mutants
@@ -2472,7 +2472,7 @@ missed mde5b074d: no test checks `price()` at `n == 10`
 <<end mutastic-data 917b71eb>>
 
 then: run `mutastic next /shop` again for the next one; when it says nothing is left, you're done
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 4 copies · 4 workers
 built     8 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 8 mutants
@@ -2480,7 +2480,7 @@ ran       8 mutants in 560ms · ✓ 5 caught · ✗ 1 missed · ○ 2 not covere
 exit 1
 $$ mutastic baseline --prune /shop
 mutastic: 1 of the baseline's mutants is caught now, and is dropped from .mutastic/baseline.yaml
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 4 copies · 4 workers
 built     8 mutants in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 8 mutants
@@ -2504,7 +2504,7 @@ const PASSING: str = "$$ mutastic run /shop
      Tests  3 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  100.0%  [PASS] Every mutant was caught.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2515,7 +2515,7 @@ $$ mutastic run --threshold=100 --format=agent /shop
 mutastic: PASS · score 100.0% (threshold 100) · 0 missed, 0 not covered, 6 caught of 6 mutants
 vs last run: 100.0% → 100.0% (same code)
 reports: /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -2531,7 +2531,7 @@ $$ mutastic run --only=mde5b074d /shop
      Tests  3 on blood 0.0.26 · 1 worker
 
  [CAUGHT] mde5b074d is caught by shop.tests.edge
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 1 mutant
@@ -2543,28 +2543,28 @@ mutastic: m14ac0384 is caught by shop.tests.big
 mutastic: mde5b074d is caught by shop.tests.edge
 mutastic: m657ffe70 is caught by shop.tests.big
 mutastic: m8166b064 is caught by shop.tests.big
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  5 mutants in 4 copies · 4 workers
 built     5 mutants in 280ms · none withdrawn
 coverage  3 tests on blood 0.0.26 in 70ms · 5 mutants
 ran       5 mutants in 490ms · ✓ 5 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 0
 $$ mutastic run --at=shop.blood:1 /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: no mutant on shop.blood:1; there are on 4 and 5. To see them:
   mutastic mutants --at=shop.blood:4-5 /shop
 exit 2
 $$ mutastic run --at=shop.blood:9-12,shop.blood:2 /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: no mutant on shop.blood:9-12,shop.blood:2; there are on 4 and 5. To see them:
   mutastic mutants --at=shop.blood:4-5 /shop
 exit 2
 $$ mutastic run /shop
 mutastic: PASS · no mutants in shop, so nothing was run
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 $$ mutastic run --force-coverage /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  0 mutants in 1 copy · 1 worker
 built     0 mutants in 280ms · none withdrawn
 mutastic: 3 tests fail without any mutant, so mutastic can't judge one:
@@ -2580,23 +2580,23 @@ $$ mutastic run --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"reading\",\"durationMs\":210}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"\"},\"mutants\":0,\"killed\":0,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":null,\"threshold\":80,\"passed\":true,\"coveredScore\":null,\"tests\":0,\"workers\":0,\"workersStarted\":0,\"coverageMs\":0,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":0,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 $$ mutastic run --at=shop.blood:1 /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: no mutant on shop.blood:1; there are none in shop.blood
 exit 2
 "
 test "passing" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } { assert passing_said()? == PASSING } }
 
 const REFUSED: str = "$$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 mutastic: mutastic builds and tests with blood, which isn't on the PATH. To install it:
   https://github.com/anomalyco/blood#install
 exit 2
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 mutastic: shop doesn't compile as it is, before any mutant is in it:
 blood fell over
@@ -2604,7 +2604,7 @@ Fix it, and check it compiles:
   blood check
 exit 2
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  8 mutants in 4 copies · 4 workers
 mutastic: shop doesn't compile as it is, before any mutant is in it:
 [check] rejected no_operator: the toy has no * (wide) at shop.blood:8:1 (expr 0)
@@ -2615,7 +2615,7 @@ Fix it, and check it compiles:
   blood check
 exit 2
 $$ mutastic run --exclude-tests=shop.tests /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: every test of the package is left out, so there's nothing to judge its mutants by: shop.tests
@@ -2664,7 +2664,7 @@ $$ mutastic run --exclude-tests=shop.tests.smal /shop
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
   Left out  shop.tests.smal (--exclude-tests) (no such test: did you mean shop.tests.small?)
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: left out nothing: shop.tests.smal names no test of shop. There's one called shop.tests.small.
@@ -2680,7 +2680,7 @@ $$ mutastic run --only=mde5b074d,x /shop
 mutastic: --only takes a mutant's id, an m and eight hex digits as a run prints them, not x
 exit 2
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: no test of the package ran, so there's nothing to judge its mutants by.
@@ -2688,14 +2688,14 @@ Add one in a *_tests.blood file, and check it runs:
   blood test
 exit 2
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 6 mutants
 mutastic: 1 test ran and passed in shop, but reached none of its code with mutants, so a score would measure nothing: every mutant would read as reached by no test. Write a test that calls this code
 exit 2
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: shop.tests.wrong fails without any mutant, so mutastic can't judge one.
@@ -2712,7 +2712,7 @@ $$ mutastic run --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"building\",\"durationMs\":210}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"coverage\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-failed\",\"code\":\"red-baseline\",\"message\":\"shop.tests.wrong fails without any mutant, so mutastic can't judge one.\",\"where\":{\"directory\":\"/shop\",\"path\":\"/shop\"},\"help\":[{\"applicability\":\"exact\",\"command\":\"blood test --exact -k shop.tests.wrong\"}],\"exitCode\":3,\"rendered\":\"mutastic: shop.tests.wrong fails without any mutant, so mutastic can't judge one.\\nIt failed: assert failed at shop_tests.blood:3\\nTo run without it until it's fixed, list it under exclude-tests: in mutastic.yaml with a reason, or for this run add --exclude-tests=shop.tests.wrong\\nTo run it alone, in /shop:\\n  blood test --exact -k shop.tests.wrong\\n\"}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: shop.tests.wrong fails without any mutant, so mutastic can't judge one.
@@ -2722,7 +2722,7 @@ To run it alone, in /shop:
   blood test --exact -k shop.tests.wrong
 exit 3
 $$ mutastic run /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: 3 tests fail without any mutant, so mutastic can't judge one:
@@ -2741,7 +2741,7 @@ $$ mutastic run --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"building\",\"durationMs\":210}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"coverage\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-failed\",\"code\":\"tests-timed-out\",\"message\":\"shop.tests.spins fails without any mutant, so mutastic can't judge one.\",\"where\":{\"directory\":\"/shop\",\"path\":\"/shop\"},\"help\":[{\"applicability\":\"exact\",\"command\":\"blood test --exact -k shop.tests.spins\"}],\"exitCode\":3,\"rendered\":\"mutastic: shop.tests.spins fails without any mutant, so mutastic can't judge one.\\nIt timed out.\\nTo run without it until it's fixed, list it under exclude-tests: in mutastic.yaml with a reason, or for this run add --exclude-tests=shop.tests.spins\\nTo run it alone, in /shop:\\n  blood test --exact -k shop.tests.spins\\n\"}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 mutastic: shop.tests.spins fails without any mutant, so mutastic can't judge one.
@@ -2807,7 +2807,7 @@ const HARD_TO_RECORD: str = "$$ mutastic run --format=concise /shop
      Tests  4 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  42.1%  [FAIL] Below the threshold of 80: 11 missed, 0 not covered.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 mutastic: left out shop.tests.lonely: it failed with the other tests and passed alone, so a catch by it would prove nothing
@@ -2859,7 +2859,7 @@ $$ mutastic explain m94f61c10 /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.spare, shop.blood:10:33
     = last run  missed: every covering test still passed
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 mutastic: left out shop.tests.lonely: it failed with the other tests and passed alone, so a catch by it would prove nothing
@@ -2867,7 +2867,7 @@ coverage  4 tests on blood 0.0.26 in 140ms (1 flaky, left out) · 1 mutant
 ran       1 mutant in 210ms · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 0
 $$ mutastic run --format=concise /shop
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 mutastic: shop.tests.far fails without any mutant, so mutastic can't judge one.
@@ -2900,7 +2900,7 @@ const SHARDS: str = "$$ mutastic run --shard=1/2 --format=concise /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/shares/1-of-2/mutation.json · /shop/.blood/mutastic/shares/1-of-2/mutation.html
      Score  70.0%  [FAIL] Below the threshold of 80: 1 missed, 2 not covered.  · 87.5% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  11 mutants in 4 copies · 4 workers
 built     11 mutants in 280ms · 1 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 11 mutants
@@ -2962,7 +2962,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
   start with: assert shop.spare(7) == 14
 <<end mutastic-data 91d68584>>
 hint: `mutastic next --format=agent /shop` (the 2 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  10 mutants in 4 copies · 4 workers
 built     10 mutants in 280ms · 1 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 10 mutants
@@ -3053,7 +3053,7 @@ const SLOW: str = "$$ mutastic run --no-suggestions --workers=1 --operators=defa
      Tests  6 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 20.0s · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 5.0s · 21 mutants
@@ -3088,7 +3088,7 @@ $$ mutastic run --no-suggestions --workers=1 --operators=defaults --operators=-s
      Tests  6 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 20.0s · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 5.0s · 21 mutants
@@ -3154,7 +3154,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
 <<end mutastic-data 1e0265f7>>
 hint: `mutastic run --since=origin/main --operators=defaults,-stream --format=agent /shop` (only the 5 mutants on this branch's changes, of the 19 this run checked in 3m00s)
 hint: `mutastic next --operators=defaults,-stream --format=agent /shop` (the 3 missed mutants one at a time, the one most worth a test first)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 20.0s · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 5.0s · 21 mutants
@@ -3180,7 +3180,7 @@ $$ mutastic run --no-suggestions --workers=1 --operators=defaults --operators=-s
      Tests  6 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 20.0s · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 5.0s · 21 mutants
@@ -3215,7 +3215,7 @@ $$ mutastic run --no-suggestions --workers=1 --operators=defaults --operators=-s
      Tests  6 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  = vs last run (same code)  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 1 copy · 1 worker
 built     21 mutants in 20.0s · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 5.0s · 21 mutants
@@ -3365,7 +3365,7 @@ $$ mutastic run --only=mde5b074d,m657ffe70 --report=json shops/little
 
  [MISSED] mde5b074d is still missed · done when mutastic verify mde5b074d shops/little passes
  [CAUGHT] m657ffe70 is caught by shop.tests.big
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  2 mutants in 2 copies · 2 workers
 built     2 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 2 mutants
@@ -3419,7 +3419,7 @@ $$ mutastic run --at=shop.blood:4 --report=none shops/little
  [MISSED] mde5b074d is still missed · done when mutastic verify mde5b074d shops/little passes
  [CAUGHT] m657ffe70 is caught by shop.tests.big
  [CAUGHT] m8166b064 is caught by shop.tests.big
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  5 mutants in 4 copies · 4 workers
 built     5 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 5 mutants
@@ -3454,7 +3454,7 @@ $$ mutastic run --format=brief --no-suggestions --report=json:out/a.json --repor
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  out/a.json · shops/little/.blood/mutastic/mutation.html · b.sarif
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -3518,7 +3518,7 @@ $$ mutastic run --since /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  80.0%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  5 mutants in 4 copies · 4 workers
 built     5 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 5 mutants
@@ -3552,7 +3552,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data cd793844>>
 hint: `mutastic explain mde5b074d /shop` (why no test catches it; then mutastic verify mde5b074d /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  5 mutants in 4 copies · 4 workers
 built     5 mutants in 280ms · none withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 5 mutants
@@ -3564,14 +3564,14 @@ mutastic: git doesn't know nope, or it shares no commit with HEAD. Name a branch
 exit 2
 $$ mutastic run --since=main /shop
 mutastic: PASS · no mutants on the lines changed, so nothing was run
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 $$ mutastic run --since --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"reading\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"reading\",\"durationMs\":210}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"\"},\"mutants\":0,\"killed\":0,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":null,\"threshold\":80,\"passed\":true,\"coveredScore\":null,\"tests\":0,\"workers\":0,\"workersStarted\":0,\"coverageMs\":0,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":0,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 exit 0
 $$ mutastic run --since --format=concise /shop
 
@@ -3597,7 +3597,7 @@ $$ mutastic run --since --format=concise /shop
      Tests  6 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  68.4%  [FAIL] Below the threshold of 80: 3 missed, 3 not covered.  · 81.3% where tests reach
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  21 mutants in 4 copies · 4 workers
 built     21 mutants in 280ms · 2 withdrawn
 coverage  6 tests on blood 0.0.26 in 70ms · 21 mutants
@@ -3790,7 +3790,7 @@ test "hook" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test
 
 const GATE_BACKLOG: str = "$$ mutastic baseline /shop
 mutastic: 1 mutant no test catches is in .mutastic/baseline.yaml: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -3831,7 +3831,7 @@ const WORKSPACE: str = "$$ mutastic run --format=concise /w/apps/shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /w/apps/shop/.blood/mutastic/mutation.json · /w/apps/shop/.blood/mutastic/mutation.html
      Score  100.0%  [PASS] Every mutant was caught.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  5 mutants in 4 copies · 4 workers
 built     5 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 5 mutants
@@ -3854,7 +3854,7 @@ $$ mutastic run --report=sarif --format=concise /w/core
      Tests  1 on blood 0.0.26 · 3 workers
    Reports  /w/core/.blood/mutastic/mutation.sarif
      Score  33.3%  [FAIL] Below the threshold of 80: 2 missed, 0 not covered.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  3 mutants in 3 copies · 3 workers
 built     3 mutants in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 3 mutants
@@ -3880,7 +3880,7 @@ $$ mutastic run --format=concise /w/core
    Reports  /w/core/.blood/mutastic/mutation.json · /w/core/.blood/mutastic/mutation.html
      Score  33.3%  [FAIL] Below the threshold of 80: 2 missed, 0 not covered.  = vs last run (same code)
 ::warning file=core/core.blood,line=3,title=mutastic%3A missed m4a0113d7::no test checks `many()` at `n == 10`
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  3 mutants in 3 copies · 3 workers
 built     3 mutants in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 3 mutants
@@ -3905,7 +3905,7 @@ $$ mutastic run --format=concise /w/core
      Tests  1 on blood 0.0.26 · 3 workers
    Reports  /w/core/.blood/mutastic/mutation.json · /w/core/.blood/mutastic/mutation.html
      Score  33.3%  [FAIL] Below the threshold of 80: 2 missed, 0 not covered.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  3 mutants in 3 copies · 3 workers
 built     3 mutants in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 3 mutants
@@ -3931,7 +3931,7 @@ $$ mutastic run --format=concise /w/core
    Reports  /w/core/.blood/mutastic/mutation.json · /w/core/.blood/mutastic/mutation.html
      Score  33.3%  [FAIL] Below the threshold of 80: 2 missed, 0 not covered.  = vs last run (same code)
 ::warning file=core/core.blood,line=3,title=mutastic%3A missed m4a0113d7::no test checks `many()` at `n == 10`
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  3 mutants in 3 copies · 3 workers
 built     3 mutants in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 3 mutants
@@ -3948,7 +3948,7 @@ exit 1
       \"tool\": {
         \"driver\": {
           \"name\": \"mutastic\",
-          \"version\": \"0.1.0\",
+          \"version\": \"0.1.1\",
           \"informationUri\": \"https://docs.mutastic.io\",
           \"rules\": [
             {
@@ -4134,7 +4134,7 @@ $$ mutastic run --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4233,7 +4233,7 @@ const CONFIGURED: str = "$$ mutastic run /shop
   Left out  shop.tests.down: slow
             shop.tests.gifts: gone (no such test: did you mean shop.tests.gift?)
      Score  30.8%  [FAIL] Below the threshold of 80: 1 missed, 8 not covered.  · 80.0% where tests reach  · 1 test left out
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  15 mutants in 4 copies · 4 workers
 built     15 mutants in 280ms · 2 withdrawn
 mutastic: left out nothing: shop.tests.gifts names no test of shop. There's one called shop.tests.gift.
@@ -4290,7 +4290,7 @@ not covered (no test reaches these lines; fix the missed mutants first):
   start with: assert shop.kind(2) == 2
 <<end mutastic-data cd793844>>
 hint: `mutastic explain m49f8df31 /shop` (why no test catches it; then mutastic verify m49f8df31 /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  15 mutants in 4 copies · 4 workers
 built     15 mutants in 280ms · 2 withdrawn
 mutastic: left out nothing: shop.tests.gifts names no test of shop. There's one called shop.tests.gift.
@@ -4329,7 +4329,7 @@ $$ mutastic run --format=jsonl --workers=1 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m49f8df31\",\"fingerprint\":\"49f8df315e1b34df\",\"status\":\"Survived\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":8,\"column\":31,\"class\":\"shop\",\"method\":\"gift\"},\"mutation\":{\"original\":\"n == 0\",\"replacement\":\"true\",\"description\":\"returns `true` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n == 0 -> true\"}},\"coveredBy\":[\"shop.tests.gift\"],\"inputs\":{\"n\":[0]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"gift with n 1\",\"code\":\"test \\\"gift with n 1\\\" {\\n    assert !shop.gift(1) // today false · with this mutant true\\n}\",\"call\":\"shop.gift(1)\",\"today\":\"false\",\"withMutant\":\"true\"},\"suggestion\":{\"call\":\"shop.gift(1)\",\"parameters\":[\"n\"],\"arguments\":[1],\"receiver\":[],\"today\":\"false\",\"withMutant\":\"true\"},\"testsRun\":1,\"durationMs\":3,\"doneWhen\":\"mutastic verify m49f8df31 /shop passes\",\"reproduce\":\"mutastic run --only=m49f8df31 /shop\",\"ignore\":\"mutastic ignore m49f8df31 --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed m49f8df31: no test checks `gift()` returning `false` here\\n   at shop.blood:8\\n   - pub fn gift(n: u64) -> bool { n == 0 }\\n   + pub fn gift(n: u64) -> bool { true }\\n   operator: mutastic/return-value\\n   covered by: shop.tests.gift; all still pass with the change\\n   evidence: tests reach this return, but none fails when it returns `true`\\n   evidence: inputs seen: n = 0\\n   fix: add a test where `gift()` returns `false` here, and assert it\\n   test to add in shop_tests.blood:\\n     test \\\"gift with n 1\\\" {\\n         assert !shop.gift(1) // today false · with this mutant true\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify m49f8df31 /shop passes\\n   reproduce: mutastic run --only=m49f8df31 /shop\\n   or propose: mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":1050}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":21,\"killed\":4,\"survived\":1,\"timeout\":0,\"noCoverage\":8,\"ignored\":8,\"runtimeError\":0,\"notReached\":0,\"score\":30.8,\"threshold\":80,\"passed\":false,\"coveredScore\":80.0,\"tests\":5,\"workers\":1,\"workersStarted\":1,\"coverageMs\":140,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[{\"test\":\"shop.tests.down\",\"reason\":\"slow\",\"matched\":true,\"maybe\":null},{\"test\":\"shop.tests.gifts\",\"reason\":\"gone\",\"matched\":false,\"maybe\":\"shop.tests.gift\"}],\"previousScore\":23.1,\"sameCodeAsLastRun\":false,\"sameMutasticAsLastRun\":true,\"changedSinceLastRun\":[{\"id\":\"md5abba2b\",\"before\":\"NoCoverage\",\"after\":\"Killed\",\"caughtBy\":\"shop.tests.half\"}],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic explain m49f8df31 /shop\",\"why\":\"why no test catches it; then mutastic verify m49f8df31 /shop once one does\"}],\"durationMs\":2030,\"sleptMs\":0}
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  15 mutants in 1 copy · 1 worker
 built     15 mutants in 280ms · 2 withdrawn
 mutastic: left out nothing: shop.tests.gifts names no test of shop. There's one called shop.tests.gift.
@@ -4404,7 +4404,7 @@ const OWN_OPERATORS: str = "$$ mutastic run /shop
      Tests  1 on blood 0.0.26 · 1 worker
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  0.0%  [FAIL] Below the threshold of 80: 1 missed, 0 not covered.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 1 mutant
@@ -4445,7 +4445,7 @@ $$ mutastic explain mbe99b2dd /shop
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.price, shop.blood:5:31
     = last run  missed: every covering test still passed
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 1 mutant
@@ -4474,7 +4474,7 @@ missed mbe99b2dd: no test takes `price()` over the cap
    or propose: mutastic ignore mbe99b2dd --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data 0d1eae06>>
 mutastic: mbe99b2dd is still missed
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in 1 copy · 1 worker
 built     1 mutant in 280ms · none withdrawn
 coverage  1 test on blood 0.0.26 in 70ms · 1 mutant
@@ -4520,7 +4520,7 @@ const BUILD_ARGUMENTS: str = "$$ mutastic run --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4544,7 +4544,7 @@ $$ mutastic run --format=concise /shop -- --release
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (code changed)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4568,7 +4568,7 @@ $$ mutastic run --format=concise /shop -- --release
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4609,14 +4609,14 @@ Next: 1 of 1 line with missed mutants in shop
    2 tests run it, and none checks it
 
 Then: mutastic next /shop -- --release --trials=9, for the next one
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
 ran       6 mutants in 560ms · ✓ 5 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 1
 $$ mutastic verify m00000000 /shop -- --release
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: m00000000 isn't a mutant of shop. To see them:
   mutastic mutants /shop -- --release
 exit 2
@@ -4639,7 +4639,7 @@ $$ mutastic run --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (code changed)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4663,7 +4663,7 @@ $$ mutastic run --format=concise /shop --
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (code changed)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4678,7 +4678,7 @@ $$ mutastic run /shop
 mutastic: mutastic.yaml line 4: --list can't be passed to blood: blood wouldn't build and run what mutastic tests
 exit 2
 $$ mutastic run /shop -- --bogus
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 mutastic: blood doesn't take what it was given after `--`, in MUTASTIC_BUILD_ARGS or in mutastic.yaml. To see what it takes:
   blood test --help
@@ -4729,7 +4729,7 @@ const COLOURED: str = "$$ mutastic run --color=always --hyperlinks=always /shop
  [2m    Tests[0m  2 on blood 0.0.26[2m · [0m4 workers
  [2m  Reports[0m  ]8;;file:///shop/.blood/mutastic/mutation.json\\/shop/.blood/mutastic/mutation.json]8;;\\[2m · [0m]8;;file:///shop/.blood/mutastic/mutation.html\\/shop/.blood/mutastic/mutation.html]8;;\\
  [2m    Score[0m  [32m[1m83.3%[0m[0m  [42;30;1m PASS [0m [32m1 missed, above the threshold of 80.[0m
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4780,7 +4780,7 @@ $$ mutastic run --vocabulary=classic /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 survived, above the threshold of 80.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4959,7 +4959,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 1 copy · 1 worker
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -4989,7 +4989,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data b18a05de>>
 hint: `mutastic explain mde5b074d /shop` (why no test catches it; then mutastic verify mde5b074d /shop once one does)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 1 copy · 1 worker
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5011,7 +5011,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 1 copy · 1 worker
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5035,7 +5035,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 1 copy · 1 worker
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5071,7 +5071,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-[?2026hmutastic 0.1.0 · reading the Blood package…
+[?2026hmutastic 0.1.1 · reading the Blood package…
 [?7l⠋ reading   the Blood package · 0s[?7h[?2026l[?2026h␍[2Kbuilding  6 mutants in 1 copy · 1 worker
 [?7l⠋ building  blood check and test · 0s[?7h[?2026l[?2026h␍[2Kbuilt     6 mutants in 280ms · none withdrawn
 [?7l⠋ building  blood check and test · 0s[?7h[?2026l[?2026h␍[2Kcoverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5113,7 +5113,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 1 copy · 1 worker
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5137,7 +5137,7 @@ $$ mutastic run --report=none --no-suggestions --workers=1 /shop
   Duration  1.9s (setup 840ms, coverage 70ms, mutants 980ms)
      Tests  2 on blood 0.0.26 · 1 worker
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.  = vs last run (same code)
-[?2026hmutastic 0.1.0 · reading the Blood package…
+[?2026hmutastic 0.1.1 · reading the Blood package…
 ]9;4;3;0\\[?7l⠋ reading   the Blood package · 0s[?7h[?2026l[?2026h␍[2Kbuilding  6 mutants in 1 copy · 1 worker
 ]9;4;3;0\\[?7l⠋ building  blood check and test · 0s[?7h[?2026l[?2026h␍[2Kbuilt     6 mutants in 280ms · none withdrawn
 ]9;4;3;0\\[?7l⠋ building  blood check and test · 0s[?7h[?2026l[?2026h␍[2Kcoverage  2 tests on blood 0.0.26 in 70ms · 6 mutants
@@ -5192,7 +5192,7 @@ $$ mutastic run --format=concise /shop
      Tests  2 on blood 0.0.26 · 4 workers
    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
      Score  83.3%  [PASS] 1 missed, above the threshold of 80.
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  6 mutants in 4 copies · 4 workers
 built     6 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 6 mutants

@@ -62,7 +62,7 @@ You need `blood` 0.0.26 on your PATH, on Linux on x86-64 or macOS on Apple silic
 check it, and unpack it:
 
 ```sh
-version=0.1.0 system=linux-x86_64   # or macos-arm64
+version=0.1.1 system=linux-x86_64   # or macos-arm64
 name=mutastic-blood-$version-$system
 from=https://github.com/mutastic/mutastic-blood/releases/download/v$version
 curl -fsSLO "$from/$name.tar.gz" && curl -fsSLO "$from/SHA256SUMS"
@@ -182,7 +182,7 @@ and Swift editions do:
 
 ## Status
 
-Version 0.1.0, the first, and pre-alpha as Blood is. It's built and tested with Blood 0.0.26, on Linux on
+Version 0.1.1, and pre-alpha as Blood is. It's built and tested with Blood 0.0.26, on Linux on
 x86-64 and macOS on Apple silicon, and a later Blood will likely need a later mutastic. Its words, formats, ids and exit codes are the
 other editions', held to their shared contract. [CHANGELOG.md](CHANGELOG.md) says what each release
 changes.

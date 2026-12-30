@@ -13,7 +13,7 @@ check, and gives the command that proves the gap is closed.
 This is the edition for [Blood](https://github.com/anomalyco/blood). It's written in Blood too.
 
 > **Pre-alpha.** Blood is pre-alpha and changes from release to release, so expect this edition to
-> change with it, and to break. Each release works with one release of Blood: 0.1.0 with Blood
+> change with it, and to break. Each release works with one release of Blood: 0.1.1 with Blood
 > 0.0.26.
 
 ## Start here

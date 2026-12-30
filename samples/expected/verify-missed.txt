@@ -1,5 +1,5 @@
 $ mutastic verify m70d30f81
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  1 mutant in N copies · N workers
 built     1 mutant in N s · none withdrawn
 coverage  3 tests on blood N in N s · 1 mutant
