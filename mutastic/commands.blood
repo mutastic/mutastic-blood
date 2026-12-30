@@ -89,7 +89,7 @@ pub fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
 
 /// The operators an entry of `mutastic.yaml` names; one that names none is said by its line.
 pub fn named_in(entry: str, at: str) -> Vec<str> fails { Failed } {
-    try { operators_of(entry)? } catch { Failed { why, .. } => { fail Failed { code: "config", why: why.replace("--operators has", "$at: mutastic has") } } }
+    operators_from(entry, at)?
 }
 
 /// Half the machine's cores, from 1 to 4: each worker's `blood` uses several itself.
@@ -168,12 +168,9 @@ priv fn some_at(line: Line, run: Run, operators: [str]) needs { std.sys.Fs } fai
 priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 
 /// A test for each missed mutant that one can be found for.
-pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let out: Vec<Suggestion> = []
-    if line.has("--no-suggestions") { return out }
-    let slot = Slot { dir: "${work_dir(run.project)}/copies/0", at: run.project.at.clone(), store: "${work_dir(run.project)}/stores/0" }
-    for r in run.results { if r.status is .Survived && suggest(slot, run.found, r)? is .Some(s) { out.push(s) } }
-    out
+pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    if line.has("--no-suggestions") { return [] }
+    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived })
 }
 
 pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
@@ -285,7 +282,7 @@ priv fn run_command(line: Line) -> u8
         std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
         return 0
     }
-    let found = if shares is .Some(_) { given_tests } else { suggestions(line, went)? }
+    let found = if shares is .Some(_) { given_tests } else { suggestions(line, went) }
     keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
     if format is .Jsonl {
@@ -333,7 +330,7 @@ priv fn explain_command(line: Line) -> u8
     let p = project(line.dir)?
     let style = style_of(line, p.dir())?
     let went = run(by_id(line, p)?)?
-    let with = shown(line, suggestions(line, went)?)
+    let with = shown(line, suggestions(line, went))
     with.style = style
     if format is .Jsonl {
         std.sys.Stdio.write_out("${run_started(went.project, .None)}\n")?
@@ -361,11 +358,7 @@ priv fn next_command(line: Line) -> u8
     let waiting: u64 = 0
     for r in went.results { if r.status is .Survived && has(proposed, went.found.mutants[r.mutant].id) { waiting += 1 } }
     // Only what's shown gets a test looked for.
-    let found: Vec<Suggestion> = []
-    if !line.has("--no-suggestions") {
-        let slot = Slot { dir: "${work_dir(p)}/copies/0", at: p.at.clone(), store: "${work_dir(p)}/stores/0" }
-        for f in spread(all, top) { if suggest(slot, went.found, went.results[f.first])? is .Some(s) { found.push(s) } }
-    }
+    let found: Vec<Suggestion> = if line.has("--no-suggestions") { [] } else { suggest(p, went.workers, went.found, spread(all, top).map { f => went.results[f.first].clone() }) }
     let with = shown(line, move found)
     with.style = style
     if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
@@ -481,7 +474,7 @@ priv fn mutants_command(line: Line) -> u8
         wanted.measure = true
         let _ = run(wanted)?
         if read_times(p)? is .Some(t) {
-            for set in ["defaults", "stronger", "all"] { let (these, _) = read_package(p, operators_of(set)?)?; estimates.push(t.whole_set(set, these)) }
+            for set in SETS { let (these, _) = read_package(p, operators_of(set)?)?; estimates.push(t.whole_set(set, these)) }
         }
     } else if line.has("--operators") {
         estimates.push(match read_times(p)? {

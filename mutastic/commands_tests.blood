@@ -81,7 +81,7 @@ test "mutants lists them, those of a line, and those the project's operators cho
         std.sys.Fs.write("/w/apps/shop/mutastic.yaml", std.bytes.of_str("extends: ../../mutastic.yaml\nrules:\n  - skip: shop.price\n    reason: old\n"))?
         assert says(["mutants", "/w/apps/shop"])?.contains("user: old (rule `skip: shop.price`)")
         std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("operators:\n  - mutastic/bondary\n"))?
-        assert says(["mutants", "/w/apps/shop"])?.starts_with("config: /w/mutastic.yaml line 2: mutastic has no operator mutastic/bondary. There's one called mutastic/boundary.")
+        assert says(["mutants", "/w/apps/shop"])?.starts_with("config: /w/mutastic.yaml line 2: mutastic/bondary isn't an operator mutastic has. There's one called mutastic/boundary.")
         std.sys.Fs.write("/w/mutastic.yaml", std.bytes.of_str("extends: apps/shop/mutastic.yaml\n"))?
         assert says(["mutants", "/w/apps/shop"])?.starts_with("config: extends: goes round in a loop: ")
         std.sys.Fs.remove("/w/mutastic.yaml")?

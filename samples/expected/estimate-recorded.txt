@@ -4,17 +4,32 @@ mecf765b9 pricing.blood:13:8 mutastic/remove-conditional total >= 100 is always 
 m70d30f81 pricing.blood:13:14 mutastic/boundary >= becomes > in pricing.Pricing.discount
 m910f6a02 pricing.blood:13:14 mutastic/comparison >= becomes == in pricing.Pricing.discount
 ma56ba3eb pricing.blood:13:14 mutastic/other-comparison >= becomes < in pricing.Pricing.discount
+m04cce464 pricing.blood:13:14 mutastic/other-comparison >= becomes <= in pricing.Pricing.discount
+ma2eaf041 pricing.blood:13:14 mutastic/other-comparison >= becomes != in pricing.Pricing.discount
+m980df826 pricing.blood:13:17 mutastic/constant-value 100 becomes 101 in pricing.Pricing.discount
+md16ed730 pricing.blood:13:17 mutastic/constant-value 100 becomes 99 in pricing.Pricing.discount
+m3bcfb9c3 pricing.blood:13:17 mutastic/constant-value 100 becomes 0 in pricing.Pricing.discount
+mdd4b4475 pricing.blood:13:17 mutastic/constant-value 100 becomes 1 in pricing.Pricing.discount
 m5d11f312 pricing.blood:14:16 mutastic/return-value returns 0 instead in pricing.Pricing.discount
+ma2c9e3a3 pricing.blood:14:16 mutastic/keep-operand total / 10 becomes total in pricing.Pricing.discount
 m3c1970ad pricing.blood:14:22 mutastic/math / becomes * in pricing.Pricing.discount
+m1c3edc78 pricing.blood:14:22 mutastic/other-arithmetic / becomes + in pricing.Pricing.discount
+m14ae3d4c pricing.blood:14:22 mutastic/other-arithmetic / becomes - in pricing.Pricing.discount
 m40ff20ce pricing.blood:14:22 mutastic/other-arithmetic / becomes % in pricing.Pricing.discount
+me73f241e pricing.blood:14:24 mutastic/constant-value 10 becomes 11 in pricing.Pricing.discount
+m32f4b980 pricing.blood:14:24 mutastic/constant-value 10 becomes 9 in pricing.Pricing.discount
+m3f4cc3d8 pricing.blood:14:24 mutastic/constant-value 10 becomes 0 in pricing.Pricing.discount
+m85135234 pricing.blood:14:24 mutastic/constant-value 10 becomes 1 in pricing.Pricing.discount
 m1a8e3416 pricing.blood:16:5 mutastic/return-value returns 1 instead in pricing.Pricing.discount
 mf41ca1b3 pricing.blood:21:8 mutastic/remove-conditional total < p.free_shipping_from is always true in pricing.Pricing.shipping
 md73f2c6c pricing.blood:21:8 mutastic/remove-conditional total < p.free_shipping_from is always false in pricing.Pricing.shipping
 m22501bb0 pricing.blood:21:14 mutastic/boundary < becomes <= in pricing.Pricing.shipping
 mc641800d pricing.blood:21:14 mutastic/comparison < becomes != in pricing.Pricing.shipping
 m10f1272f pricing.blood:21:14 mutastic/other-comparison < becomes >= in pricing.Pricing.shipping
+m1fe5d92e pricing.blood:21:14 mutastic/other-comparison < becomes > in pricing.Pricing.shipping
+m3574312e pricing.blood:21:14 mutastic/other-comparison < becomes == in pricing.Pricing.shipping
 mf22e4b5a pricing.blood:22:16 mutastic/return-value returns 0 instead in pricing.Pricing.shipping
 m6759fd58 pricing.blood:24:5 mutastic/return-value returns 1 instead in pricing.Pricing.shipping
-estimate: 5 more mutants than defaults, up to N more of tests, from the run of DATE
-16 mutants
+estimate: 20 more mutants than defaults, up to N more of tests, from the run of DATE
+31 mutants
 exit 0

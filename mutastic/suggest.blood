@@ -64,23 +64,81 @@ priv fn answers(slot: Slot, calls: [str]) -> Vec<str> needs { std.sys.Fs, std.sy
     out.map { a => if a.starts_with(": ") { a[2..].clone() } else { a.clone() } }
 }
 
-pub fn suggest(slot: Slot, found: Found, r: Result_) -> Option<Suggestion> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let m = found.mutants[r.mutant]
+/// The calls to try for a missed mutant, and the numbers each passes.
+struct Tries { of: Result_, numbers: Vec<Parameter>, tried: Vec<Vec<Num>>, calls: Vec<str> }
+
+priv fn tries(found: Found, r: Result_) -> Option<Tries> {
     let f = found.function_of(r.mutant)
     let .Some((on, numbers)) = call_of(found, f) else { return .None }
-    let file = found.file_of(r.mutant)
     let tried: Vec<Vec<Num>> = [[]]
-    let near = values_near(file.text.lines()[m.line - 1].clone(), r.inputs)
+    let near = values_near(found.file_of(r.mutant).text.lines()[found.mutants[r.mutant].line - 1].clone(), r.inputs)
     for p in numbers {
         let more: Vec<Vec<Num>> = []
         for t in tried { for n in near { if n.fits(p.ty) && more.len() < 200 { let v = t.clone(); v.push(n); more.push(v) } } }
         tried = more
     }
     let calls = tried.map { v => "$on(${std.text.join(v.map { n => n.text() }, ", ")})" }
-    let today = answers(slot, calls)?
-    slot.write(file.path, edited(file.text, edits_for(found, [r.mutant], f.file)))?
-    let mutated = answers(slot, calls)?
-    slot.write(file.path, file.text)?
+    .Some(Tries { of: r.clone(), numbers, tried, calls })
+}
+
+/// What the calls answer with the mutant in.
+priv fn of_mutant(s: Slot, found: Found, t: Tries) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let file = found.file_of(t.of.mutant)
+    s.write(file.path, edited(file.text, edits_for(found, [t.of.mutant], found.function_of(t.of.mutant).file)))?
+    let said = answers(s, t.calls)?
+    s.write(file.path, file.text)?
+    said
+}
+
+/// A test for each of `missed` that one can be found for, in their order. Each worker's copy asks
+/// for some; mutants tried with the same calls share what the code answers today.
+pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let asked: Vec<Tries> = []
+    for r in missed { if tries(found, r) is .Some(t) { asked.push(t) } }
+    // Each distinct list of calls of the code as it is, then each mutant's own.
+    let plain: Vec<Vec<str>> = []
+    let plain_of: Vec<u64> = []
+    let seen: Map<str, u64> = Map.new()
+    for t in asked {
+        let key = std.text.join(t.calls, "\n")
+        let at = seen.lookup(key) ?? plain.len()
+        if at == plain.len() { plain.push(t.calls.clone()); seen.insert(key, at) }
+        plain_of.push(at)
+    }
+    let next = std.sync.Atomic.new(0u64)
+    let slots: Vec<Slot> = []
+    let jobs = plain.len() + asked.len()
+    for i in 0..std.num.min(std.num.max(1, workers), jobs) { slots.push(Slot { dir: "${work_dir(p)}/copies/$i", at: p.at.clone(), store: "${work_dir(p)}/stores/$i" }) }
+    let said = std.tasks.par_map_dynamic(slots, 1) { s =>
+        let out: Vec<(u64, Vec<str>)> = []
+        loop {
+            let n = next.fetch_add(1, .Relaxed)
+            if n >= jobs { break }
+            // A copy that couldn't be written, or put back, is asked nothing more.
+            match try { if n < plain.len() { answers(s, plain[n])? } else { of_mutant(s, found, asked[n - plain.len()])? } } {
+                .Ok(a) => out.push((n, a))
+                .Err(_) => break
+            }
+        }
+        out
+    }
+    let answered: Map<u64, Vec<str>> = Map.new()
+    for part in said { for a in part { answered.insert(a.0, a.1.clone()) } }
+    let out: Vec<Suggestion> = []
+    for i in 0..asked.len() {
+        let .Some(today) = answered.lookup(plain_of[i]) else { continue }
+        let .Some(mutated) = answered.lookup(plain.len() + i) else { continue }
+        if told_apart(found, asked[i], today, mutated) is .Some(s) { out.push(s) }
+    }
+    out
+}
+
+/// The test of the first call that the code answers one way today, and the mutant another.
+priv fn told_apart(found: Found, t: Tries, today: Vec<str>, mutated: Vec<str>) -> Option<Suggestion> {
+    let r = t.of
+    let m = found.mutants[r.mutant]
+    let f = found.function_of(r.mutant)
+    let (numbers, tried, calls) = (t.numbers.clone(), t.tried.clone(), t.calls.clone())
     for i in 0..today.len() {
         let other = if i < mutated.len() { mutated[i].clone() } else { "traps" }
         if other == today[i] { continue }

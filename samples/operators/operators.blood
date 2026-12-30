@@ -1,0 +1,76 @@
+namespace operators
+
+pub enum Refused { Empty { why: str }, TooMany }
+@derive(Default) pub struct Settings { volume: u64 = 3, muted: bool = false }
+pub enum Zone { Near, Far, Abroad, Other { code: u64 } }
+
+pub fn line_total(price: u64, quantity: u64) -> u64 { price * quantity }
+pub fn with_fee(price: u64, fee: u64) -> u64 { price + fee }
+pub fn postage(kilos: u64) -> u64 { 2 + kilos * 3 }
+pub fn average(a: u64, b: u64) -> u64 { (a + b) / 2 }
+pub fn reversed(balance: i64) -> i64 { -balance }
+pub fn has_flag(flags: u8, flag: u8) -> bool { flags & flag != 0 }
+pub fn doubled(n: u64) -> u64 { n << 1 }
+pub fn add_points(points: u64, more: u64) -> u64 fails { std.Overflow } { points.checked_add(more)? }
+pub fn add_or_most(points: u64, more: u64) -> u64 { points.checked_add(more) ?? std.u64.MAX }
+pub fn capped(points: u64, more: u64) -> u64 { points.saturating_add(more) }
+pub fn slide(steps: i64, count: i64) -> i64 { std.i64.rem_floor(steps, count) }
+pub fn quantity(text: str) -> u64 fails { std.Malformed, std.Overflow, Refused } {
+    if text.is_empty() { fail .Empty { why: "no quantity given" } }
+    let n = std.num.parse_u64(text.trim())?
+    if n > 100 { fail Refused.TooMany }
+    n
+}
+pub fn valid_code(code: str) -> bool { code.len() == 6 && code.starts_with("A") }
+pub fn muted(settings: Settings) -> Settings { Settings { volume: 0, muted: true, ..settings } }
+pub fn first_or(xs: [u64], other: Option<u64>) -> u64 {
+    let .Some(d) = other else { return 0 }
+    for x in xs {
+        if x == 0 { continue }
+        if x > 50 { break }
+        d = x
+    }
+    d
+}
+pub fn sum_to(n: u64) -> u64 {
+    let out: u64 = 0
+    for i in 0..n { out += i }
+    out
+}
+pub fn head(s: str) -> str { s[0..1].clone() }
+pub fn escaped(text: str) -> str { text.replace("<", "&lt;") }
+pub fn page(comment: str, bold: bool) -> str { let t = escaped(comment); if bold { "<b>$t</b>" } else { t } }
+pub fn between(n: u64, low: u64, high: u64) -> bool { low <= n && n < high }
+pub fn percent(n: u64) -> bool { between(n, 0, 101) }
+pub fn days(zone: Zone) -> u64 {
+    match zone {
+        .Near => 1
+        .Far | .Abroad => 4
+        .Other { code } if code > 3 => 6
+        _ => 7
+    }
+}
+pub fn extension(name: str) -> str {
+    let at = name.rfind(".") ?? 0
+    name[at..].clone()
+}
+pub fn newest(xs: Vec<u64>) -> Vec<u64> {
+    let out = xs.filter { x => x > 0 }
+    out.sort_by { (a: u64, b: u64) -> Ordering => b.cmp(a) }
+    out
+}
+pub fn any_late(xs: [u64]) -> bool { xs.any { x => x > 30 } }
+pub fn ages(found: Map<str, u64>, name: str) -> u64 {
+    let age = found.lookup(name).filter { a => a < 150 }
+    if age.is_none() { return 0 }
+    age ?? 18
+}
+pub fn known(o: Option<u64>) -> bool { o is .Some(_) }
+pub fn joined(a: str, b: str) -> str { std.text.join([a.clone(), b.clone()], ", ") }
+pub fn shown(label: Option<str>) -> str { let l = label.clone() ?? "none"; l }
+pub fn boxed(n: u64) -> u64 { let o: Option<u64> = .Some(n); o ?? 5 }
+pub fn queue_next(mut q: std.VecDeque<u64>) -> Option<u64> { q.pop_front() }
+pub fn far(a: f64) -> f64 { std.f64.floor(a) + a.abs() }
+pub fn mixed(a: u64, b: u64, c: u64) -> u64 { c - a * b - (a + b) * 2 }
+pub fn both(a: bool, b: bool, c: bool) -> bool { a && b && c }
+pub fn made() -> Settings { let s = Settings { muted: true }; s }

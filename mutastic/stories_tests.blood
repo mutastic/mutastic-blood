@@ -557,7 +557,7 @@ test-times.tsv
 *
 kind	run
 at	1970-01-01T00:00:00Z
-operators	library/swap-math,library/swap-string,mutastic/boundary,mutastic/logical-connector,mutastic/math,mutastic/remove-assignment,mutastic/remove-conditional,mutastic/remove-discarded-call,mutastic/remove-void-call,mutastic/return-value,stream/remove-stage,stream/swap-match
+operators	library/swap-math,library/swap-string,mutastic/boundary,mutastic/logical-connector,mutastic/math,mutastic/remove-assignment,mutastic/remove-conditional,mutastic/remove-discarded-call,mutastic/remove-void-call,mutastic/return-value,mutastic/unwrap-try,stream/remove-stage,stream/swap-match
 code	4d42d257e6c7c7c3
 base	m039a0387
 base	m14ac0384
@@ -581,34 +581,96 @@ base	me73790c7
 base	me7dbcff3
 base	mf4ba736f
 site	m039a0387	21
+site	m0a953dde	0
+site	m0b21ee7a	21
+site	m0bdda20e	6
+site	m11fd7411	3
+site	m1418c563	21
 site	m14ac0384	3
+site	m191bbd4c	0
+site	m1aba64da	3
+site	m1e55a001	21
 site	m200153f1	5
 site	m21a04df3	3
+site	m2220fd95	21
+site	m23052b67	2
+site	m23c666b6	21
+site	m23deef42	3
+site	m25de030e	21
+site	m2924e6c9	3
+site	m2b772f41	0
+site	m33029ce9	21
 site	m3bec5458	6
-site	m49f6953f	0
+site	m413955ce	2
+site	m44369001	21
+site	m48c2c24a	6
 site	m49f8df31	3
+site	m4ad0ea14	21
+site	m4b42316d	21
 site	m52902251	3
+site	m54b2caf6	3
+site	m598c0712	5
+site	m59a4e272	5
 site	m5c18b222	5
+site	m5c197d77	4
+site	m5c35fa8a	2
+site	m5f1a37cd	21
+site	m5fd9bfee	3
+site	m6078179f	3
 site	m62994dc7	3
 site	m657ffe70	2
 site	m697e9d50	5
 site	m6a6e77ec	21
 site	m6b773590	5
+site	m79285f6d	2
+site	m79ed4749	0
+site	m7d26bbeb	5
 site	m8166b064	2
 site	m825c0a43	3
+site	m833f9a45	6
 site	m8401692f	3
+site	m84446417	2
+site	m8550f83d	21
+site	m85a6ed95	3
+site	m86320967	4
 site	m886486ea	0
+site	m8f66f855	0
+site	m9335965e	5
 site	m94f61c10	0
+site	m968d2c11	21
+site	m98930d8a	5
 site	m9b52946a	5
+site	m9d5741bc	4
+site	ma03b9328	0
+site	ma11af168	21
+site	ma2368757	4
 site	ma246cee7	4
 site	ma506b20a	1
+site	ma6565a6e	0
+site	ma8a19671	2
 site	mbc076d74	5
+site	mc0341f3b	21
+site	mc565cec4	4
+site	mc57213fd	21
+site	mc7546f17	3
+site	mc88cbc97	3
+site	mcfdec5e6	21
 site	md5abba2b	4
+site	md90b364a	21
+site	mdb561951	21
 site	mde5b074d	3
 site	mde67669c	4
+site	me4079ed5	0
+site	me4b87c38	5
+site	me638c481	21
 site	me73790c7	0
 site	me7dbcff3	5
+site	me9223fd5	3
+site	mecc32509	5
 site	mf4ba736f	21
+site	mf53157c3	6
+site	mf75ce2ce	5
+site	mfaec16d5	4
 "
 test "run" { provide { std.sys.MemFs } { assert run_said()? == RUN } }
 
@@ -895,7 +957,7 @@ $$ mutastic explain mde5b074d --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mde5b074d\",\"fingerprint\":\"de5b074dda06d4ce\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":10,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\"}},\"coveredBy\":[\"shop.tests.small\",\"shop.tests.big\"],\"inputs\":{\"n\":[3,20]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"price at the edge, n 10\",\"code\":\"test \\\"price at the edge, n 10\\\" {\\n    assert shop.price(10) == 9 // today 9 · with this mutant 10\\n}\",\"call\":\"shop.price(10)\",\"today\":\"9\",\"withMutant\":\"10\"},\"suggestion\":{\"call\":\"shop.price(10)\",\"parameters\":[\"n\"],\"arguments\":[10],\"receiver\":[],\"today\":\"9\",\"withMutant\":\"10\"},\"testsRun\":2,\"durationMs\":3,\"doneWhen\":\"mutastic verify mde5b074d /shop passes\",\"reproduce\":\"mutastic run --only=mde5b074d /shop\",\"ignore\":\"mutastic ignore mde5b074d --reason=\\\"<why>\\\" /shop\",\"propose\":\"mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\",\"rendered\":\"missed mde5b074d: no test checks `price()` at `n == 10`\\n   at shop.blood:4\\n   - if n >= 10 { return n - 1 }\\n   + if n > 10 { return n - 1 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small, shop.tests.big; all still pass with the change\\n   evidence: every test calls `price()` away from the boundary\\n   evidence: inputs seen: 3, 20 (none is 10)\\n   fix: test `price()` with `n = 10` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"price at the edge, n 10\\\" {\\n         assert shop.price(10) == 9 // today 9 · with this mutant 10\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify mde5b074d /shop passes\\n   reproduce: mutastic run --only=mde5b074d /shop\\n   or propose: mutastic ignore mde5b074d --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" /shop\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":1,\"killed\":0,\"survived\":1,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":0.0,\"threshold\":80,\"passed\":false,\"only\":\"mde5b074d\",\"coveredScore\":0.0,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":490}
-{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"mde5b074d\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\",\"original\":\"n >= 10\",\"replacement\":\"n > 10\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/boundary\",\"description\":\"`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.\"},\"fingerprint\":\"de5b074dda06d4ce\",\"idDescription\":\"mde5b074d: `m` and the first 8 hex digits of its fingerprint, de5b074dda06d4ce, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":1,\"method\":\"shop.price\",\"description\":\"`n >= 10` in shop.price, line 4, column 10\"},\"lastRun\":{\"status\":\"Survived\",\"description\":\"missed: every covering test still passed\"}}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"mde5b074d\",\"applied\":{\"level\":\"source\",\"text\":\"n >= 10 -> n > 10\",\"original\":\"n >= 10\",\"replacement\":\"n > 10\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/boundary\",\"description\":\"`<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.\"},\"fingerprint\":\"de5b074dda06d4ce\",\"idDescription\":\"mde5b074d: `m` and the first 8 hex digits of its fingerprint, de5b074dda06d4ce, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":2,\"method\":\"shop.price\",\"description\":\"`n >= 10` in shop.price, line 4, column 10\"},\"lastRun\":{\"status\":\"Survived\",\"description\":\"missed: every covering test still passed\"}}
 mutastic: 1 mutant to run in shop
 mutastic: 6 tests pass; what they reach was recorded in 0 s
 exit 0
@@ -903,7 +965,7 @@ $$ mutastic explain m657ffe70 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m657ffe70\",\"fingerprint\":\"657ffe706084ac31\",\"status\":\"Killed\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":25,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"n - 1\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n - 1 -> 0\"}},\"coveredBy\":[\"shop.tests.big\"],\"caughtBy\":\"shop.tests.big\",\"caughtWith\":\"assertion\",\"failureOrigin\":\"assertion\",\"inputs\":{\"n\":[20]},\"testsRun\":1,\"durationMs\":3}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":1,\"killed\":1,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":0,\"runtimeError\":0,\"notReached\":0,\"score\":100.0,\"threshold\":80,\"passed\":true,\"only\":\"m657ffe70\",\"coveredScore\":100.0,\"tests\":6,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":490}
-{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"m657ffe70\",\"applied\":{\"level\":\"source\",\"text\":\"n - 1 -> 0\",\"original\":\"n - 1\",\"replacement\":\"0\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/return-value\",\"description\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"fingerprint\":\"657ffe706084ac31\",\"idDescription\":\"m657ffe70: `m` and the first 8 hex digits of its fingerprint, 657ffe706084ac31, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":2,\"method\":\"shop.price\",\"description\":\"`n - 1` in shop.price, line 4, column 25\"},\"lastRun\":{\"status\":\"Killed\",\"description\":\"caught by shop.tests.big (assertion)\"}}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"m657ffe70\",\"applied\":{\"level\":\"source\",\"text\":\"n - 1 -> 0\",\"original\":\"n - 1\",\"replacement\":\"0\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/return-value\",\"description\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"fingerprint\":\"657ffe706084ac31\",\"idDescription\":\"m657ffe70: `m` and the first 8 hex digits of its fingerprint, 657ffe706084ac31, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":4,\"method\":\"shop.price\",\"description\":\"`n - 1` in shop.price, line 4, column 25\"},\"lastRun\":{\"status\":\"Killed\",\"description\":\"caught by shop.tests.big (assertion)\"}}
 mutastic: 1 mutant to run in shop
 mutastic: 6 tests pass; what they reach was recorded in 0 s
 exit 0
@@ -2300,11 +2362,23 @@ m14ac0384 shop.blood:4:8 mutastic/remove-conditional n >= 10 is always false in 
 mde5b074d shop.blood:4:10 mutastic/boundary >= becomes > in shop.price
 m825c0a43 shop.blood:4:10 mutastic/comparison >= becomes == in shop.price
 m52902251 shop.blood:4:10 mutastic/other-comparison >= becomes < in shop.price
+m23deef42 shop.blood:4:10 mutastic/other-comparison >= becomes <= in shop.price
+m11fd7411 shop.blood:4:10 mutastic/other-comparison >= becomes != in shop.price
+m2924e6c9 shop.blood:4:13 mutastic/constant-value 10 becomes 11 in shop.price
+m54b2caf6 shop.blood:4:13 mutastic/constant-value 10 becomes 9 in shop.price
+m6078179f shop.blood:4:13 mutastic/constant-value 10 becomes 0 in shop.price
+me9223fd5 shop.blood:4:13 mutastic/constant-value 10 becomes 1 in shop.price
 m657ffe70 shop.blood:4:25 mutastic/return-value returns 0 instead in shop.price
+m413955ce shop.blood:4:25 mutastic/keep-operand n - 1 becomes n in shop.price
 m8166b064 shop.blood:4:27 mutastic/math - becomes + in shop.price
+m84446417 shop.blood:4:27 mutastic/other-arithmetic - becomes * in shop.price
+ma8a19671 shop.blood:4:27 mutastic/other-arithmetic - becomes / in shop.price
+m79285f6d shop.blood:4:27 mutastic/other-arithmetic - becomes % in shop.price
+m5c35fa8a shop.blood:4:29 mutastic/constant-value 1 becomes 2 in shop.price
+m23052b67 shop.blood:4:29 mutastic/constant-value 1 becomes 0 in shop.price
 ma506b20a shop.blood:5:5 mutastic/return-value returns 0 instead in shop.price
 no estimate: no run is recorded here yet; run once to get estimates, or add --estimate
-8 mutants
+20 mutants
 exit 0
 $$ mutastic mutants --estimate /shop
 m62994dc7 shop.blood:4:8 mutastic/remove-conditional n >= 10 is always true in shop.price
@@ -2314,8 +2388,9 @@ m657ffe70 shop.blood:4:25 mutastic/return-value returns 0 instead in shop.price
 m8166b064 shop.blood:4:27 mutastic/math - becomes + in shop.price
 ma506b20a shop.blood:5:5 mutastic/return-value returns 0 instead in shop.price
 estimate: defaults, 6 mutants, up to 14ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
-estimate: stronger, 8 mutants, up to 20ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
-estimate: all, 8 mutants, up to 20ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
+estimate: stronger, 20 mutants, up to 50ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
+estimate: extended, 22 mutants, up to 56ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
+estimate: all, 22 mutants, up to 56ms of tests, from the coverage pass of 1 Jan 1970 00:00 UTC
 6 mutants
 mutastic: 2 tests pass; what they reach was recorded in 0 s
 exit 0
@@ -2338,16 +2413,30 @@ mutastic: 6 mutants to run in shop
 mutastic: 2 tests pass; what they reach was recorded in 0 s
 exit 0
 $$ mutastic mutants --operators=all /shop
+md90b364a shop.blood:3:8 mutastic/replace-body price() only returns 0 in shop.price
+m2220fd95 shop.blood:3:14 mutastic/default-parameter n is 0 from the start of price() in shop.price
 m62994dc7 shop.blood:4:8 mutastic/remove-conditional n >= 10 is always true in shop.price
 m14ac0384 shop.blood:4:8 mutastic/remove-conditional n >= 10 is always false in shop.price
 mde5b074d shop.blood:4:10 mutastic/boundary >= becomes > in shop.price
 m825c0a43 shop.blood:4:10 mutastic/comparison >= becomes == in shop.price
 m52902251 shop.blood:4:10 mutastic/other-comparison >= becomes < in shop.price
+m23deef42 shop.blood:4:10 mutastic/other-comparison >= becomes <= in shop.price
+m11fd7411 shop.blood:4:10 mutastic/other-comparison >= becomes != in shop.price
+m2924e6c9 shop.blood:4:13 mutastic/constant-value 10 becomes 11 in shop.price
+m54b2caf6 shop.blood:4:13 mutastic/constant-value 10 becomes 9 in shop.price
+m6078179f shop.blood:4:13 mutastic/constant-value 10 becomes 0 in shop.price
+me9223fd5 shop.blood:4:13 mutastic/constant-value 10 becomes 1 in shop.price
 m657ffe70 shop.blood:4:25 mutastic/return-value returns 0 instead in shop.price
+m413955ce shop.blood:4:25 mutastic/keep-operand n - 1 becomes n in shop.price
 m8166b064 shop.blood:4:27 mutastic/math - becomes + in shop.price
+m84446417 shop.blood:4:27 mutastic/other-arithmetic - becomes * in shop.price
+ma8a19671 shop.blood:4:27 mutastic/other-arithmetic - becomes / in shop.price
+m79285f6d shop.blood:4:27 mutastic/other-arithmetic - becomes % in shop.price
+m5c35fa8a shop.blood:4:29 mutastic/constant-value 1 becomes 2 in shop.price
+m23052b67 shop.blood:4:29 mutastic/constant-value 1 becomes 0 in shop.price
 ma506b20a shop.blood:5:5 mutastic/return-value returns 0 instead in shop.price
-estimate: 2 more mutants than defaults, up to 6ms more of tests, from the run of 1 Jan 1970 00:00 UTC
-8 mutants
+estimate: 16 more mutants than defaults, up to 42ms more of tests, from the run of 1 Jan 1970 00:00 UTC
+22 mutants
 exit 0
 $$ mutastic mutants /shop
 m62994dc7 shop.blood:4:8 mutastic/remove-conditional n >= 10 is always true in shop.price

@@ -219,6 +219,7 @@ test "a workflow command escapes what would end it" {
 test "every operator says what it does, and what a miss means" {
     for o in mutastic.DEFAULTS { assert mutastic.explains(o).contains(" A miss means ") }
     for o in mutastic.STRONGER { assert mutastic.explains(o).contains(" A miss means ") }
+    for o in mutastic.EXTENDED { assert mutastic.explains(o).contains(" A miss means ") }
 }
 
 test "a word of --exclude-tests is split at commas only when it names no test whole" {

@@ -12,7 +12,8 @@ m22501bb0 pricing.blood:21:14 mutastic/boundary < becomes <= in pricing.Pricing.
 mf22e4b5a pricing.blood:22:16 mutastic/return-value returns 0 instead in pricing.Pricing.shipping
 m6759fd58 pricing.blood:24:5 mutastic/return-value returns 1 instead in pricing.Pricing.shipping
 estimate: defaults, 11 mutants, up to N of tests, from the coverage pass of DATE
-estimate: stronger, 16 mutants, up to N of tests, from the coverage pass of DATE
-estimate: all, 16 mutants, up to N of tests, from the coverage pass of DATE
+estimate: stronger, 31 mutants, up to N of tests, from the coverage pass of DATE
+estimate: extended, 36 mutants, up to N of tests, from the coverage pass of DATE
+estimate: all, 36 mutants, up to N of tests, from the coverage pass of DATE
 11 mutants
 exit 0

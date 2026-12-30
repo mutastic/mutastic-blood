@@ -80,7 +80,7 @@
   "differences": {
     "N31": { "kind": "engine", "does": "`copy-build-failed`" },
     "G38": { "kind": "engine" },
-    "C7": { "kind": "engine", "does": "names library, mutastic, optional and stream" },
+    "C7": { "kind": "engine", "does": "names bigdecimal, library, mutastic, optional and stream" },
     "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" }
   }
 }

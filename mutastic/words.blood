@@ -92,7 +92,11 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
     let (left, right) = if m.site.operands.len() == 2 { (m.site.operands[0].clone(), m.site.operands[1].clone()) } else { ("", "") }
     let notes = inputs_seen(seen)
     match m.site.change {
-        .Boundary { before, after } => boundary(method, m, before, after, seen, f.inputs)
+        .Boundary { before, after } => if before.starts_with("..") { Advice {
+            change: "`$before` becomes `$after`", notes,
+            headline: "no test checks $method where the range's end, `$right`, matters",
+            help: "add a test that reaches the range's end, `$right`, and assert what $method does there",
+        } } else { boundary(method, m, before, after, seen, f.inputs) }
         .Returns { value } => returns(method, value, seen)
         .Always { condition, truth } => Advice {
             change: "$condition is always $truth", notes,
@@ -140,6 +144,31 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
             change: "`$statement` is removed", notes,
             headline: "no test checks what `$statement` does in $method",
             help: "assert what `$statement` changes, in a test of $method",
+        }
+        .Parameter { name, value } => Advice {
+            change: "`$name` is `$value` from the start of $method", notes,
+            headline: "tests pass even when `$name` is `$value` from the start of $method",
+            help: "add a test where the `$name` given changes what $method does, and assert it",
+        }
+        .Body { value } if value == "" => Advice {
+            change: "$method does nothing", notes,
+            headline: "tests pass even when $method does nothing",
+            help: "add a test that checks what $method does, and assert it",
+        }
+        .Body { value } => Advice {
+            change: "$method only returns `$value`", notes,
+            headline: "tests pass even when $method does nothing but return `$value`",
+            help: "add a test where $method returns something other than `$value`, and assert it",
+        }
+        .ArmRemoved { pattern } => Advice {
+            change: "the arm for `$pattern` is removed: its values go to the next arm that matches", notes,
+            headline: "tests pass even when $method has no arm for `$pattern`",
+            help: "add a test where $method takes the `$pattern` arm, and assert what it does there",
+        }
+        .Replaced { before, after } if after == "" => Advice {
+            change: "`$before` is left out", notes,
+            headline: "tests pass even without `$before` in $method",
+            help: "use inputs that `$before` makes a difference to, and assert what $method does",
         }
         .Replaced { before, after } => Advice {
             change: "`$before` becomes `$after`", notes,
