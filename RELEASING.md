@@ -1,6 +1,6 @@
 # Releasing mutastic for Blood
 
-A release is a version tag, `v<version>`, matching `VERSION` in `mutastic/report.blood`. The release
+A release is a version tag, `v<version>`, matching `VERSION` in `mutation/report.blood`. The release
 workflow (`.github/workflows/release.yml`) builds `mutastic` from it for each platform this edition is
 checked on, drafts the release, and publishes it once a person approves. Agents prepare a release and
 never cut one on their own.

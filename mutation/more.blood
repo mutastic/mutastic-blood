@@ -1,0 +1,550 @@
+namespace mutation
+
+// The operators on calls, values and whole functions: what `find.blood`'s walk makes at each place
+// but a condition or a binary operator, which it makes itself.
+
+/// The call a trapped mutant makes where a value or an error should have been: a function of a
+/// file only mutastic's copies of the package have.
+pub const TRAP: str = "mutastic.trap()"
+pub const TRAP_FILE: str = "mutastic_trap.blood"
+pub const TRAP_CODE: str = "namespace mutastic\n\n/// Stops the program, in place of a value of any type.\npub fn trap<T: ?Discard>() -> T {\n    assert false\n    mutastic.trap<T>()\n}\n"
+
+/// What the package's functions and types say of themselves, by the last part of their names.
+priv fn declared(c: Code, mut facts: Facts) {
+    for item in c.tree.items {
+        let _ = facts.roots.insert(item.ns.split(".")[0].clone())
+        match item.kind {
+            .Fn { .. } => declared_function(c, mut facts, item)
+            .Impl { for_ty, trait_ty, members, .. } => {
+                if c.type_said(trait_ty).ends_with("Default") { let _ = facts.defaults.insert(c.type_said(for_ty)) }
+                for m in members { declared_function(c, mut facts, c.tree.members[m.index()]) }
+            }
+            .Struct { fields } => {
+                let of = c.of(span_of(item.name_span))
+                for f in fields {
+                    let key = "$of.${f.name}"
+                    let ty = c.type_said(f.ty)
+                    let was = facts.fields.lookup(key) ?? ty
+                    facts.fields.insert(key, if was == ty { ty } else { "" })
+                }
+            }
+            _ => ()
+        }
+        match item.kind {
+            .Fn { .. } | .Impl { .. } => ()
+            _ => for a in item.attrs {
+                if a.path != "derive" { continue }
+                for x in a.args { if c.said(x.value).ends_with("Default") { let _ = facts.defaults.insert(c.of(span_of(item.name_span))) } }
+            }
+        }
+    }
+}
+
+priv fn declared_function(c: Code, mut facts: Facts, item: blood.SurfaceItem) {
+    let .Fn { params, ret, fails_row, .. } = item.kind else { return }
+    let returns = match ret { .Some(t) => c.type_said(t), .None => "" }
+    let last = params.len()
+    let same = last == 1 && returns != "" && fails_row is .None && c.type_said(params[0].ty) == returns && !(params[0].binder is .Mut { .. })
+    let pair = last > 1 && c.type_said(params[last - 1].ty) == c.type_said(params[last - 2].ty) && one_way(params[last - 1].binder, params[last - 2].binder)
+    let it = Declared { returns, same, moves: last > 0 && params[0].binder is .Move { .. }, swaps: if pair { last } else { 0 } }
+    let whole = c.of(span_of(item.name_span)).split(".")
+    let name = whole[whole.len() - 1].clone()
+    // Two of one name that differ say nothing of a call to either.
+    if facts.functions.lookup(name) is .Some(was) {
+        it = Declared {
+            returns: if was.returns == it.returns { it.returns.clone() } else { "" }, same: was.same && it.same,
+            moves: was.moves && it.moves, swaps: if was.swaps == it.swaps { it.swaps } else { 0 },
+        }
+    }
+    facts.functions.insert(name, it)
+}
+
+priv fn one_way(a: blood.Binder, b: blood.Binder) -> bool {
+    match (a, b) { (.View { .. }, .View { .. }) | (.Move { .. }, .Move { .. }) | (.Mut { .. }, .Mut { .. }) => true, _ => false }
+}
+
+fn Walk.replace(mut w: Walk, c: Code, at: At, operator: str, range: Span, replacement: str) {
+    w.push(at, operator, range, replacement, .Replaced { before: plain(c.of(range)), after: plain(replacement) })
+}
+
+/// Code at `range` left out, but for `kept` in its place, which nobody needs telling of.
+fn Walk.omit(mut w: Walk, c: Code, at: At, operator: str, range: Span, kept: str) {
+    w.push(at, operator, range, kept, .Replaced { before: plain(c.of(range)), after: "" })
+}
+
+/// Whether working code out does nothing else: a name, a number, a field, a size, and sums of them.
+priv fn is_pure(c: Code, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Path { .. } | .Lit { .. } | .ImplicitVariant { .. } => true
+        .Field { base, .. } => is_pure(c, base)
+        .Unary { operand, .. } => is_pure(c, operand)
+        .Binary { lhs, rhs, .. } => is_pure(c, lhs) && is_pure(c, rhs)
+        .Index { base, index } => is_pure(c, base) && is_pure(c, index)
+        .DotCall { recv, member, args, .. } => args.len() == 0 && (member.starts_with("to_") || has(["len", "is_empty", "clone", "abs"], member)) && is_pure(c, recv)
+        _ => false
+    }
+}
+
+/// `value`, with code that may do something still worked out first.
+priv fn after_working_out(c: Code, other: blood.SurfaceExprId, value: str) -> str {
+    if is_pure(c, other) { value.clone() } else { "({ let _ = ${c.said(other)}; $value })" }
+}
+
+/// Code as one side of an operator or a method's receiver.
+priv fn atom(c: Code, e: blood.SurfaceExprId) -> str {
+    let said = c.said(e)
+    match c.kind(e) {
+        .Path { .. } | .Lit { .. } | .Field { .. } | .Call { .. } | .DotCall { .. } | .Index { .. } | .ByteSlice { .. } | .Propagate { .. } | .List { .. } => said
+        _ => if said.starts_with("(") && said.ends_with(")") && whole_group(said) { said } else { "($said)" }
+    }
+}
+
+/// Whether the parenthesis code opens with is the one it ends with.
+priv fn whole_group(said: str) -> bool {
+    let depth: u64 = 0
+    for i in 0..said.len() {
+        if said.byte(i) == '(' { depth += 1 }
+        if said.byte(i) == ')' { depth -= 1; if depth == 0 { return i + 1 == said.len() } }
+    }
+    false
+}
+
+/// `if order.paid()` to `if !order.paid()`: other-comparison's form for a condition that isn't a
+/// comparison.
+priv fn negated(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let after = match c.kind(e) {
+        // optional/swap-present makes these.
+        .DotCall { member, .. } => { if has(["is_some", "is_none", "is_ok", "is_err"], member) { return }; "!${c.said(e)}" }
+        .Is { pat, .. } => { if presence(c, pat) != "" { return }; "!${atom(c, e)}" }
+        .Unary { op, operand } => if op is .Not { c.said(operand) } else { return }
+        _ => "!${atom(c, e)}"
+    }
+    w.replace(c, at, "mutastic/other-comparison", c.span(e), after)
+}
+
+/// The pattern that matches just when this one doesn't: `.None` for `.Some(_)`.
+priv fn presence(c: Code, pat: blood.SurfacePatId) -> str {
+    let said = plain(c.of(span_of(c.tree.pats[pat.index()].span)))
+    for p in [(".Some(_)", ".None"), (".Some { .. }", ".None"), (".Ok(_)", ".Err(_)"), (".Ok { .. }", ".Err(_)")] {
+        if said.ends_with(p.0) { return "${said[..said.len() - p.0.len()]}${p.1}" }
+        if said.ends_with(p.1) { return "${said[..said.len() - p.1.len()]}${p.0}" }
+    }
+    ""
+}
+
+/// `is .Some(_)` to `is .None`, and `is .Ok(_)` to `is .Err(_)`.
+priv fn present_swapped(c: Code, mut w: Walk, at: At, pat: blood.SurfacePatId) {
+    let after = presence(c, pat)
+    if after == "" { return }
+    let range = span_of(c.tree.pats[pat.index()].span)
+    w.push(at, "optional/swap-present", range, after, .Swapped { before: plain(c.of(range)), after: after.clone() })
+}
+
+/// `lo..hi` to `lo..=hi`, and back: the end of a range is its edge.
+priv fn range_end(c: Code, mut w: Walk, at: At, start: blood.SurfaceExprId, end: blood.SurfaceExprId) {
+    let (from, to) = (c.span(start).hi, c.span(end).lo)
+    let between = c.text[from..to]
+    let dots = try { between.find("..")? } catch { std.NotFound { .. } => { return } }
+    let op = Span { lo: from + dots, hi: from + dots + if between[dots..].starts_with("..=") { 3 } else { 2 } }
+    let before = c.of(op)
+    let after = if before == ".." { "..=" } else { ".." }
+    w.push(at, "mutastic/boundary", op, after, .Boundary { before, after: after.clone() })
+    w.sites[w.sites.len() - 1].operands = [plain(c.said(start)), plain(c.said(end))]
+}
+
+/// A calculation to one of its values. A constant beside a value is never what's kept.
+priv fn kept_operand(c: Code, mut w: Walk, at: At, whole: Span, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) {
+    if !has(["+", "-", "*", "/", "%"], c.of(operator_at(c.text, c.span(lhs).hi))) { return }
+    for pair in [(lhs, rhs), (rhs, lhs)] {
+        let (kept, other) = pair
+        if is_constant(plain(c.said(kept))) { continue }
+        w.replace(c, at, "mutastic/keep-operand", whole, after_working_out(c, other, c.said(kept)))
+    }
+}
+
+/// `f()?` and `o ?? d` with a trap where the error or the default was: does a test need it?
+priv fn trapped(c: Code, mut w: Walk, at: At, operator: str, e: blood.SurfaceExprId, operand: blood.SurfaceExprId) {
+    let range = c.span(e)
+    let after = "${c.said(operand)} ?? $TRAP"
+    w.replace(c, at, operator, range, if stands_alone(c, range) { after } else { "($after)" })
+    if operator == "mutastic/unwrap-try" { w.sites[w.sites.len() - 1].caret = Span { lo: range.hi - 1, hi: range.hi } }
+}
+
+/// `checked_add(a, b)?` to `wrapping_add(a, b)`, whose overflow nothing notices.
+priv fn unchecked(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, operand: blood.SurfaceExprId) {
+    let .Some(name) = name_of(c, operand) else { return }
+    let to = match c.of(name) { "checked_add" => "wrapping_add", "checked_sub" => "wrapping_sub", "checked_mul" => "wrapping_mul", _ => return }
+    let s = c.span(operand)
+    w.replace(c, at, "library/unchecked-arithmetic", c.span(e), "${c.text[s.lo..name.lo]}$to${c.text[name.hi..s.hi]}")
+    w.sites[w.sites.len() - 1].caret = name
+}
+
+/// A decimal's rounding left out, with the `?` its overflow asks for.
+priv fn step_omitted(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, hi: u64) {
+    let .DotCall { recv, member, .. } = c.kind(e) else { return }
+    if !has(["round_dp", "round_dp_with", "rescale", "rescale_exact", "quantize", "trunc_dp"], member) { return }
+    w.omit(c, at, "bigdecimal/remove-step", Span { lo: c.span(recv).hi, hi }, "")
+}
+
+/// A `true` or `false` that's given to something, to the other.
+priv fn flag_flipped(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let said = c.said(e)
+    if !(c.kind(e) is .Lit { .. }) || !(said == "true" || said == "false") || w.returned.contains(c.span(e)) { return }
+    w.replace(c, at, "mutastic/boolean-constant", c.span(e), if said == "true" { "false" } else { "true" })
+}
+
+/// A number to the ones next to it, `0`, `1` and, where it's plainly signed, `-1`; and a string to
+/// an empty one.
+priv fn constant(c: Code, mut w: Walk, at: At, range: Span) {
+    if w.returned.contains(range) { return }
+    let said = c.of(range)
+    if said.ends_with("\"") {
+        let empty = said.len() == 2 || said == "r\"\"" || said == "r#\"\"#"
+        w.replace(c, at, "mutastic/string-constant", range, if empty { "\"mutastic\"" } else { "\"\"" })
+        return
+    }
+    let suffix = ""
+    let limit: u64 = std.u64.MAX
+    for ty in [("u8", 255u64), ("u16", 65535u64), ("u32", 4294967295u64), ("u64", std.u64.MAX), ("i8", 127u64), ("i16", 32767u64), ("i32", 2147483647u64), ("i64", 9223372036854775807u64)] {
+        if said.ends_with(ty.0) { suffix = ty.0.clone(); limit = ty.1 }
+    }
+    let .Some(n) = literal(plain(said)) else { return }
+    let signed = n.below || suffix.starts_with("i")
+    let to: Vec<Num> = []
+    // One closer to 0 and one further from it, in the order a reader counts: up, then down.
+    let nearer: Option<Num> = if n.size == 0 { .None } else { .Some(Num { below: n.below && n.size > 1, size: n.size - 1 }) }
+    let further: Option<Num> = if n.size >= limit { .None } else { .Some(Num { below: n.below, size: n.size + 1 }) }
+    let (up, down) = if n.below { (nearer, further) } else { (further, nearer) }
+    if up is .Some(x) { to.push(x) }
+    if down is .Some(x) { to.push(x) } else if signed && n.size == 0 { to.push(Num { below: true, size: 1 }) }
+    for x in [Num { below: false, size: 0 }, Num { below: false, size: 1 }, Num { below: true, size: 1 }] {
+        if (signed || !x.below) && x != n && !to.contains(x) { to.push(x) }
+    }
+    for x in to { w.replace(c, at, "mutastic/constant-value", range, "${x.text()}$suffix") }
+}
+
+/// Text an error only says to a person needs no test of its own.
+priv fn messages_skipped(c: Code, mut w: Walk, first: u64, value: blood.SurfaceExprId) {
+    let said: Vec<Span> = []
+    match c.kind(value) {
+        .Construct { fields, .. } => for f in fields { if has(["why", "message", "msg", "reason", "detail", "hint"], f.name) { said.push(c.span(f.value)) } }
+        .Call { args, .. } => for a in args { said.push(c.span(a.value)) }
+        _ => ()
+    }
+    for i in first..w.sites.len() {
+        if w.sites[i].operator != "mutastic/string-constant" { continue }
+        for s in said { if s.lo <= w.sites[i].range.lo && w.sites[i].range.hi <= s.hi { w.sites[i].skipped = .Some(MESSAGE) } }
+    }
+}
+
+/// `S { a, b, ..base }` to `S { a, ..base }`: one field left to the base.
+priv fn fields_removed(c: Code, mut w: Walk, at: At, head: blood.SurfaceExprId, fields: Vec<blood.SurfaceExprField>) {
+    let from = c.span(head).hi
+    for f in fields {
+        while from < c.text.len() && !blood.lex_word_byte(c.text.byte(from)) {
+            if c.text[from..].starts_with("//") { while c.text.byte(from) != '\n' { from += 1 } }
+            from += 1
+        }
+        let hi = c.span(f.value).hi
+        let end = hi
+        while end < c.text.len() && (c.text.byte(end) == ' ' || c.text.byte(end) == '\n') { end += 1 }
+        let to = if end < c.text.len() && c.text.byte(end) == ',' { end + 1 } else { hi }
+        w.push(at, "mutastic/remove-struct-field", Span { lo: from, hi: to }, "", .Replaced { before: plain(c.text[from..hi]), after: "" })
+        w.sites[w.sites.len() - 1].caret = Span { lo: from, hi }
+        from = to
+    }
+}
+
+/// `break` and `continue`, each to the other, where they carry nothing.
+priv fn break_swapped(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let before = c.said(e)
+    let after = match c.kind(e) {
+        .Break { value } if value is .None => "continue"
+        .Recur { args } if args.len() == 0 => "break"
+        _ => return
+    }
+    if before != "break" && before != "continue" { return }
+    let inside = w.place(at, c.span(e), .Statement)
+    w.push(inside, "mutastic/swap-break", c.span(e), after, .Swapped { before, after: after.clone() })
+}
+
+/// Whether a pattern gives a name to any part of what it matches.
+priv fn names(c: Code, pat: blood.SurfacePatId) -> bool {
+    match c.tree.pats[pat.index()].kind {
+        .Name { path } => { let b = path.byte(0); !path.contains(".") && b >= 'a' && b <= 'z' }
+        .Variant { fields, .. } => { for f in fields { if names(c, f.pat) { return true } }; false }
+        .Tuple { items } => { for p in items { if names(c, p) { return true } }; false }
+        .Or { alts } => { for p in alts { if names(c, p) { return true } }; false }
+        _ => false
+    }
+}
+
+/// An arm that no longer matches, so its values go on to a later one: only where a catch-all comes
+/// after it, and it names nothing.
+priv fn arms_removed(c: Code, mut w: Walk, at: At, arms: Vec<blood.SurfaceArm>) {
+    let last: Option<u64> = .None
+    for i in 0..arms.len() {
+        let all = match c.tree.pats[arms[i].pat.index()].kind { .Wildcard => true, .Name { .. } => names(c, arms[i].pat), _ => false }
+        if all && arms[i].guard is .None { last = .Some(i) }
+    }
+    let .Some(end) = last else { return }
+    for i in 0..end {
+        let a = arms[i]
+        if a.guard is .Some(_) || names(c, a.pat) { continue }
+        let s = span_of(c.tree.pats[a.pat.index()].span)
+        let all = statements(c, a.body)
+        let inside = if !(c.kind(a.body) is .Block { .. }) { w.place(at, c.span(a.body), .Arm) } else if all.len() > 0 { w.place(at, all[0].span, .Statement) } else { at }
+        w.push(inside, "mutastic/remove-switch-arm", Span { lo: s.hi, hi: s.hi }, " if false", .ArmRemoved { pattern: plain(c.of(s)) })
+        w.sites[w.sites.len() - 1].caret = s
+    }
+}
+
+/// `let .Some(x) = e else { … }` made never to match: its `else` always runs.
+priv fn never_matched(c: Code, mut w: Walk, at: At, lo: u64, pat: blood.SurfacePatId, value: blood.SurfaceExprId, otherwise: blood.SurfaceExprId) {
+    let code = plain(c.text[lo..c.span(value).hi])
+    let said = c.said(otherwise)
+    let block = if said.starts_with("{") { said } else { "{ $said }" }
+    w.push(at, "mutastic/remove-conditional", Span { lo, hi: lo }, "if true $block; ", .Always { condition: "`$code`", truth: false })
+    w.sites[w.sites.len() - 1].caret = Span { lo: span_of(c.tree.pats[pat.index()].span).lo, hi: c.span(value).hi }
+}
+
+/// The errors a body fails with that mention nothing local, so any return in it could give one.
+priv fn errors_of_body(c: Code, mut out: Vec<str>, e: blood.SurfaceExprId) {
+    if c.kind(e) is .Closure { .. } { return }
+    if c.kind(e) is .Fail { value } && closed(c, value) && !out.contains(c.said(value)) { out.push(c.said(value)) }
+    for x in children(c, e) { errors_of_body(c, mut out, x) }
+}
+priv fn closed(c: Code, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Path { name } => if !name.contains(".") && name.byte(0) >= 'a' { return false }
+        .Format { .. } | .TaggedFormat { .. } | .Closure { .. } => return false
+        _ => ()
+    }
+    for x in children(c, e) { if !closed(c, x) { return false } }
+    true
+}
+
+/// A body that only hands back a field.
+priv fn only_a_field(c: Code, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Field { base, .. } => c.kind(base) is .Path { .. }
+        .DotCall { recv, member, .. } => member == "clone" && only_a_field(c, recv)
+        _ => c.kind(e) is .Path { name } && name.contains(".")
+    }
+}
+
+/// What's changed of a function as a whole: its body made one value, and each parameter given one
+/// value as it starts.
+priv fn whole_function(c: Code, mut w: Walk, params: Vec<blood.SurfaceParam>, body: blood.SurfaceExprId, name: Span) {
+    let inner = c.span(body)
+    if c.text.byte(inner.lo) != '{' { return }
+    let all = statements(c, body)
+    if all.len() > 0 && !(all.len() == 1 && only_a_field(c, all[0].node)) {
+        // One expression is where return-value's mutants are, so the same change there is a twin.
+        let range = if all.len() == 1 { all[0].span } else { Span { lo: inner.lo + 1, hi: inner.hi - 1 } }
+        let values: Vec<str> = if w.returns == "" { [""] } else { plain_values(w.returns, "") }
+        for value in values {
+            if plain(c.of(range)) == value { continue }
+            w.push(At {}, "mutastic/replace-body", range, if all.len() == 1 || value == "" { value } else { " $value " }, .Body { value: value.clone() })
+            w.sites[w.sites.len() - 1].caret = name
+        }
+    }
+    let open = Span { lo: inner.lo + 1, hi: inner.lo + 1 }
+    for p in params {
+        if p.binder is .Mut { .. } || p.name == "_" { continue }
+        let ty = c.type_said(p.ty)
+        let optional = ty.starts_with("Option<")
+        let values = plain_values(ty, "")
+        if ty == "Ordering" || values.len() == 0 { continue }
+        let value = values[values.len() - 1].clone()
+        w.push(At {}, if optional { "mutastic/null-parameter" } else { "mutastic/default-parameter" }, open, " let ${p.name}: $ty = $value;", .Parameter { name: p.name.clone(), value })
+        let s = span_of(p.span)
+        w.sites[w.sites.len() - 1].caret = s
+    }
+}
+
+/// Whether code is plainly an `Option`: what a name's type or a call's says.
+priv fn is_option(c: Code, w: Walk, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Path { name } => has(w.options, name)
+        .Call { .. } | .DotCall { .. } => {
+            let .Some(n) = name_of(c, e) else { return false }
+            let name = c.of(n)
+            if has(["lookup", "get_cloned", "get_view", "try_pop", "pop_front", "pop_back", "Some"], name) { return true }
+            match c.facts.functions.lookup(name) { .Some(d) => d.returns.starts_with("Option<"), .None => false }
+        }
+        _ => false
+    }
+}
+
+/// A name in a family of calls that take and give the same.
+priv fn counterpart(name: str) -> Option<(str, str)> {
+    let families: Vec<(str, str, str)> = [
+        ("library/swap-string", "starts_with", "ends_with"), ("library/swap-string", "trim_start", "trim_end"),
+        ("library/swap-string", "trim_start_view", "trim_end_view"), ("library/swap-string", "trim_ascii_start", "trim_ascii_end"),
+        ("library/swap-string", "strip_prefix", "strip_suffix"), ("library/swap-string", "lower", "upper"),
+        ("library/swap-string", "ascii_lower", "ascii_upper"), ("library/swap-string", "ascii_lower_str", "ascii_upper_str"),
+        ("library/swap-string", "lower_char", "upper_char"), ("library/swap-string", "to_ascii_lower", "to_ascii_upper"),
+        ("library/swap-string", "starts_with_bytes", "ends_with_bytes"),
+        ("library/swap-math", "min", "max"), ("library/swap-math", "minimum", "maximum"), ("library/swap-math", "floor", "ceil"),
+        ("stream/swap-match", "any", "all"),
+        ("library/swap-index-of", "find", "rfind"), ("library/swap-index-of", "split_once", "rsplit_once"),
+        ("library/swap-ends", "first", "last"), ("library/swap-ends", "front", "back"), ("library/swap-ends", "pop_front", "pop_back"),
+        ("library/swap-ends", "pop_first", "pop_last"), ("library/swap-ends", "first_cloned", "last_cloned"),
+        ("library/swap-ends", "first_key_value_cloned", "last_key_value_cloned"), ("library/swap-ends", "first_set", "last_set"),
+        ("library/swap-ends", "first_id", "last_id"),
+        ("optional/swap-present", "is_some", "is_none"), ("optional/swap-present", "is_ok", "is_err"),
+        ("mutastic/math", "checked_add", "checked_sub"), ("mutastic/math", "wrapping_add", "wrapping_sub"), ("mutastic/math", "saturating_add", "saturating_sub"),
+        ("mutastic/math", "checked_mul", "checked_div"),
+    ]
+    for f in families {
+        if f.1 == name { return .Some((f.0.clone(), f.2.clone())) }
+        if f.2 == name { return .Some((f.0.clone(), f.1.clone())) }
+    }
+    .None
+}
+
+/// What a call becomes: its counterpart, itself left out, or its arguments the other way round.
+priv fn call(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, name: Span) {
+    let whole = c.span(e)
+    let before = c.of(name)
+    let recv: Option<blood.SurfaceExprId> = match c.kind(e) { .DotCall { recv, .. } => if is_place(c, recv) { .None } else { .Some(recv) }, _ => .None }
+    let args = match c.kind(e) { .DotCall { args, .. } | .Call { args, .. } => args.map { a => a.value }, _ => return }
+    let closes = args.len() > 0 && c.kind(args[args.len() - 1]) is .Closure { .. }
+    // A search with a closure has only the one way to go.
+    if counterpart(before) is .Some(to) && !(to.0 == "library/swap-index-of" && closes) {
+        w.push(at, to.0, name, to.1, .Swapped { before: before.clone(), after: to.1.clone() })
+    }
+    if before.starts_with("saturating_") {
+        let after = "wrapping_${before[11..]}"
+        w.push(at, "library/unchecked-arithmetic", name, after, .Swapped { before: before.clone(), after: after.clone() })
+    }
+    for a in args { flag_flipped(c, mut w, at, a) }
+    if recv is .Some(r) {
+        let left_out = Span { lo: c.span(r).hi, hi: whole.hi }
+        match before {
+            "filter" => if closes && is_option(c, w, r) { w.omit(c, at, "optional/remove-filter", left_out, "") } else if closes { w.replace(c, at, "stream/remove-stage", whole, c.said(r)) }
+            "map" => if closes { w.replace(c, at, "stream/remove-other-stage", whole, c.said(r)) }
+            "reverse" => if at.used && args.len() == 0 && orders(c, r) { w.omit(c, at, "library/reverse-ordering", left_out, "") }
+            "cmp" => if args.len() == 1 {
+                w.replace(c, at, "library/reverse-ordering", whole, "${atom(c, args[0])}.cmp(${c.said(r)})")
+                w.sites[w.sites.len() - 1].caret = name
+            }
+            "unwrap_or" => if args.len() == 1 {
+                w.replace(c, at, "optional/always-default", whole, c.said(args[0]))
+                let after = "${c.said(r)} ?? $TRAP"
+                w.replace(c, at, "optional/no-default", whole, if stands_alone(c, whole) { after } else { "($after)" })
+            }
+            "map_or" => if args.len() == 2 { w.replace(c, at, "optional/always-default", whole, c.said(args[0])) }
+            "normalize" | "trunc_dp" => w.omit(c, at, "bigdecimal/remove-step", left_out, "")
+            _ => ()
+        }
+    } else if before == "cmp" && args.len() == 2 { arguments_swapped(c, mut w, at, "library/reverse-ordering", args) }
+    divided(c, mut w, at, whole, name, recv, args)
+    omitted(c, mut w, at, whole, name, recv, args)
+    if c.facts.functions.lookup(before) is .Some(d) && d.swaps > 0 && args.len() > 1 && args.len() + (if recv is .Some(_) { 1 } else { 0 }) == d.swaps {
+        arguments_swapped(c, mut w, at, "mutastic/swap-arguments", args)
+    }
+    patterns_changed(c, mut w, at, whole, name, args)
+    for a in args { last_dropped(c, mut w, at, a) }
+    if before == "Some" && args.len() == 1 && recv is .None && !w.returned.contains(whole) {
+        let none = "${c.text[whole.lo..name.lo]}None"
+        w.push(at, "optional/empty", whole, after_working_out(c, args[0], none), .Replaced { before: plain(c.of(whole)), after: none })
+        w.sites[w.sites.len() - 1].caret = name
+    }
+}
+
+/// Whether code before a call's name is where the function is, `std.f64` or `Map`, not a value.
+priv fn is_place(c: Code, e: blood.SurfaceExprId) -> bool {
+    if !(c.kind(e) is .Path { .. } | .Field { .. }) { return false }
+    let parts = c.said(e).split(".")
+    let last = parts[parts.len() - 1].byte(0)
+    parts[0] == "std" || (last >= 'A' && last <= 'Z') || c.facts.roots.contains(parts[0])
+}
+
+/// Whether a call gives an ordering.
+priv fn orders(c: Code, e: blood.SurfaceExprId) -> bool {
+    match name_of(c, e) { .Some(n) => has(["cmp", "then", "then_with"], c.of(n)), .None => false }
+}
+
+/// A call's last two arguments, the other way round.
+priv fn arguments_swapped(c: Code, mut w: Walk, at: At, operator: str, args: Vec<blood.SurfaceExprId>) {
+    let (first, second) = (c.span(args[args.len() - 2]), c.span(args[args.len() - 1]))
+    let (a, b) = (c.of(first), c.of(second))
+    if a == b { return }
+    let after = "$b${c.text[first.hi..second.lo]}$a"
+    let range = Span { lo: first.lo, hi: second.hi }
+    w.push(at, operator, range, after, .Swapped { before: plain(c.of(range)), after: plain(after) })
+}
+
+/// `div_floor` and `rem_euclid` to `/` and `%`, which round towards zero.
+priv fn divided(c: Code, mut w: Walk, at: At, whole: Span, name: Span, recv: Option<blood.SurfaceExprId>, args: Vec<blood.SurfaceExprId>) {
+    let op = match c.of(name) { "div_floor" | "div_euclid" => "/", "rem_floor" | "rem_euclid" => "%", _ => return }
+    let sides: Vec<blood.SurfaceExprId> = []
+    if recv is .Some(r) { sides.push(r) }
+    for a in args { sides.push(a) }
+    if sides.len() != 2 { return }
+    let after = "${atom(c, sides[0])} $op ${atom(c, sides[1])}"
+    w.replace(c, at, "library/plain-division", whole, if stands_alone(c, whole) { after } else { "($after)" })
+    w.sites[w.sites.len() - 1].caret = name
+}
+
+/// A call that gives back the kind of value it's given, left out: `s.trim()`, `escape(text)`.
+priv fn omitted(c: Code, mut w: Walk, at: At, whole: Span, name: Span, recv: Option<blood.SurfaceExprId>, args: Vec<blood.SurfaceExprId>) {
+    let .Some(kept) = omit_kept(c, c.of(name)) else { return }
+    match recv {
+        .Some(r) => if args.len() == 0 { w.omit(c, at, "mutastic/omit-call", Span { lo: c.span(r).hi, hi: whole.hi }, kept) }
+        .None => if args.len() == 1 {
+            let after = if kept == "" { c.said(args[0]) } else { "${atom(c, args[0])}$kept" }
+            w.push(at, "mutastic/omit-call", whole, after, .Replaced { before: plain(c.of(whole)), after: plain(c.said(args[0])) })
+        }
+    }
+}
+
+/// What a value needs after it where a call by this name was, to be of the kind the call gave:
+/// `.clone()` or nothing. `.None` for a call that gives another kind.
+priv fn omit_kept(c: Code, said: str) -> Option<str> {
+    let owned = has(["trim", "trim_start", "trim_end", "lower", "upper", "ascii_lower_str", "ascii_upper_str"], said)
+    let viewed = has(["trim_view", "trim_start_view", "trim_end_view", "trim_ascii", "trim_ascii_start", "trim_ascii_end", "abs", "floor", "ceil", "round", "trunc", "ascii_lower", "ascii_upper", "lower_char", "upper_char"], said)
+    let ours = c.facts.functions.lookup(said)
+    if owned { return .Some(".clone()") }
+    if viewed { return .Some("") }
+    if ours is .Some(d) && d.same {
+        return .Some(if d.moves || whole_number(d.returns) || d.returns.starts_with("view ") || has(["bool", "f32", "f64"], d.returns) { "" } else { ".clone()" })
+    }
+    .None
+}
+
+/// `^\d+$` to `\d+$`, `^\d+` and `^\D+$`: anchors dropped and a class turned round.
+priv fn patterns_changed(c: Code, mut w: Walk, at: At, whole: Span, name: Span, args: Vec<blood.SurfaceExprId>) {
+    let callee = c.text[whole.lo..name.hi]
+    if args.len() == 0 || !(callee.contains("regex.") || callee.ends_with("Matcher.compile") || callee.ends_with("Regex.new")) || !(c.kind(args[0]) is .Lit { .. }) { return }
+    let said = c.said(args[0])
+    let from = try { said.find("\"")? + 1 } catch { std.NotFound { .. } => { return } }
+    let to = try { said.rfind("\"")? } catch { std.NotFound { .. } => { return } }
+    if to < from { return }
+    let body = said[from..to]
+    let forms: Vec<str> = []
+    if body.starts_with("^") { forms.push(body[1..].clone()) }
+    // A dollar is two of them in a string that isn't raw.
+    let end = if said.starts_with("r") { "$$" } else { "$$$$" }
+    if body.ends_with(end) && !body[..body.len() - end.len()].ends_with("\\") { forms.push(body[..body.len() - end.len()].clone()) }
+    for class in ["d", "w", "s", "D", "W", "S"] {
+        let written = if said.starts_with("r") { "\\$class" } else { "\\\\$class" }
+        let i = try { body.find(written)? } catch { std.NotFound { .. } => { continue } }
+        let b = class.byte(0)
+        let turned = if b >= 'a' { std.text.upper(class) } else { std.text.lower(class) }
+        forms.push("${body[..i + written.len() - 1]}$turned${body[i + written.len()..]}")
+    }
+    for f in forms { w.replace(c, at, "mutastic/regex-constant", c.span(args[0]), "${said[..from]}$f${said[to..]}") }
+}
+
+/// The last value of a list written as a call's argument, left out.
+priv fn last_dropped(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
+    let .List { items } = c.kind(e) else { return }
+    if items.len() == 0 { return }
+    let last = c.span(items[items.len() - 1])
+    let lo = if items.len() == 1 { last.lo } else { c.span(items[items.len() - 2]).hi }
+    w.push(at, "mutastic/drop-vararg", Span { lo, hi: last.hi }, "", .Replaced { before: plain(c.of(last)), after: "" })
+    w.sites[w.sites.len() - 1].caret = last
+}

@@ -1,0 +1,130 @@
+namespace mutation.shares_tests
+
+// Shares of a run and the catches that are run again: what's refused, what's put back together, and
+// which tests count.
+
+priv fn share_of(given: str) -> str {
+    try { let s = mutation.share_named(given)?; "${s.number} of ${s.of}, in ${s.folder()}" } catch { mutation.Failed { why, .. } => why }
+}
+
+test "a share is a number and how many" {
+    assert share_of("2/4") == "2 of 4, in shares/2-of-4"
+    assert share_of("64/64") == "64 of 64, in shares/64-of-64"
+    assert share_of("x") == "--shard needs a share and how many, as 2/4, not x"
+    assert share_of("1/2/3") == "--shard needs a share and how many, as 2/4, not 1/2/3"
+    assert share_of("5/4") == "--shard: 5 isn't a number from 1 to 4"
+    assert share_of("0/4") == "--shard: 0 isn't a number from 1 to 4"
+    assert share_of("1/65") == "--shard: 65 isn't a number from 1 to 64"
+}
+
+test "each mutant is in one share, by its id" {
+    for id in ["m70d30f81", "m00000000", "mffffffff", "m0000000a"] {
+        let n: u64 = 0
+        for i in 1..4 { let s = mutation.Share { number: i, of: 3 }; if s.holds(id) { n += 1 } }
+        assert n == 1
+    }
+    assert (mutation.Share { number: 1, of: 4 }).holds("m00000000")
+    assert (mutation.Share { number: 3, of: 4 }).holds("m0000000a")
+    assert (mutation.Share { number: 4, of: 4 }).holds("mffffffff")
+}
+
+/// What a share keeps: its start, the ids it ran and, unless it stopped, its end.
+priv fn kept_text(n: u64, of: u64, ids: [str], code: str, end: str) -> str {
+    let out = "{\"reason\":\"run-started\",\"project\":\"shop\",\"share\":{\"number\":$n,\"of\":$of,\"version\":\"${mutation.VERSION}\",\"code\":\"$code\"}}\n"
+    for id in ids { out.push("{\"reason\":\"mutant-finished\",\"id\":\"$id\",\"status\":\"Killed\"}\n") }
+    "$out$end"
+}
+const END: str = "{\"reason\":\"run-finished\"}\n"
+
+/// What's said of some shares put together: nothing when they're one run.
+priv fn whole(texts: [str]) -> str {
+    let kept: Vec<mutation.Kept> = []
+    for i in 0..texts.len() {
+        let one = try { mutation.kept_in(texts[i], "d/${i + 1}")? } catch { mutation.Failed { why, .. } => { return why } }
+        kept.push(one)
+    }
+    try { mutation.whole_run(kept, "d")?; "" } catch { mutation.Failed { why, .. } => why }
+}
+
+priv fn one() -> str { kept_text(1, 2, ["m0000000a"], "c", END) }
+priv fn two() -> str { kept_text(2, 2, ["m0000000b"], "c", END) }
+
+test "only every share of one run is put together" {
+    assert whole([one(), two()]) == ""
+    assert whole([two(), one()]) == ""
+    assert whole([]).starts_with("d holds no share's events.jsonl")
+    assert whole([one()]) == "share 2 of 2 is missing from d: its run didn't keep its events.jsonl there"
+    assert whole([one(), one()]) == "share 1 of 2 is there twice, in d/1 and d/2"
+    assert whole([one(), kept_text(2, 3, [], "c", END)]).contains("shares of runs split differently")
+    assert whole([one(), kept_text(2, 2, [], "other", END)]).contains("ran on different code")
+    assert whole([one(), kept_text(2, 2, ["m0000000a"], "c", END)]) == "m0000000a is in share 1 of 2 (d/1) and in share 2 of 2 (d/2): a mutant is in one share of a run"
+    assert whole([one(), kept_text(2, 2, ["m0000000b"], "c", "")]) == "share 2 of 2 (d/2) didn't finish: its events stop before run-finished, after 1 mutant; run that share again"
+    assert whole([one(), kept_text(2, 2, [], "c", "{\"reason\":\"run-finished\",\"scope\":{}}\n")]).contains("(--since)")
+    assert whole([one(), two().replace(mutation.VERSION, "0.0.1")]).contains("was run by mutastic 0.0.1")
+}
+
+test "a file that isn't a share's is refused" {
+    assert whole(["not json"]) == "d/1 isn't a share's events: line 1 isn't JSON"
+    assert whole([END]) == "d/1 isn't a share's events: it has no run-started"
+    assert whole(["{\"reason\":\"run-started\",\"project\":\"shop\"}"]) == "d/1 isn't a share's events: its run-started names no share"
+}
+
+test "a share's event gives its result back" {
+    let text = "{\"status\":\"Killed\",\"caughtBy\":\"a\",\"caughtWith\":\"assertion\",\"caughtByAll\":[\"a\",\"b\"],\"unconfirmedCatchBy\":\"c\",\"coveredBy\":[\"a\",\"b\",\"c\"],\"testsRun\":3,\"durationMs\":40,\"failureOrigin\":\"assertion\",\"inputs\":{\"total\":[-2,40]}}"
+    let .Ok(event) = try std.json.Value.parse(text) else { assert false; return }
+    let .Some(r) = mutation.result_in(event, 7) else { assert false; return }
+    assert r.mutant == 7 && r.status is .Killed && r.killed_by == "a" && r.reason == "assertion" && r.by_assertion
+    assert r.killed_by_all == ["a", "b"] && r.unconfirmed == "c" && r.covered_by == ["a", "b", "c"]
+    assert r.tests_run == 3 && r.took_ms == 40
+    assert r.inputs.len() == 1 && r.inputs[0].0 == "total" && r.inputs[0].1[0].text() == "-2" && r.inputs[0].1[1].text() == "40"
+    let .Ok(odd) = try std.json.Value.parse("{\"status\":\"Odd\"}") else { assert false; return }
+    assert mutation.result_in(odd, 0) is .None
+}
+
+/// `blood test`, where `lucky` fails until it's run again, `sure` always fails, and any other passes.
+layer Lucky: std.sys.Process {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let again = cmd.args.contains("BLOOD_NO_VERDICT_CACHE=1")
+        let first_only = cmd.args.contains("--fail-fast")
+        let out: Vec<str> = []
+        for i in 1..cmd.args.len() {
+            if cmd.args[i - 1] != "-k" { continue }
+            let name = cmd.args[i].clone()
+            let fails_now = name == "sure" || (name == "lucky" && !again)
+            out.push("{\"name\":\"$name\",\"path\":\"shop_tests.blood\",\"observation\":{\"stop\":\"${if fails_now { "Failed" } else { "Complete" }}\",\"detail\":\"${if fails_now { "blood failure: assert" } else { "" }}\"}}")
+            if fails_now && first_only { break }
+        }
+        std.sys.Output { status: .Code { code: 0 }, stdout: "{\"choices\":[${std.text.join(out, ",")}]}", stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "" }
+    fn pid() -> u32 { 1 }
+    fn kill(_pid: u64, _sig: i32) {}
+    fn ignore_sigpipe() {}
+    fn exit(_code: u8) {}
+}
+
+priv fn tried(covering: [str], how: mutation.How) -> mutation.Result_ {
+    let r = mutation.Result_ { mutant: 0, status: .RuntimeError }
+    provide { Lucky, std.sys.MemFs } { mutation.against(mutation.Slot { dir: "/c", at: "", store: "/s" }, mut r, covering.to_vec(), 2, how, mut mutation.Clean {}) }
+    r
+}
+
+test "a catch that doesn't repeat leaves the rest to decide" {
+    let plain = tried(["lucky", "calm"], mutation.How {})
+    assert plain.status is .Killed && plain.killed_by == "lucky" && plain.unconfirmed == ""
+    let doubted = tried(["lucky", "calm"], mutation.How { confirm: true })
+    assert doubted.status is .Survived && doubted.killed_by == "" && doubted.unconfirmed == "lucky"
+    let caught = tried(["lucky", "sure"], mutation.How { confirm: true })
+    assert caught.status is .Killed && caught.killed_by == "sure" && caught.unconfirmed == "lucky" && caught.by_assertion
+    let alone = tried(["lucky"], mutation.How { confirm: true })
+    assert alone.status is .Survived && alone.unconfirmed == "lucky"
+}
+
+test "a kill matrix names every test that catches a mutant" {
+    let all = tried(["lucky", "calm", "sure"], mutation.How { matrix: true })
+    assert all.killed_by == "lucky" && all.killed_by_all == ["lucky", "sure"] && all.tests_run == 3
+    let first = tried(["lucky", "calm", "sure"], mutation.How {})
+    assert first.killed_by_all.len() == 0 && first.tests_run == 1
+    let both = tried(["lucky", "calm", "sure"], mutation.How { matrix: true, confirm: true })
+    assert both.killed_by == "sure" && both.killed_by_all == ["sure"] && both.unconfirmed == "lucky"
+}

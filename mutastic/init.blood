@@ -72,22 +72,22 @@ pub fn with_notes(text: str, version: str, shown: str) -> (Option<str>, str) {
 /// Whether Claude Code, which reads only CLAUDE.md, would miss notes in AGENTS.md.
 pub fn unread(claude: str) -> bool { !(claude.lines().any { l => version_on(l) != "" || l.trim() == "@AGENTS.md" }) }
 
-pub fn init_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
-    if !line.has("--agents") { fail Failed { code: "option-value", why: "init needs --agents, the notes for a coding agent's instructions:\n  mutastic init --agents" } }
-    if !std.sys.Fs.exists(line.dir)? || !(std.sys.Fs.stat(line.dir)?.kind is .Dir) { fail Failed { code: "no-directory", why: "there's no directory ${line.dir} for the notes" } }
+pub fn init_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    if !line.has("--agents") { fail mutation.Failed { code: "option-value", why: "init needs --agents, the notes for a coding agent's instructions:\n  mutastic init --agents" } }
+    if !std.sys.Fs.exists(line.dir)? || !(std.sys.Fs.stat(line.dir)?.kind is .Dir) { fail mutation.Failed { code: "no-directory", why: "there's no directory ${line.dir} for the notes" } }
     let named = line.given("--write") ?? ""
     if named == "" { named = "AGENTS.md" }
     let file = if line.dir == "." { named.clone() } else { std.path.join(line.dir, named) }
     let text = if std.sys.Fs.exists(file)? { std.sys.Fs.read_text(file)? } else { "" }
-    let notes = agent_notes(VERSION)
-    let (changed, said) = with_notes(text, VERSION, file)
+    let notes = agent_notes(mutation.VERSION)
+    let (changed, said) = with_notes(text, mutation.VERSION, file)
     if !line.has("--write") {
         std.sys.Stdio.write_out(notes)?
-        let how = "mutastic init --agents --write${if line.dir == "." { "" } else { " ${shell(line.dir)}" }}"
+        let how = "mutastic init --agents --write${if line.dir == "." { "" } else { " ${mutation.shell(line.dir)}" }}"
         std.sys.Stdio.eprintln(if changed is .None { "$file has these notes already" } else if block_in(text) is .Some(b) { "$file has mutastic ${b.version}'s agent notes. To replace them: $how" } else { "To add them to $file: $how" })
         return 0
     }
-    if changed is .Some(new) { write_text(file, new)? }
+    if changed is .Some(new) { mutation.write_text(file, new)? }
     std.sys.Stdio.write_out("$said\n")?
     let claude = std.path.join(line.dir, "CLAUDE.md")
     if named == "AGENTS.md" && std.sys.Fs.exists(claude)? && unread(std.sys.Fs.read_text(claude)?) {

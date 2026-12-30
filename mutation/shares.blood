@@ -1,0 +1,259 @@
+namespace mutation
+
+// A run split across machines, and put back together. Each share (`run --shard=N/M`) keeps its
+// events in a folder of its own, `shares/N-of-M` in the work directory, beside its reports;
+// `run --from-shards=DIR` reads every share's from DIR, wherever in it they are, and is the whole
+// run made of them: the mutants found again from the code, each with the result its share gave it.
+//
+// The shares must be every share of one run, on the same code, by the same mutastic. Anything else
+// is refused rather than made into a score, since one made of the wrong parts passes or fails wrongly.
+
+const EVENTS: str = "events.jsonl"
+/// More machines than this each start a build for little.
+const MOST_SHARES: u64 = 64
+
+/// One of a run's shares of the mutants, and what it ran on.
+@derive(Eq)
+pub struct Share { pub number: u64, pub of: u64, pub version: str = "", pub code: str = "" }
+
+/// `2/4`, as `--shard` takes it.
+pub fn share_named(given: str) -> Share fails { Failed } {
+    let parts = given.split("/")
+    if parts.len() != 2 { fail Failed { code: "option-value", why: "--shard needs a share and how many, as 2/4, not $given" } }
+    let of = share_number(parts[1], MOST_SHARES)?
+    Share { number: share_number(parts[0], of)?, of }
+}
+
+priv fn share_number(value: str, most: u64) -> u64 fails { Failed } {
+    let n: Option<u64> = try std.num.parse_u64(value)
+    if n is .Some(x) && x >= 1 && x <= most { return x }
+    fail Failed { code: "option-value", why: "--shard: $value isn't a number from 1 to $most" }
+}
+
+/// Whether a mutant is in the share: its id's digits are a hash already, the same on every machine.
+pub fn Share.holds(s: Share, id: str) -> bool {
+    let n: u64 = 0
+    for i in 1..id.len() { let b = id.byte(i).to_u64(); n = n * 16 + (if b >= 97 { b - 87 } else { b - 48 }) }
+    n % s.of == s.number - 1
+}
+
+pub fn Share.folder(s: Share) -> str { "shares/${s.number}-of-${s.of}" }
+
+/// A hash of the code a run tests: the package's files, and those of the packages it needs.
+pub fn code_of(p: Project) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let parts: Vec<str> = []
+    for at in p.needed {
+        let dir = std.path.join(p.root, at)
+        let (code, tests) = sources(dir)?
+        for paths in [["package.blood"].to_vec(), code, tests] {
+            for path in paths {
+                let file = std.path.join(dir, path)
+                if std.sys.Fs.exists(file)? { parts.push("$at/$path"); parts.push(std.sys.Fs.read_text(file)?) }
+            }
+        }
+    }
+    fingerprint_of(parts)
+}
+
+/// Everything a share keeps: a run's events, as `--format=jsonl` prints them.
+pub fn events_of(run: Run, shown: Shown) -> str {
+    let out: Vec<str> = [run_started(run.project, run.share)]
+    for e in others_finished(run, shown.dir) { out.push(e.clone()) }
+    for e in missed_finished(run, shown) { out.push(e.clone()) }
+    out.push(run_finished(run, judge(run, .None, .None), Told {}))
+    "${std.text.join(out, "\n")}\n"
+}
+
+/// One share, read: where from, which it is, and its events.
+pub struct Kept { pub file: str, pub share: Share, pub project: str, pub results: Vec<(str, std.json.Value)>, pub finished: Option<std.json.Value> }
+priv fn Kept.named(k: Kept) -> str { "share ${k.share.number} of ${k.share.of} (${k.file})" }
+
+priv fn unlike(why: str) -> Failed { Failed { code: "shards", why: why.clone() } }
+
+/// One share's events, from the text of its file.
+pub fn kept_in(text: str, file: str) -> Kept fails { Failed } {
+    let out = Kept { file: file.clone(), share: Share { number: 0, of: 0 }, project: "", results: [], finished: .None }
+    let lines = text.lines()
+    let started = false
+    for i in 0..lines.len() {
+        if lines[i].trim() == "" { continue }
+        let .Ok(event) = try std.json.Value.parse(lines[i]) else { fail unlike("$file isn't a share's events: line ${i + 1} isn't JSON") }
+        match text_at(event, "reason") {
+            "run-started" => {
+                started = true
+                out.project = text_at(event, "project")
+                if event.get_view("share") is .Some(s) { out.share = Share { number: number_at(s, "number"), of: number_at(s, "of"), version: text_at(s, "version"), code: text_at(s, "code") } }
+            }
+            "mutant-finished" => out.results.push((text_at(event, "id"), event))
+            // One that ran again replaces its first result.
+            "mutant-revised" => {
+                let id = text_at(event, "id")
+                for r in mut out.results { if r.0 == id { r.1 = event.clone() } }
+            }
+            "run-finished" => out.finished = .Some(event)
+            _ => ()
+        }
+    }
+    if !started { fail unlike("$file isn't a share's events: it has no run-started") }
+    if out.share.number == 0 { fail unlike("$file isn't a share's events: its run-started names no share") }
+    out
+}
+
+pub fn number_at(v: std.json.Value, key: str) -> u64 { match v.get_view(key) { .Some(x) => std.num.parse_u64(x.encode()) ?? 0, .None => 0 } }
+
+/// Whether these are every share of one run, each there once and finished, by this mutastic, on
+/// the same code, with no mutant in two.
+pub fn whole_run(kept: Vec<Kept>, dir: str) fails { Failed } {
+    if kept.len() == 0 { fail unlike("$dir holds no share's $EVENTS: each run with --shard keeps its own in shares/N-of-M, in .blood/mutastic") }
+    let first = kept[0]
+    let seen: Map<u64, str> = Map.new()
+    for k in kept {
+        if k.share.of != first.share.of { fail unlike("${first.named()} and ${k.named()} are shares of runs split differently: put together only one run's shares") }
+        if seen.lookup(k.share.number) is .Some(before) { fail unlike("share ${k.share.number} of ${k.share.of} is there twice, in $before and ${k.file}") }
+        seen.insert(k.share.number, k.file.clone())
+    }
+    for n in 1..first.share.of + 1 { if seen.lookup(n) is .None { fail unlike("share $n of ${first.share.of} is missing from $dir: its run didn't keep its $EVENTS there") } }
+    let holder: Map<str, str> = Map.new()
+    for k in kept {
+        if k.finished is .None { fail unlike("${k.named()} didn't finish: its events stop before run-finished, after ${k.results.len()} mutant${if k.results.len() == 1 { "" } else { "s" }}; run that share again") }
+        if k.finished is .Some(f) && f.get_view("scope") is .Some(_) { fail unlike("${k.named()} ran only a change's lines (--since), so it isn't a share of a whole run") }
+        if k.share.version != VERSION { fail unlike("${k.named()} was run by mutastic ${k.share.version}, and this is $VERSION: run the shares and put them together with the same mutastic") }
+        if k.share.code != first.share.code { fail unlike("${first.named()} and ${k.named()} ran on different code: every share of a run runs on the same commit") }
+        for r in k.results {
+            if holder.lookup(r.0) is .Some(before) { fail unlike("${r.0} is in $before and in ${k.named()}: a mutant is in one share of a run") }
+            holder.insert(r.0.clone(), k.named())
+        }
+    }
+}
+
+/// Adds to `trust` what a share's `run-finished` says of the tests: one a share named is named by
+/// the whole run.
+pub fn trust_in(finished: std.json.Value, mut trust: Trust) {
+    let alone: Vec<str> = []
+    for e in items(finished, "flakyEvidence") { if e.get_view("failsAlone") is .Some(_) { alone.push(text_at(e, "test")) } }
+    for name in strings_at(finished, "flaky") { if !has(alone, name) && !has(trust.flaky, name) { trust.flaky.push(name.clone()) } }
+    for e in items(finished, "likelyFlaky") {
+        let d = index_in(mut trust.doubted, text_at(e, "test"))
+        let (mutants, why) = (strings_at(e, "mutants"), strings_at(e, "reasons"))
+        if has(why, "fails-alone") { trust.doubted[d].fails_alone = true; for m in mutants { trust.doubted[d].false_catches.push(m.clone()) } }
+        if has(why, "catch-not-repeated") { for m in mutants { trust.doubted[d].not_repeated.push(m.clone()) } }
+        else if has(why, "changed-since-last-run") { for m in mutants { trust.doubted[d].changed.push(m.clone()) } }
+        for m in strings_at(e, "rerun") { trust.doubted[d].rerun.push(m.clone()) }
+    }
+    for e in items(finished, "orderDependent") {
+        let (name, mutants) = (text_at(e, "test"), strings_at(e, "mutants"))
+        for b in mut trust.beside { if b.name == name { b.mutants.append_move(move mutants); mutants = [] } }
+        if mutants.len() > 0 { trust.beside.push(Beside { name, after: strings_at(e, "after"), mutants }) }
+    }
+    for e in items(finished, "leftFiles") {
+        let (name, rerun) = (text_at(e, "test"), strings_at(e, "rerun"))
+        for l in mut trust.left_files { if l.name == name { l.rerun.append_move(move rerun); rerun = [] } }
+        if rerun.len() > 0 { trust.left_files.push(LeftFiles { name, files: strings_at(e, "files"), failure: text_at(e, "failure"), rerun }) }
+    }
+}
+
+priv fn strings_at(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in items(v, key) { if x.as_str() is .Some(s) { out.push(s.clone()) } }
+    out
+}
+
+/// A share's result for a mutant, or nothing for a status this mutastic doesn't know.
+pub fn result_in(event: std.json.Value, mutant: u64) -> Option<Result_> {
+    let .Some(status) = status_named(text_at(event, "status")) else { return .None }
+    let caught = text_at(event, "caughtBy")
+    let out = Result_ {
+        mutant, status, reason: if caught == "" { text_at(event, "statusReason") } else { text_at(event, "caughtWith") },
+        covered_by: strings_at(event, "coveredBy"), killed_by: caught, killed_input: text_at(event, "caughtInput"), killed_by_all: strings_at(event, "caughtByAll"),
+        unconfirmed: text_at(event, "unconfirmedCatchBy"), flaky_by: text_at(event, "flakyCatchBy"), false_by: text_at(event, "falseCatchBy"), only_failing: strings_at(event, "coveredOnlyBy"), tests_run: number_at(event, "testsRun"), took_ms: number_at(event, "durationMs"),
+        by_assertion: text_at(event, "failureOrigin") == "assertion",
+    }
+    if event.get_view("inputs") is .Some(.Object { keys, .. }) {
+        for i in 0..keys.len() { if event.get_view("inputs") is .Some(all) { out.inputs.push((keys[i].clone(), numbers_at(all, keys[i]))) } }
+    }
+    .Some(out)
+}
+
+priv fn numbers_at(v: std.json.Value, key: str) -> Vec<Num> {
+    let out: Vec<Num> = []
+    for x in items(v, key) { if Num.parse(x.encode()) is .Some(n) { out.push(n) } }
+    out
+}
+
+/// The test a share found for a missed mutant.
+pub fn suggestion_in(event: std.json.Value, mutant: u64) -> Option<Suggestion> {
+    let (.Some(t), .Some(c)) = (event.get_view("suggestedTest"), event.get_view("suggestion")) else { return .None }
+    let names = strings_at(c, "parameters")
+    let given = numbers_at(c, "arguments")
+    let values: Vec<(str, Num)> = []
+    for i in 0..std.num.min(names.len(), given.len()) { values.push((names[i].clone(), given[i])) }
+    .Some(Suggestion { mutant, name: text_at(t, "name"), call: text_at(t, "call"), values, today: text_at(t, "today"), mutated: text_at(t, "withMutant"), code: text_at(t, "code") })
+}
+
+/// Each mutant a run finds, with the result its share gave it, and the tests the shares found.
+pub fn put_together(kept: Vec<Kept>, found: Found, dir: str) -> (Vec<Result_>, Vec<Suggestion>) fails { Failed } {
+    let other = "the shares in $dir didn't run the mutants this run finds"
+    let why = "they ran with other operators, settings or ignores than these"
+    let events: Map<str, std.json.Value> = Map.new()
+    for k in kept { for r in k.results { events.insert(r.0.clone(), r.1.clone()) } }
+    let (results, tests): (Vec<Result_>, Vec<Suggestion>) = ([], [])
+    for i in 0..found.mutants.len() {
+        let m = found.mutants[i]
+        let .Some(event) = events.remove(m.id) else { fail unlike("$other (${m.id}, for one): $why") }
+        let .Some(r) = result_in(event, i) else { fail unlike("$other (${m.id}, for one): $why") }
+        // One skipped here was skipped there too; one that wasn't ran, unless it didn't compile.
+        let alike = if m.skipped is .Some(_) { r.status is .Ignored } else { !(r.status is .Ignored) || r.reason.starts_with("unviable:") }
+        if !alike { fail unlike("$other (${m.id}, for one): $why") }
+        results.push(r)
+        if suggestion_in(event, i) is .Some(s) { tests.push(s) }
+    }
+    for id in events.keys() { fail unlike("$other ($id, for one): $why") }
+    (results, tests)
+}
+
+/// Every share's events under a directory, at any depth, by path.
+priv fn events_under(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let left: Vec<str> = [dir.clone()]
+    loop {
+        let under = left.pop() ?? break
+        for entry in std.sys.Fs.list(under)? {
+            let path = std.path.join(under, entry.name)
+            if entry.kind is .Dir { left.push(path) } else if entry.name == EVENTS { out.push(path) }
+        }
+    }
+    out.sort()
+    out
+}
+
+/// The whole run its shares, kept under `dir`, make.
+pub fn from_shares(asked: Asked, dir: str) -> (Run, Vec<Suggestion>) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed, Failed } {
+    if dir == "" { fail Failed { code: "shards", why: "--from-shards needs the shares' directory: --from-shards=DIR" } }
+    if !std.sys.Fs.exists(dir)? { fail Failed { code: "no-directory", why: "there's no directory $dir" } }
+    let p = asked.project
+    let kept: Vec<Kept> = []
+    for file in events_under(dir)? { kept.push(kept_in(std.sys.Fs.read_text(file)?, file)?) }
+    whole_run(kept, dir)?
+    if kept[0].project != p.name { fail unlike("the shares in $dir are of ${kept[0].project}, not ${p.name}") }
+    if kept[0].share.code != code_of(p)? { fail unlike("the shares in $dir ran on other code than this: put them together on the commit they ran on") }
+    let (found, test_files) = read_package(p, asked.operators)?
+    let (results, tests) = put_together(kept, found, dir)?
+    let out = Run {
+        project: p.clone(), found, results, tests: [], test_files, left_out: asked.left_out.clone(), threshold: asked.threshold, setup_ms: 0, took_ms: 0, toolchain: "",
+        started: std.sys.Clock.wall(),
+    }
+    for k in kept {
+        if k.finished is .Some(f) {
+            out.took_ms = std.num.max(out.took_ms, number_at(f, "durationMs"))
+            out.coverage_ms = std.num.max(out.coverage_ms, number_at(f, "coverageMs"))
+            out.workers = std.num.max(out.workers, number_at(f, "workers"))
+            trust_in(f, mut out.trust)
+            if f.get_view("toolchain") is .Some(t) && out.toolchain == "" { out.toolchain = text_at(t, "version") }
+        }
+    }
+    out.stale = read_entries(p.dir(), IGNORES)?.filter { e => !holds(out.found, e) }.map { e => e.id.clone() }
+    for file in out.test_files {
+        for t in tests_in(file.text) ?? [] { if !t.skipped && !left_out_of(asked.excluded, t.name) { out.tests.push((t.name.clone(), file.path.clone())) } }
+    }
+    (out, tests)
+}

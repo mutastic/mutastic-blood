@@ -1,0 +1,334 @@
+namespace mutation
+
+// Which tests a run can't trust, and none of their catches counting. After the mutants, each test
+// that caught one and can vary from run to run runs again on its own, with no mutant in: one that
+// fails didn't need the mutant to. Then the tests likely flaky are named: one whose catch didn't
+// repeat, or that caught a mutant in one of two runs of the same code and not the other. Each is
+// left out, and each mutant it reached, caught or missed, runs again without it.
+//
+// Blood says of each test whether it reaches anything outside itself. One that doesn't does the same
+// every time, so only the rest are run again.
+
+/// How many more times each catch a watched test makes is run: a test that fails 1 time in 3 on its
+/// own makes a false catch that counts 1 time in 3 unchecked, and 1 in 81 confirmed three times.
+pub const CONFIRMATIONS: u64 = 3
+/// How many full runs in a row its catches must hold before it's forgotten.
+pub const NEEDED: u64 = 3
+/// What's said of a mutant that only such tests reach.
+pub const ONLY_FAILING: str = "covered only by a test that fails without the mutant"
+
+/// What earlier runs say of the tests.
+pub struct Past { pub results: Map<str, Before> = Map.new(), pub watched: Vec<(str, u64)> = [] }
+
+/// A test the run named, with the mutants whose results named it, for each reason, and those run
+/// again without it.
+pub struct Doubted {
+    pub name: str
+    pub changed: Vec<str> = []
+    pub not_repeated: Vec<str> = []
+    pub fails_alone: bool = false
+    pub false_catches: Vec<str> = []
+    pub rerun: Vec<str> = []
+}
+
+/// Every mutant whose result named it, once each, in order.
+pub fn Doubted.mutants(d: Doubted) -> Vec<str> {
+    let out: Vec<str> = []
+    for list in [d.changed.clone(), d.not_repeated.clone(), d.false_catches.clone()] { for id in list { if !has(out, id) { out.push(id.clone()) } } }
+    out.sort()
+    out
+}
+pub fn Doubted.reasons(d: Doubted) -> Vec<str> {
+    let out: Vec<str> = []
+    if d.changed.len() > 0 { out.push("changed-since-last-run") }
+    if d.not_repeated.len() > 0 { out.push("catch-not-repeated") }
+    if d.fails_alone { out.push("fails-alone") }
+    out
+}
+
+/// A test that failed on its own only for the files earlier runs left: those, what it failed with,
+/// and the mutants run again without it.
+pub struct LeftFiles { pub name: str, pub files: Vec<str>, pub failure: str, pub rerun: Vec<str> = [] }
+
+/// A test that fails without the mutant beside those before it, and passes in the whole suite.
+pub struct Beside { pub name: str, pub after: Vec<str>, pub mutants: Vec<str> }
+
+/// A test watched since an earlier run named it, as this run left it.
+pub struct Watched { pub name: str, pub held: u64, pub released: bool = false }
+
+/// What a run says of the tests themselves.
+pub struct Trust {
+    /// Those left out as the coverage pass found them to fail and then pass.
+    pub flaky: Vec<str> = []
+    pub doubted: Vec<Doubted> = []
+    pub beside: Vec<Beside> = []
+    pub left_files: Vec<LeftFiles> = []
+    pub watched: Vec<Watched> = []
+    /// The first result of each mutant that ran again.
+    pub first: Vec<Result_> = []
+}
+
+pub fn Trust.failing(t: Trust) -> Vec<Doubted> { t.doubted.filter { d => d.fails_alone } }
+pub fn Trust.first_of(t: Trust, mutant: u64) -> Option<Result_> {
+    for r in t.first { if r.mutant == mutant { return .Some(r.clone()) } }
+    .None
+}
+
+priv fn index_in(mut list: Vec<Doubted>, name: str) -> u64 {
+    for i in 0..list.len() { if list[i].name == name { return i } }
+    list.push(Doubted { name: name.clone() })
+    list.len() - 1
+}
+
+/// What the checks after the mutants need of the run.
+pub struct Runs { pub workers: Vec<Slot>, pub found: Found, pub times: Map<str, u64>, pub how: How, pub clean: Slot, pub project: Project }
+
+/// Runs again, without the tests `left_out`, each mutant one of `named` reached; `failing` says the
+/// named ones fail with no mutant in. Which mutants, by test.
+priv fn again(runs: Runs, mut results: Vec<Result_>, mut first: Vec<Result_>, named: [str], left_out: [str], failing: bool) -> Vec<(str, Vec<str>)>
+    needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let which: Vec<u64> = []
+    for i in 0..results.len() { if !(results[i].status is .Ignored) && (results[i].covered_by.any { t => has(named, t) }) { which.push(i) } }
+    let next = std.sync.Atomic.new(0u64)
+    let old = results.clone()
+    let ran = std.tasks.par_map_dynamic(runs.workers, 1) { s =>
+        let clean = Clean {}
+        let out: Vec<(u64, Result_)> = []
+        loop {
+            let n = next.fetch_add(1, .Relaxed)
+            if n >= which.len() { break }
+            let was = old[which[n]]
+            let tests = was.covered_by.filter { t => !has(left_out, t) }
+            let r = if tests.len() == 0 { Result_ { mutant: was.mutant, status: .NoCoverage, reason: "no test reaches this line" } } else { run_one(s, runs.found, was.mutant, tests, runs.times, runs.how, mut clean) }
+            r.inputs = was.inputs.clone()
+            r.flaky_by = was.flaky_by.clone()
+            r.false_by = was.false_by.clone()
+            r.worker = was.worker
+            let by = if was.status is .Killed && has(named, was.killed_by) { was.killed_by.clone() } else if has(named, was.unconfirmed) { was.unconfirmed.clone() } else { "" }
+            if by != "" { if failing { r.false_by = by } else { r.flaky_by = by } }
+            out.push((which[n], r))
+        }
+        out
+    }
+    let by_test: Vec<(str, Vec<str>)> = []
+    for t in named { by_test.push((t.clone(), [])) }
+    for part in ran {
+        for p in part {
+            let was = old[p.0]
+            if !(first.any { f => f.mutant == was.mutant }) { first.push(was.clone()) }
+            results[p.0] = p.1.clone()
+        }
+    }
+    for i in which { for t in mut by_test { if has(old[i].covered_by, t.0) { t.1.push(runs.found.mutants[old[i].mutant].id.clone()) } } }
+    by_test
+}
+
+/// What a test failed with, on its own with no mutant in; `.None` when it passed. Running out of
+/// time isn't evidence that it fails, as load can do that.
+priv fn fails_on_its_own(slot: Slot, name: str) -> Option<str> needs { std.sys.Process } {
+    for t in tests_of(slot, slot.blood(["--json", "test", "--exact", "-k", name.clone()], 600, true)) {
+        if t.name == name && t.failed() { return .Some(t.why()) }
+    }
+    .None
+}
+
+/// The files of a copy that a clean one doesn't have, or has otherwise, or that are gone from it.
+priv fn left_in(slot: Slot, clean: Slot) -> Vec<str> needs { std.sys.Fs } {
+    let (now, then) = (files_in(slot.dir) ?? [], files_in(clean.dir) ?? [])
+    let out: Vec<str> = []
+    for f in now {
+        let same = has(then, f) && (std.sys.Fs.read("${slot.dir}/$f") ?? []) == (std.sys.Fs.read("${clean.dir}/$f") ?? [])
+        if !same { out.push(f.clone()) }
+    }
+    for f in then { if !has(now, f) { out.push(f.clone()) } }
+    out.sort()
+    out
+}
+
+priv fn files_in(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let left: Vec<str> = [""]
+    loop {
+        let under = left.pop() ?? break
+        for e in std.sys.Fs.list(std.path.join(dir, under))? {
+            if e.name == ".git" || e.name == ".blood" { continue }
+            let path = std.path.join(under, e.name)
+            if e.kind is .Dir { left.push(path) } else { out.push(path) }
+        }
+    }
+    out
+}
+
+/// Checks the tests that caught, then those the run has reason to doubt, and leaves in `results`
+/// only what rests on the rest.
+pub fn trusted(runs: Runs, past: Past, mut results: Vec<Result_>, mut trust: Trust) needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let left_out: Vec<str> = []
+    let checked: Vec<str> = []
+    loop {
+        // Each in the copy its catch was made in, where what the mutant left still is.
+        let catchers: Vec<(str, u64)> = []
+        for r in results {
+            if r.status is .Killed && has(runs.how.varying, r.killed_by) && !has(checked, r.killed_by) { checked.push(r.killed_by.clone()); catchers.push((r.killed_by.clone(), r.worker)) }
+        }
+        if catchers.len() == 0 { break }
+        let places: Vec<u64> = []
+        for i in 0..runs.workers.len() { places.push(i) }
+        let ran = std.tasks.par_map_dynamic(places, 1) { w =>
+            let out: Vec<(str, str)> = []
+            for c in catchers { if c.1 == w && fails_on_its_own(runs.workers[w], c.0) is .Some(why) { out.push((c.0.clone(), why)) } }
+            out
+        }
+        let failing: Vec<str> = []
+        for w in 0..ran.len() {
+            for f in ran[w] {
+                failing.push(f.0.clone())
+                let fresh = try { runs.project.copy_to(runs.clean.dir)?; runs.clean.write(TRAP_FILE, TRAP_CODE)?; true } catch { std.sys.IoError { .. } | std.Malformed { .. } => false }
+                let files = if fresh { left_in(runs.workers[w], runs.clean) } else { [] }
+                if files.len() > 0 {
+                    let _ = runs.clean.blood(["load", "."], 600, false)
+                    if passes(runs.clean, f.0) { trust.left_files.push(LeftFiles { name: f.0.clone(), files: files.slice(0, std.num.min(10, files.len())), failure: failure_said(f.1) }); continue }
+                }
+                let i = index_in(mut trust.doubted, f.0)
+                trust.doubted[i].fails_alone = true
+            }
+        }
+        if failing.len() == 0 { continue }
+        for t in failing { left_out.push(t.clone()) }
+        for t in results { if t.status is .Killed && has(failing, t.killed_by) && !(trust.left_files.any { l => l.name == t.killed_by }) {
+            let i = index_in(mut trust.doubted, t.killed_by)
+            trust.doubted[i].false_catches.push(runs.found.mutants[t.mutant].id.clone())
+        } }
+        for t in again(runs, mut results, mut trust.first, failing, left_out, true) {
+            for l in mut trust.left_files { if l.name == t.0 { l.rerun = t.1.clone() } }
+            for d in mut trust.doubted { if d.name == t.0 { d.rerun = t.1.clone() } }
+        }
+    }
+    let fails = left_out.clone()
+    for r in results {
+        let id = runs.found.mutants[r.mutant].id.clone()
+        let .Some(before) = past.results.lookup(id) else { continue }
+        // Only a change between two runs of its tests says anything of them.
+        if !flipped(before.status, r.status) || before.status is .NoCoverage || r.status is .NoCoverage { continue }
+        let by = if r.status.detected() { r.killed_by.clone() } else { before.caught_by.clone() }
+        if by != "" { let i = index_in(mut trust.doubted, by); trust.doubted[i].changed.push(id) }
+    }
+    loop {
+        for r in results {
+            if r.unconfirmed == "" { continue }
+            let i = index_in(mut trust.doubted, r.unconfirmed)
+            let id = runs.found.mutants[r.mutant].id.clone()
+            if !has(trust.doubted[i].not_repeated, id) { trust.doubted[i].not_repeated.push(id) }
+        }
+        let drop = trust.doubted.map { d => d.name.clone() }.filter { t => !has(left_out, t) }
+        if drop.len() == 0 { break }
+        for t in drop { left_out.push(t.clone()) }
+        for t in again(runs, mut results, mut trust.first, drop, left_out, false) { let i = index_in(mut trust.doubted, t.0); trust.doubted[i].rerun = t.1.clone() }
+    }
+    trust.doubted = trust.doubted.filter { d => !(trust.left_files.any { l => l.name == d.name }) }
+    trust.doubted.sort_by { (a: Doubted, b: Doubted) -> Ordering => a.name.cmp(b.name) }
+    for r in mut results {
+        let id = runs.found.mutants[r.mutant].id.clone()
+        for b in r.beside.clone() {
+            let at = trust.beside.len()
+            for i in 0..at { if trust.beside[i].name == b.0 { at = i } }
+            if at == trust.beside.len() { trust.beside.push(Beside { name: b.0.clone(), after: b.1.clone(), mutants: [] }) }
+            if !has(trust.beside[at].mutants, id) { trust.beside[at].mutants.push(id.clone()) }
+        }
+        if !(r.status is .NoCoverage) { continue }
+        let .Some(was) = trust.first_of(r.mutant) else { continue }
+        if was.covered_by.len() > 0 && !(was.covered_by.any { t => !has(fails, t) }) {
+            r.only_failing = was.covered_by.clone()
+            r.only_failing.sort()
+            r.reason = ONLY_FAILING.clone()
+        } else if only_flaky(trust.doubted, id, r) is .Some(why) { r.reason = why }
+    }
+}
+
+/// `only shop.tests.lucky reached it, and it's likely flaky: its catch didn't count`.
+priv fn only_flaky(doubted: Vec<Doubted>, id: str, r: Result_) -> Option<str> {
+    let reached = doubted.filter { d => has(d.rerun, id) }
+    if reached.len() == 0 { return .None }
+    let caught = reached.any { d => has(d.mutants(), id) || d.name == r.flaky_by || d.name == r.false_by }
+    let one = reached.len() == 1
+    let why = if one { if caught { "it's likely flaky: its catch didn't count" } else { "it's likely flaky: it was left out" } }
+        else if caught { "they're likely flaky: their catches didn't count" } else { "they're likely flaky: they were left out" }
+    .Some("only ${std.text.join(reached.map { d => safe(d.name) }, " and ")} reached it, and $why")
+}
+
+/// The watch after a run, and what became of each test it watched. Only a full run changes it: a
+/// share, and a run of some mutants, `keeps` it as it was.
+pub fn watch_after(run: Run, before: Vec<(str, u64)>, keeps: bool) -> (Vec<(str, u64)>, Vec<Watched>) {
+    let next: Vec<(str, u64)> = []
+    let out: Vec<Watched> = []
+    for w in before {
+        let named = run.trust.doubted.any { d => d.name == w.0 }
+        if named { continue }
+        let silent = run.left_out.any { l => l.matched && left_out_of([l.name.clone()], w.0) }
+        let caught = run.results.any { r => r.status is .Killed && r.killed_by == w.0 }
+        if silent || keeps || !caught {
+            next.push(w.clone())
+            if !silent { out.push(Watched { name: w.0.clone(), held: w.1 }) }
+            continue
+        }
+        let held = w.1 + 1
+        if held < NEEDED { next.push((w.0.clone(), held)) }
+        out.push(Watched { name: w.0.clone(), held, released: held >= NEEDED })
+    }
+    if keeps { return (before.clone(), out) }
+    for d in run.trust.doubted { next.push((d.name.clone(), 0)) }
+    (next, out)
+}
+
+priv fn listed(names: Vec<str>) -> str { std.text.join(names.map { n => safe(n) }, ", ") }
+priv fn mutants_said(n: u64) -> str { "$n mutant${if n == 1 { "" } else { "s" }}" }
+
+/// What's said of the tests, a line each: what kind of line, whether it stops the run passing, and
+/// the words for a person and for an agent.
+pub struct Says { pub kind: str, pub stops: bool = false, pub person: str, pub agent: str }
+
+pub fn tests_said(t: Trust) -> Vec<Says> {
+    let out: Vec<Says> = []
+    for d in t.failing() {
+        let name = safe(d.name)
+        out.push(Says { kind: "flaky", stops: true,
+            person: "$name passes among the others but fails on its own, with no mutant in (run again after the mutants, it failed); its catches don't count, the mutants it reached ran again without it, and the run can't pass until it passes on its own",
+            agent: "$name passes among the others but fails on its own, with no mutant in (run again after the mutants, it failed): it counts on something another test or the run sets up or leaves behind. It's left out, so its catches don't count: the mutants it reached ran again without it, and the run can't pass until it passes on its own. Make it set up what it needs and clean up what it leaves. If it can't be made to pass on its own now, don't leave it out yourself: tell the person, or propose leaving it out under `exclude-tests:` in mutastic.yaml with its reason, for them to decide. Never remove, disable or loosen it to get a run through",
+        })
+    }
+    for name in t.flaky {
+        out.push(Says { kind: "flaky", person: "${safe(name)} failed, then passed when run again; left out of this run",
+            agent: "${safe(name)} failed, then passed when run again; left out of this run, so its catches don't count. Make it do the same every time. Never remove, disable or loosen it to get a run through" })
+    }
+    for d in t.doubted {
+        let name = safe(d.name)
+        let none = "None of its catches count: ${mutants_said(d.rerun.len())} it reached ran again without it, and the next runs confirm each catch it makes $CONFIRMATIONS times."
+        if d.changed.len() > 0 {
+            let what = "$name; with the code unchanged, whether it catches ${listed(d.changed)} changed since the last run."
+            out.push(Says { kind: "likely flaky", person: "$what $none", agent: "$what Its catches can't be trusted until it's fixed. $none" })
+        }
+        if d.not_repeated.len() > 0 {
+            let what = "$name; its ${if d.not_repeated.len() == 1 { "catch" } else { "catches" }} of ${listed(d.not_repeated)} didn't repeat when run again"
+            out.push(Says { kind: "likely flaky", person: "$what. $none", agent: "$what, so the other covering tests decided. $none" })
+        }
+    }
+    for b in t.beside {
+        let names = b.after.slice(0, std.num.min(3, b.after.len())).map { n => safe(n) }
+        let more = b.after.len() - names.len()
+        let after = if names.len() == 0 { "" } else if more > 0 { "after ${std.text.join(names, ", ")} and $more more " }
+            else if names.len() == 1 { "after ${names[0]} " } else { "after ${std.text.join(names.slice(0, names.len() - 1), ", ")} and ${names[names.len() - 1]} " }
+        let said = "${safe(b.name)} fails ${after}when run without the full suite, with no mutant in; ${mutants_said(b.mutants.len())} it failed against that way ${if b.mutants.len() == 1 { "was" } else { "were" }} judged on the full suite instead, and its other catches count"
+        out.push(Says { kind: "order-dependent", person: said.clone(), agent: said })
+    }
+    for l in t.left_files {
+        let named = l.files.slice(0, std.num.min(2, l.files.len())).map { f => safe(f) }
+        let more = l.files.len() - named.len()
+        let files = if more == 0 { std.text.join(named, " and ") } else { "${std.text.join(named, ", ")} and $more more" }
+        let said = "${safe(l.name)} failed on its own after the mutants${if l.failure == "" { "" } else { " (with ${safe(l.failure)})" }} and passed in a clean copy of the working directory, without $files: what earlier runs left there made it fail; its catches don't count, as it may have failed for them with a mutant in too, and the ${mutants_said(l.rerun.len())} it reached ran again without it"
+        out.push(Says { kind: "left files", person: said.clone(), agent: said })
+    }
+    for w in t.watched {
+        let said = "${safe(w.name)}, likely flaky in an earlier run: each catch it made had to repeat $CONFIRMATIONS times; ${w.held} of $NEEDED runs held${if w.released { ", so it's no longer watched" } else { "" }}"
+        out.push(Says { kind: "watched", person: said.clone(), agent: said })
+    }
+    out
+}

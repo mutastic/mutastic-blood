@@ -50,7 +50,7 @@ pub fn seconds_in(said: str) -> Option<u64> {
 
 /// Refuses a value the command would read and doesn't take, before anything runs. One it wouldn't
 /// read is let be.
-pub fn check_environment(line: Line) needs { std.sys.Env } fails { Failed } {
+pub fn check_environment(line: Line) needs { std.sys.Env } fails { mutation.Failed } {
     let takes: Vec<str> = []
     for c in commands() { if c.name == line.command { takes = c.options.clone() } }
     for (name, option, of) in [
@@ -58,10 +58,10 @@ pub fn check_environment(line: Line) needs { std.sys.Env } fails { Failed } {
         ("MUTASTIC_VOCABULARY", "--vocabulary", choices_of("--vocabulary"))
         ("MUTASTIC_PROGRESS", "--progress", choices_of("--progress"))
     ] {
-        if !has(takes, option) || line.has(option) { continue }
-        if variable(name) is .Some(said) && !has(of, said) { fail Failed { code: "environment", why: "$name: $said isn't one of ${either(of)}" } }
+        if !mutation.has(takes, option) || line.has(option) { continue }
+        if variable(name) is .Some(said) && !mutation.has(of, said) { fail mutation.Failed { code: "environment", why: "$name: $said isn't one of ${mutation.either(of)}" } }
     }
-    if variable("MUTASTIC_PILLS") is .Some(said) && !has(["square", "rounded", "off"], said) { fail Failed { code: "environment", why: "MUTASTIC_PILLS: $said isn't one of square, rounded or off" } }
+    if variable("MUTASTIC_PILLS") is .Some(said) && !mutation.has(["square", "rounded", "off"], said) { fail mutation.Failed { code: "environment", why: "MUTASTIC_PILLS: $said isn't one of square, rounded or off" } }
     if line.command == "gate check" { let _ = seconds_allowed()? }
-    if has(takes, "--progress") && variable("MUTASTIC_HEARTBEAT") is .Some(said) && seconds_in(said) is .None { fail Failed { code: "environment", why: "MUTASTIC_HEARTBEAT: $said isn't a number of seconds above 0" } }
+    if mutation.has(takes, "--progress") && variable("MUTASTIC_HEARTBEAT") is .Some(said) && seconds_in(said) is .None { fail mutation.Failed { code: "environment", why: "MUTASTIC_HEARTBEAT: $said isn't a number of seconds above 0" } }
 }

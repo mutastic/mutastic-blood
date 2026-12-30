@@ -15,7 +15,7 @@ pub fn Line.given(line: Line, name: str) -> Option<str> {
     for o in line.options {
         if o.0 != name { continue }
         // These may be given again, for more of the same.
-        out = match out { .Some(before) => .Some(if has(["--operators", "--at", "--report"], name) { "$before,${o.1}" } else { o.1.clone() }), .None => .Some(o.1.clone()) }
+        out = match out { .Some(before) => .Some(if mutation.has(["--operators", "--at", "--report"], name) { "$before,${o.1}" } else { o.1.clone() }), .None => .Some(o.1.clone()) }
     }
     out
 }
@@ -163,35 +163,25 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
-/// A word as a shell takes it, for a line to copy.
-pub fn shell(word: str) -> str {
-    if safe(word) != word { return "'${safe(word).replace("'", "'\\''")}'" }
-    for i in 0..word.len() {
-        let b = word.byte(i)
-        if !(blood.lex_word_byte(b) || b == '-' || b == '.' || b == '/' || b == '=' || b == ',' || b == ':' || b == '@') { return "'${word.replace("'", "'\\''")}'" }
-    }
-    if word == "" { "''" } else { word.clone() }
-}
-
 /// The line as typed with one word's name corrected.
 priv fn corrected(args: [str], typed: str, instead: str) -> str {
     let words: Vec<str> = []
     let start = "$typed="
-    for a in args { words.push(shell(if a == typed { "$instead" } else if a.starts_with(start) { "$instead${a[typed.len()..]}" } else { a.clone() })) }
+    for a in args { words.push(mutation.shell(if a == typed { "$instead" } else if a.starts_with(start) { "$instead${a[typed.len()..]}" } else { a.clone() })) }
     "  mutastic ${std.text.join(words, " ")}"
 }
 
 /// `gate`'s command: open, check or close.
-priv fn gate_action(args: [str]) -> str fails { Failed } {
-    if args.len() < 2 || args[1].starts_with("-") { fail Failed { code: "unknown-command", why: "gate needs what to do: open, check or close. To see what each does:\n  mutastic --help" } }
+priv fn gate_action(args: [str]) -> str fails { mutation.Failed } {
+    if args.len() < 2 || args[1].starts_with("-") { fail mutation.Failed { code: "unknown-command", why: "gate needs what to do: open, check or close. To see what each does:\n  mutastic --help" } }
     let actions = ["open", "check", "close"]
-    if has(actions, args[1]) { return "gate ${args[1]}" }
-    let after = match closest(args[1], actions) { .Some(x) => " There's one called $x.\n${corrected(args, args[1], x)}", .None => " To see its commands:\n  mutastic --help" }
-    fail Failed { code: "unknown-command", why: "gate has no command ${args[1]}.$after" }
+    if mutation.has(actions, args[1]) { return "gate ${args[1]}" }
+    let after = match mutation.closest(args[1], actions) { .Some(x) => " There's one called $x.\n${corrected(args, args[1], x)}", .None => " To see its commands:\n  mutastic --help" }
+    fail mutation.Failed { code: "unknown-command", why: "gate has no command ${args[1]}.$after" }
 }
 
 /// Reads the command line: each word is the command's, an option it takes, an id or a directory.
-pub fn read_line(args: [str]) -> Line fails { Failed } {
+pub fn read_line(args: [str]) -> Line fails { mutation.Failed } {
     let all = commands()
     let gate = args[0] == "gate"
     let named = if gate { gate_action(args)? } else { args[0].clone() }
@@ -199,8 +189,8 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
     for i in 0..all.len() { if all[i].name == named { at = .Some(i) } }
     let .Some(which) = at else {
         let names = all.map { c => c.name.split(" ")[0].clone() }
-        let after = match closest(named, names) { .Some(x) => " There's one called $x.\n${corrected(args, named, x)}", .None => " To see its commands:\n  mutastic --help" }
-        fail Failed { code: "unknown-command", why: "mutastic has no command $named.$after" }
+        let after = match mutation.closest(named, names) { .Some(x) => " There's one called $x.\n${corrected(args, named, x)}", .None => " To see its commands:\n  mutastic --help" }
+        fail mutation.Failed { code: "unknown-command", why: "mutastic has no command $named.$after" }
     }
     let command = all[which].clone()
     let known = choices()
@@ -217,19 +207,19 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         if !word.starts_with("--") { words.push(word); continue }
         let equals: Option<u64> = try word.find("=")
         let name = match equals { .Some(e) => word[..e].clone(), .None => word.clone() }
-        if !has(command.options, name) {
-            if (known.any { c => c.name == name }) { fail Failed { code: "option-not-taken", why: "$named doesn't take $name: ${command.synopsis}" } }
-            let after = match closest(name, command.options) { .Some(x) => " There's one called $x.\n${corrected(args, name, x)}", .None => " To see its options:\n  mutastic $named --help" }
-            fail Failed { code: "unknown-option", why: "$named has no option $name.$after" }
+        if !mutation.has(command.options, name) {
+            if (known.any { c => c.name == name }) { fail mutation.Failed { code: "option-not-taken", why: "$named doesn't take $name: ${command.synopsis}" } }
+            let after = match mutation.closest(name, command.options) { .Some(x) => " There's one called $x.\n${corrected(args, name, x)}", .None => " To see its options:\n  mutastic $named --help" }
+            fail mutation.Failed { code: "unknown-option", why: "$named has no option $name.$after" }
         }
         let takes: Takes = .Nothing
         for c in known { if c.name == name { takes = c.takes } }
         let value = match equals { .Some(e) => word[e + 1..].clone(), .None => "" }
-        if takes is .Nothing && equals is .Some(_) { fail Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
+        if takes is .Nothing && equals is .Some(_) { fail mutation.Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
         if takes is .Value && equals is .None && i < end { value = args[i].clone(); i += 1 }
-        if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
+        if takes is .Value && value == "" { fail mutation.Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
         let of = if name == "--format" { FORMATS.to_vec() } else { choices_of(name) }
-        if of.len() > 0 && !of.contains(value) { fail Failed { code: "option-value", why: not_one_of(name, value, of, args) } }
+        if of.len() > 0 && !of.contains(value) { fail mutation.Failed { code: "option-value", why: not_one_of(name, value, of, args) } }
         line.options.push((name, value))
     }
     if command.ids {
@@ -238,21 +228,21 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         words = words.slice(ids, words.len())
         if line.ids.len() == 0 && !line.has("--prune") {
             let said = if words.len() == 0 { "" } else if words[0] == "." || words[0].contains("/") { "${words[0]} is a directory, not a mutant id. " } else { "${words[0]} isn't a mutant id. " }
-            let dir = if words.len() == 0 { "" } else if words[0] == "." || words[0].contains("/") { " ${shell(words[0])}" } else { "" }
-            fail Failed { code: "needs-id", why: "$said$named needs a mutant id first, an m and eight hex digits as a run prints them:\n  mutastic $named <id>$dir" }
+            let dir = if words.len() == 0 { "" } else if words[0] == "." || words[0].contains("/") { " ${mutation.shell(words[0])}" } else { "" }
+            fail mutation.Failed { code: "needs-id", why: "$said$named needs a mutant id first, an m and eight hex digits as a run prints them:\n  mutastic $named <id>$dir" }
         }
     }
-    if words.len() > 1 { fail Failed { code: "extra-words", why: "$named doesn't take ${words[1]}: ${command.synopsis}" } }
+    if words.len() > 1 { fail mutation.Failed { code: "extra-words", why: "$named doesn't take ${words[1]}: ${command.synopsis}" } }
     if words.len() == 1 { line.dir = words[0].clone() }
     line
 }
 
 /// Whether a word is a mutant's id, or for `verify` several split by commas, as `--only` takes them.
-priv fn are_ids(word: str, several: bool) -> bool { if several { !(word.split(",").any { w => !is_id(w) }) } else { is_id(word) } }
+priv fn are_ids(word: str, several: bool) -> bool { if several { !(word.split(",").any { w => !mutation.is_id(w) }) } else { mutation.is_id(word) } }
 
 priv fn reason_needed(args: [str]) -> str {
     let kept: Vec<str> = []
-    for a in args { if !a.starts_with("--reason") { kept.push(shell(a)) } }
+    for a in args { if !a.starts_with("--reason") { kept.push(mutation.shell(a)) } }
     "ignore needs a reason, for whoever reviews it:\n  mutastic ${std.text.join(kept, " ")} --reason=\"<why>\""
 }
 
@@ -263,8 +253,8 @@ priv fn needs(name: str) -> str {
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
         "--operators" => "a set (defaults, stronger, extended or all), a namespace or an operator's id"
-        "--format" => "one of ${either(FORMATS)}"
-        "--vocabulary" | "--color" | "--hyperlinks" | "--progress" => "one of ${either(choices_of(name))}"
+        "--format" => "one of ${mutation.either(FORMATS)}"
+        "--vocabulary" | "--color" | "--hyperlinks" | "--progress" => "one of ${mutation.either(choices_of(name))}"
         "--shard" => "a share and how many, as 2/4"
         "--from-shards" => "the shares' directory, as --from-shards=DIR"
         "--hook" => "claude"
@@ -274,9 +264,6 @@ priv fn needs(name: str) -> str {
 }
 
 pub const FORMATS: [str; 6] = ["full", "brief", "concise", "grouped", "agent", "jsonl"]
-
-/// `full, agent or jsonl`.
-pub fn either(of: [str]) -> str { "${std.text.join(of[..of.len() - 1].to_vec(), ", ")} or ${of[of.len() - 1]}" }
 
 /// The words an option takes, where they're all of its values.
 pub fn choices_of(name: str) -> Vec<str> {
@@ -290,81 +277,37 @@ pub fn choices_of(name: str) -> Vec<str> {
 
 /// What's said of a value an option doesn't take: the one it's close to, or all it takes.
 pub fn not_one_of(name: str, value: str, of: Vec<str>, args: [str]) -> str {
-    match closest(value, of) { .Some(x) => "$name has no value $value. There's one called $x.${if args.len() == 0 { "" } else { "\n${corrected(args.to_vec().map { a => if a == "$name=$value" { "$name=$x" } else { a.clone() } }, value, x)}" }}", .None => "$name takes ${either(of)}, not $value" }
+    match mutation.closest(value, of) { .Some(x) => "$name has no value $value. There's one called $x.${if args.len() == 0 { "" } else { "\n${corrected(args.to_vec().map { a => if a == "$name=$value" { "$name=$x" } else { a.clone() } }, value, x)}" }}", .None => "$name takes ${mutation.either(of)}, not $value" }
 }
 
 /// An option's whole number, between two others.
-pub fn Line.number(line: Line, name: str, unset: u64, least: u64, most: u64) -> u64 fails { Failed } {
+pub fn Line.number(line: Line, name: str, unset: u64, least: u64, most: u64) -> u64 fails { mutation.Failed } {
     let .Some(said) = line.given(name) else { return unset }
     let n: Option<u64> = try std.num.parse_u64(said)
-    let .Some(value) = n else { fail Failed { code: "option-value", why: "$name needs a whole number, not $said" } }
-    if value == 0 && least == 1 && most == 64 { fail Failed { code: "option-value", why: "$name is at least 1, not 0" } }
-    if value < least || value > most { fail Failed { code: "option-value", why: "$name is from $least to $most, not $said" } }
+    let .Some(value) = n else { fail mutation.Failed { code: "option-value", why: "$name needs a whole number, not $said" } }
+    if value == 0 && least == 1 && most == 64 { fail mutation.Failed { code: "option-value", why: "$name is at least 1, not 0" } }
+    if value < least || value > most { fail mutation.Failed { code: "option-value", why: "$name is from $least to $most, not $said" } }
     value
 }
 
 /// Each place `--at` names.
-pub fn places(given: str) -> Vec<Lines> fails { Failed } {
+pub fn places(given: str) -> Vec<mutation.Lines> fails { mutation.Failed } {
     let takes = "--at takes a source file and a line, as --at=src/shop.blood:12, or lines, as :12-20"
-    let out: Vec<Lines> = []
+    let out: Vec<mutation.Lines> = []
     for each in given.split(",") {
         let typed = each.trim().clone()
         let parts = typed.split(":")
-        if parts.len() < 2 || parts[0] == "" { fail Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
-        if parts.len() > 2 { fail Failed { code: "option-value", why: "--at takes a line, not a column: --at=${parts[0]}:${parts[1]}" } }
+        if parts.len() < 2 || parts[0] == "" { fail mutation.Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
+        if parts.len() > 2 { fail mutation.Failed { code: "option-value", why: "--at takes a line, not a column: --at=${parts[0]}:${parts[1]}" } }
         let ends = parts[1].split("-")
         let first: Option<u64> = try std.num.parse_u64(ends[0])
         let last: Option<u64> = try std.num.parse_u64(ends[ends.len() - 1])
-        let (.Some(a), .Some(b), true) = (first, last, ends.len() < 3) else { fail Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
-        if a == 0 { fail Failed { code: "option-value", why: "--at=$typed: a file's lines are numbered from 1, as an editor shows them" } }
-        if b < a { fail Failed { code: "option-value", why: "--at=$typed ends before it starts: --at=${parts[0]}:$b-$a" } }
-        out.push(Lines { file: parts[0].clone(), first: a, last: b })
+        let (.Some(a), .Some(b), true) = (first, last, ends.len() < 3) else { fail mutation.Failed { code: "option-value", why: "--at=$typed has no line. $takes" } }
+        if a == 0 { fail mutation.Failed { code: "option-value", why: "--at=$typed: a file's lines are numbered from 1, as an editor shows them" } }
+        if b < a { fail mutation.Failed { code: "option-value", why: "--at=$typed ends before it starts: --at=${parts[0]}:$b-$a" } }
+        out.push(mutation.Lines { file: parts[0].clone(), first: a, last: b })
     }
     out
-}
-
-/// Every set, as `--operators` names it.
-pub const SETS: [str; 4] = ["defaults", "stronger", "extended", "all"]
-
-priv fn set(name: str, rules: Vec<CallRule>) -> Vec<str> {
-    let out = DEFAULTS.to_vec()
-    if name != "defaults" { for o in STRONGER { out.push(o.clone()) } }
-    if name == "extended" || name == "all" { for o in EXTENDED { out.push(o.clone()) }; out.push(WIDER_RETURNS.clone()) }
-    for r in rules { if (r.tier == "defaults" || (r.tier == "stronger" && name != "defaults") || name == "extended" || name == "all") && !has(out, r.id) { out.push(r.id.clone()) } }
-    out
-}
-
-/// The operators `--operators` chooses: a set, a namespace or an id each, with `-` to leave one out.
-/// A list that only leaves some out leaves them out of the defaults.
-pub fn operators_of(given: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } { operators_from(given, "--operators", rules)? }
-
-/// The same, from a place an error can say.
-pub fn operators_from(given: str, from: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } {
-    let every = set("all", rules)
-    let words = given.split(",").map { x => x.trim().clone() }
-    let out: Vec<str> = if (words.all { x => x.starts_with("-") }) { set("defaults", rules) } else { [] }
-    for word in words {
-        let leaves = word.starts_with("-")
-        let name = if leaves { word[1..].clone() } else { word.clone() }
-        let meant = if has(SETS, name) { set(name, rules) } else { every.filter { o => o == name || (!name.contains("/") && o.starts_with("$name/")) } }
-        if meant.len() == 0 { fail Failed { code: "config", why: no_operator(from, if name == "" { "\"\"" } else { name }, rules) } }
-        if leaves { out = out.filter { o => !has(meant, o) } }
-        else { for m in meant { if !has(out, m) { out.push(m.clone()) } } }
-    }
-    out
-}
-
-/// What takes an operator, for a word that names none.
-priv fn no_operator(from: str, name: str, rules: Vec<CallRule>) -> str {
-    let ids = set("all", rules).filter { o => o != WIDER_RETURNS }
-    let spaces: Vec<str> = []
-    for o in ids { let s = o.split("/")[0].clone(); if !has(spaces, s) { spaces.push(s) } }
-    spaces.sort()
-    let names = SETS.to_vec()
-    for s in spaces { names.push(s.clone()) }
-    for o in ids { names.push(o.clone()) }
-    let near = match closest(name, names) { .Some(x) => " There's one called $x.", .None => "" }
-    "$from: $name isn't an operator mutastic has.$near\nIt takes a set (${either(SETS)}), a namespace (${either(spaces)}) or an operator's id. To see each id:\n  mutastic mutants --operators=all"
 }
 
 /// Text in lines of at most 100 columns, each after the first starting `indent` in.
@@ -372,16 +315,10 @@ pub fn wrapped(text: str, indent: u64) -> str {
     let out = ""
     let column = indent
     for word in text.split(" ") {
-        if column > indent && column + 1 + word.len() > 100 { out.push("\n${spaces(indent)}"); column = indent }
+        if column > indent && column + 1 + word.len() > 100 { out.push("\n${mutation.spaces(indent)}"); column = indent }
         if column > indent { out.push(" "); column += 1 }
         out.push(word)
         column += word.len()
     }
-    out
-}
-
-pub fn spaces(n: u64) -> str {
-    let out = ""
-    for _ in 0..n { out.push(" ") }
     out
 }

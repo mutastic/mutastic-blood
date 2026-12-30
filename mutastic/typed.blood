@@ -1,0 +1,82 @@
+namespace mutastic
+
+// What a command line says of a run: what `blood` is given, how the result is shown, and how the
+// commands offered after it end.
+
+/// What was typed after `--`, or in the variable, once it's known to be fit; `.None` when neither is
+/// given, and the file's are used.
+pub fn given_args(line: Line) -> Option<Vec<str>> needs { std.sys.Env } fails { mutation.Failed } {
+    if line.build is .Some(typed) {
+        if mutation.refused_arg(typed) is .Some(r) { fail mutation.Failed { code: "option-value", why: r.1 } }
+        return .Some(typed.clone())
+    }
+    let set = std.sys.Env.var(mutation.BUILD_ARGS) ?? ""
+    if set.trim() == "" { return .None }
+    let words = mutation.words_in(set)?
+    if mutation.refused_arg(words) is .Some(r) { fail mutation.Failed { code: "environment", why: "${mutation.BUILD_ARGS}: ${r.1}" } }
+    .Some(words)
+}
+
+/// What `blood` is given for a command: its words, or the variable's, or the file's.
+pub fn build_args(line: Line, config: mutation.Config) -> Vec<str> needs { std.sys.Env } fails { mutation.Failed } {
+    if given_args(line)? is .Some(words) { return words }
+    let words = config.build_args.map { w => w.0.clone() }
+    if mutation.refused_arg(words) is .Some(r) { fail mutation.Failed { code: "config", why: "${config.build_args[r.0].1}: ${r.1}" } }
+    words
+}
+
+/// ` -- --release`, the end of each command offered; nothing when nothing was typed.
+pub fn Line.ending(line: Line) -> str {
+    let .Some(typed) = line.build else { return "" }
+    let out = " --"
+    for w in typed { out.push(" ${mutation.shell(w)}") }
+    out
+}
+
+/// The directory as typed, and what was typed after `--`: the end of each command offered.
+pub fn Line.at(line: Line) -> str { "${mutation.shell(line.dir)}${line.ending()}" }
+
+/// Each of mutastic's commands in a message, on a line of its own, ending in what was typed after
+/// `--`; some are offered with it already.
+pub fn with_ending(message: str, ending: str) -> str {
+    if ending == "" { return message.clone() }
+    let names = commands().map { c => c.name.split(" ")[0].clone() }
+    let lines: Vec<str> = []
+    for l in message.split("\n") {
+        let named = if l.starts_with("  mutastic ") { l[11..].clone() } else { "" }
+        let offered = names.contains(named.split(" ")[0])
+        lines.push(if offered && !l.ends_with(ending) && !l.ends_with(" --help") { "$l$ending" } else { l.clone() })
+    }
+    std.text.join(lines, "\n")
+}
+
+/// The end of each command offered when a line couldn't be read.
+pub fn line_ending(args: Vec<str>) -> str {
+    for i in 0..args.len() { if args[i] == "--" { return Line { command: "", build: .Some(args[i + 1..].to_vec()) }.ending() } }
+    ""
+}
+
+/// ` --operators=stronger,-stream`: what was typed, however many times, for a command that follows on
+/// from the run to be of the same mutants.
+pub fn operators_typed(line: Line) -> str {
+    let words: Vec<str> = []
+    for o in line.options { if o.0 == "--operators" { for w in o.1.split(",") { if w.trim() != "" { words.push(w.trim().clone()) } } } }
+    if words.len() == 0 { "" } else { " --operators=${mutation.shell(std.text.join(words, ","))}" }
+}
+
+/// The style that's asked for, on a terminal or off one.
+pub fn style_of(line: Line, top: str) -> mutation.Style needs { std.sys.Env, std.sys.Stdio } {
+    let terminal = std.sys.Stdio.is_tty(1)
+    let dumb = (std.sys.Env.var("TERM") ?? "") == "dumb"
+    let quiet = std.sys.Env.var("NO_COLOR") is .Some(_)
+    let asked_for = std.sys.Env.var("FORCE_COLOR") is .Some(_)
+    let classic = line.given("--vocabulary")
+    if classic is .None { classic = variable("MUTASTIC_VOCABULARY") }
+    let pills = std.sys.Env.var("MUTASTIC_PILLS") ?? ""
+    mutation.Style {
+        color: match line.given("--color") { .Some("always") => true, .Some("never") => false, _ => asked_for || (terminal && !quiet && !dumb) },
+        links: match line.given("--hyperlinks") { .Some("always") => true, .Some("never") => false, _ => terminal && !dumb },
+        classic: (classic ?? "") == "classic", each: line.has("--each-mutant"), top: top.clone(),
+        pills: match pills { "rounded" => .Rounded, "off" => .Off, _ => .Square },
+    }
+}

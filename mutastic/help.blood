@@ -61,7 +61,7 @@ priv fn section(heading: str, entries: Vec<(str, str)>) -> str {
 
 /// `name`, then `text` from `column` on; under the name when it's too long for the column.
 priv fn hanging(name: str, text: str, column: u64) -> str {
-    let gap = if name.len() < column { spaces(column - name.len()) } else { "\n${spaces(column)}" }
+    let gap = if name.len() < column { mutation.spaces(column - name.len()) } else { "\n${mutation.spaces(column)}" }
     "$name$gap${wrapped(text, column)}\n"
 }
 
@@ -95,7 +95,7 @@ pub fn help_of(name: str) -> Option<str> {
         let out = "Usage: ${c.synopsis}\n\n${wrapped("${c.says}. ${c.detail}", 0)}\n\n${wrapped("Exits ${c.exits}", 0)}\n\nExamples:\n"
         for e in c.examples { out.push(example(e)) }
         out.push("\nOptions:\n")
-        for o in choices() { if has(c.options, o.name) { out.push(hanging("  ${o.name}${o.shows}", o.says, 26)) } }
+        for o in choices() { if mutation.has(c.options, o.name) { out.push(hanging("  ${o.name}${o.shows}", o.says, 26)) } }
         return .Some("$out${exit_codes()}\nDocs: ${DOCS}reference/${c.name.replace(" ", "-")}/\n")
     }
     .None

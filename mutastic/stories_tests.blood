@@ -68,14 +68,14 @@ priv fn shop(at: str, code: str, tests: str) needs { std.sys.Fs } fails { std.sy
 priv fn small_shop() needs { std.sys.Fs } fails { std.sys.IoError } { shop("/shop", PRICE, "namespace shop.tests\n\ntest \"small\" { assert shop.price(3) == 3 }\ntest \"big\" { assert shop.price(20) == 19 }\n")? }
 
 /// A project where each read of the clock is 5 seconds on is `slow`.
-priv fn has_format(name: str) -> bool { mutastic.has(["piped", "MUTASTIC_FORMAT", "MUTASTIC_AGENT", "CLAUDECODE", "GEMINI_CLI", "tty"], name) }
+priv fn has_format(name: str) -> bool { mutation.has(["piped", "MUTASTIC_FORMAT", "MUTASTIC_AGENT", "CLAUDECODE", "GEMINI_CLI", "tty"], name) }
 
 /// A command line, with `~` for a space inside a word, what it says on stdout and on stderr, and its
 /// exit status. `env` is what's set, with `tty` for a terminal and `piped` for the format a pipe
 /// gets rather than whole cards, and `sent` what's on its standard input.
 priv fn with(env: [(str, str)], sent: str, line: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     mutastic.toy.holds()
-    provide { std.sys.Stdio.Capture, mutastic.toy.Toy, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutastic.Progress.Live } {
+    provide { std.sys.Stdio.Capture, mutastic.toy.Toy, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutation.Progress.Live } {
         if !(env.any { e => has_format(e.0) }) { std.sys.Env.Test.set("MUTASTIC_FORMAT", "full") }
         for e in env { if e.0 == "tty" { std.sys.Stdio.Capture.set_tty(true) } else { std.sys.Env.Test.set(e.0, e.1) } }
         std.sys.Clock.Test.set_step(std.time.millis(if env.any({ e => e.0 == "slow" }) { 5000 } else { 70 }))
@@ -491,7 +491,7 @@ priv fn held_said() -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fa
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.lock(fd, .Exclusive)?
     let out = ran("mutants /shop")?
-    provide { std.sys.Stdio.Capture, mutastic.toy.Toy, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutastic.Progress.Live } {
+    provide { std.sys.Stdio.Capture, mutastic.toy.Toy, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutation.Progress.Live } {
         let _ = dbg("held")
         let how = "exit ${mutastic.attempt(["run", "/shop"])?}"
         out.push("${std.sys.Stdio.Capture.stderr_text()?}$how\n")

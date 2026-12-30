@@ -1,0 +1,394 @@
+namespace mutation
+
+// What a run is doing, on stderr: on a terminal, a live block under the lines said so far, redrawn
+// ten times a second; elsewhere, a line whenever the log has been quiet for a while. A tool reading
+// events is told on stdout.
+
+/// The parts of a run, in order. `Idle` is between two of them, and after the last.
+@derive(Copy, Eq)
+pub enum Phase { Reading, Building, Coverage, Mutants, Checking, Idle }
+
+/// A mutant a worker runs.
+pub struct Running { pub file: str, pub at: str, pub line: u64, pub change: str, pub expected_ms: u64, pub limit_ms: u64, pub runs: u64 }
+
+/// How it's shown: `bar` draws the live block, `lines` says anything at all, and `files` a line for
+/// each file as its last mutant finishes.
+pub struct Shows { pub bar: bool = false, pub lines: bool = true, pub events: bool = false, pub files: bool = false, pub style: Style = Style {}, pub quiet_ms: u64 = 30_000, pub tab: bool = false, pub threshold: u64 = 80 }
+
+/// A file's mutants so far, and what's said of those no test catches.
+pub struct OfFile { pub left: u64, pub done: u64 = 0, pub took_ms: u64 = 0, pub missed: Vec<str> = [], pub uncovered: Vec<(str, u64)> = [], pub unreached: u64 = 0 }
+
+/// What's known of the run, as its parts say it.
+pub struct Seen {
+    pub phase: Phase = .Idle
+    pub since_ns: u64 = 0
+    pub done: u64 = 0
+    pub total: u64 = 0
+    pub caught: u64 = 0
+    pub missed: u64 = 0
+    pub uncovered: u64 = 0
+    pub timed_out: u64 = 0
+    pub unscored: u64 = 0
+    /// Each worker's mutant, and when it started.
+    pub workers: Vec<Option<(Running, u64)>> = []
+    /// What the mutants' tests took in all with no mutant in, and how many there are to run.
+    pub cost_ms: u64 = 0
+    pub cost_done_ms: u64 = 0
+    pub runs: u64 = 0
+    pub runs_done: u64 = 0
+    /// What the runs took beyond their tests, which is `blood` building and starting them.
+    pub extra_ms: u64 = 0
+    pub extra_runs: u64 = 0
+    pub files: Map<str, OfFile>
+    pub drawn: u64 = 0
+    pub said_ns: u64 = 0
+    pub told_ns: u64 = 0
+    /// When the phase a tool is told of began.
+    pub phase_ns: u64 = 0
+    pub frame: u64 = 0
+    pub red: bool = false
+    pub shows: Shows = Shows { lines: false }
+    pub columns: u64 = 100
+}
+
+pub shareable service Progress {
+    /// How wide the terminal is.
+    fn fits(columns: u64)
+    /// How it's to be shown from now on.
+    fn show(shows: Shows)
+    /// Starts a part of the run, or with `Idle` ends the last.
+    fn begin(phase: Phase)
+    /// How many of a part's things are done.
+    fn reached(done: u64, total: u64)
+    /// What the mutants to run are: how many in each file, how many workers, and the time and number
+    /// of the tests that judge them.
+    fn weigh(files: Vec<(str, u64)>, workers: u64, cost_ms: u64, runs: u64)
+    fn starts(worker: u64, what: Running)
+    /// A mutant is judged: by a worker, or by none where no test reaches it.
+    fn ends(worker: Option<u64>, what: Running, status: Status, took_ms: u64)
+    /// A line that stays, above the live block.
+    fn said(line: str)
+    /// The same, however little progress is asked for.
+    fn warn(line: str)
+    /// Draws the block again, or says how far the run is when nothing was said for a while.
+    fn tick()
+}
+
+const SPINNER: [str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+/// `building  `: what a line is about, in a column.
+pub fn word(name: str) -> str { "$name${spaces(if name.len() < 10 { 10 - name.len() } else { 1 })}" }
+
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// `42s`, `5m12s`, `1h02m`.
+pub fn clock(ms: u64) -> str {
+    let s = ms / 1000
+    if s < 60 { "${s}s" } else if s < 3600 { "${s / 60}m${two(s % 60)}s" } else { "${s / 3600}h${two(s / 60 % 60)}m" }
+}
+
+/// `[00:00:42]`.
+priv fn timer(ms: u64) -> str { let s = ms / 1000; "[${two(s / 3600)}:${two(s / 60 % 60)}:${two(s % 60)}]" }
+
+/// `~45s left`, no finer than it's known.
+pub fn remaining(ms: u64) -> str {
+    let s = ms / 1000
+    if s >= 600 { "~${(s + 30) / 60}m left" } else if s >= 60 { let tens = (s + 5) / 10 * 10; "~${tens / 60}m${two(tens % 60)}s left" } else { "~${std.num.max(5, (s + 2) / 5 * 5)}s left" }
+}
+
+/// Where a line's first `columns` columns end, and how many it has in all. A colour takes none, and
+/// a character's later bytes no more than its first.
+priv fn measured(text: str, columns: u64) -> (u64, u64) {
+    let (n, end): (u64, u64) = (0, text.len())
+    let hidden = false
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if hidden { if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') { hidden = false }; continue }
+        if b == 0x1b { hidden = true; continue }
+        if b >= 0x80 && b < 0xc0 { continue }
+        if n == columns { end = i }
+        n += 1
+    }
+    (end, n)
+}
+
+/// How wide text is once a terminal shows it.
+pub fn width_of(text: str) -> u64 { measured(text, 0).1 }
+
+/// Text cut to a terminal's width, its colour closed.
+pub fn fitted(text: str, columns: u64) -> str {
+    if width_of(text) <= columns { return text.clone() }
+    let (end, _) = measured(text, std.num.max(1, columns) - 1)
+    "${text[..end]}…${if text.contains("\x1b") { "\x1b[0m" } else { "" }}"
+}
+
+/// A bar filled to `part` of `whole`.
+priv fn bar(part: u64, whole: u64, columns: u64, s: Style) -> str {
+    let full = if whole == 0 { 0 } else { std.num.min(columns, (part * columns * 2 + whole) / (whole * 2)) }
+    let (done, rest) = ("", "")
+    for i in 0..columns { if i < full { done.push("━") } else { rest.push("─") } }
+    "${s.green(done)}${s.dim(rest)}"
+}
+
+/// `✓ 8 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out`, shorter where there's less room.
+priv fn Seen.fates(v: Seen, s: Style, tier: u64) -> str {
+    let dot = " · "
+    match tier {
+        0 => "${s.green("✓ ${v.caught} ${s.caught()}")}$dot${s.red("✗ ${v.missed} ${s.missed()}")}$dot○ ${v.uncovered} not covered$dot${s.amber("⏱ ${v.timed_out} timed out")}"
+        1 => "${s.green("✓ ${v.caught} ${s.caught()}")}$dot${s.red("✗ ${v.missed} ${s.missed()}")}$dot○ ${v.uncovered}$dot${s.amber("⏱ ${v.timed_out}")}"
+        _ => "${s.green("✓${v.caught}")} ${s.red("✗${v.missed}")} ○${v.uncovered} ${s.amber("⏱${v.timed_out}")}"
+    }
+}
+
+/// The work done and all of it, in milliseconds: each test's own time, and what a run takes beyond.
+priv fn Seen.work(v: Seen) -> (u64, u64) {
+    let extra = if v.extra_runs == 0 { 0 } else { v.extra_ms / v.extra_runs }
+    (v.cost_done_ms + extra * v.runs_done, v.cost_ms + extra * v.runs)
+}
+
+/// How far the mutants are, of 1000, each counting for what its tests take, and once it can be told,
+/// what's left. A worker stuck on a slow one holds the end back.
+pub fn Seen.estimate(v: Seen, now_ns: u64) -> (Option<u64>, Option<u64>) {
+    if !(v.phase is .Mutants) || (v.cost_ms == 0 && v.runs == 0) { return (.None, .None) }
+    let (done, all) = v.work()
+    let far = if all == 0 { 0 } else { std.num.min(1000, done * 1000 / all) }
+    let elapsed = v.elapsed(now_ns)
+    let left: Option<u64> = if v.caught + v.missed + v.timed_out >= 3 && elapsed >= 10_000 && done > 0 { .Some(elapsed * (all - std.num.min(all, done)) / done) } else { .None }
+    for w in v.workers {
+        if w is .Some(r) {
+            let ms = (now_ns - std.num.min(now_ns, r.1)) / 1_000_000
+            if is_slow(r.0, ms) { let more = r.0.limit_ms - std.num.min(r.0.limit_ms, ms); left = .Some(std.num.max(left ?? 0, more)) }
+        }
+    }
+    (.Some(far), left)
+}
+
+priv fn Seen.elapsed(v: Seen, now_ns: u64) -> u64 { (now_ns - std.num.min(now_ns, v.since_ns)) / 1_000_000 }
+
+/// Well past what its tests took: maybe a hang, that its limit will end.
+priv fn is_slow(r: Running, ms: u64) -> bool { ms > std.num.max(5_000, r.expected_ms * 3) }
+
+/// The live block, a line each, no wider than `columns`.
+pub fn Seen.live(v: Seen, now_ns: u64, columns: u64, s: Style) -> Vec<str> {
+    if v.phase is .Idle { return [] }
+    let name = match v.phase { .Reading => "reading", .Building => "building", .Coverage => "coverage", .Mutants => "mutants", _ => "checking" }
+    let lead = "${s.green(SPINNER[v.frame % 10])} ${s.bold(name)}${spaces(10 - name.len())}"
+    let at = clock(v.elapsed(now_ns))
+    let first = match v.phase {
+        .Reading => "${lead}the Blood package · $at"
+        .Building => "${lead}blood check and test · $at"
+        .Coverage if v.total == 0 => "${lead}listing the tests · $at"
+        .Coverage => {
+            let said = "  ${v.done}/${v.total} tests · $at"
+            let room = columns - std.num.min(columns, 12 + width_of(said))
+            "$lead${bar(v.done, v.total, std.num.min(40, room), s)}$said"
+        }
+        .Mutants => v.mutants_line(now_ns, lead, columns, s)
+        _ => "$lead${v.missed} ${s.missed()} · looking for a test · ${v.done}/${v.total} · $at"
+    }
+    let out: Vec<str> = [fitted(first, columns)]
+    if !(v.phase is .Mutants) { return out }
+    let shown: u64 = if columns >= 100 { 8 } else { 4 }
+    let more: u64 = 0
+    for i in 0..v.workers.len() {
+        if i >= shown { if v.workers[i] is .Some(_) { more += 1 }; continue }
+        out.push(fitted(match v.workers[i] {
+            .None => s.dim("   ${i + 1} idle")
+            .Some((r, from)) => {
+                let ms = (now_ns - std.num.min(now_ns, from)) / 1_000_000
+                "   ${i + 1} ${s.dim(timer(ms))} ${if is_slow(r, ms) { s.paint("1;33", "SLOW ") } else { "     " }} ${safe(r.file)}:${r.line} ${s.bold(safe(r.at))} ${s.code(safe(r.change))}"
+            }
+        }, columns))
+    }
+    if more > 0 { out.push(fitted(s.dim("     … and $more more running"), columns)) }
+    out
+}
+
+priv fn Seen.mutants_line(v: Seen, now_ns: u64, lead: str, columns: u64, s: Style) -> str {
+    let (far, left) = v.estimate(now_ns)
+    let percent = match far { .Some(n) => "${n / 10}% · ", .None => "" }
+    let head = "  $percent${v.done}/${v.total} · "
+    let tail = " · ${clock(v.elapsed(now_ns))}${match left { .Some(ms) => " · ${remaining(ms)}", .None => "" }}"
+    for tier in 0u64..3 {
+        let said = v.fates(s, tier)
+        let used = 12 + width_of(head) + width_of(said) + width_of(tail)
+        if columns >= used + (if tier == 2 { 6 } else { 12 }) {
+            let (part, whole) = match far { .Some(n) => (n, 1000u64), .None => (v.done, std.num.max(1, v.total)) }
+            return "$lead${bar(part, whole, std.num.min(40, columns - used), s)}$head$said$tail"
+        }
+    }
+    "$lead${head.trim_start()}${v.fates(s, 2)}$tail"
+}
+
+/// How far the run is, in a line for a log.
+pub fn Seen.heartbeat(v: Seen, now_ns: u64) -> Option<str> {
+    let at = clock(v.elapsed(now_ns))
+    match v.phase {
+        .Idle => .None
+        .Reading => .Some("${word("reading")}the Blood package · $at")
+        .Building => .Some("${word("building")}blood check and test · $at")
+        .Coverage => .Some(if v.total == 0 { "${word("coverage")}listing the tests · $at" } else { "${word("coverage")}[${v.done}/${v.total} tests] · $at" })
+        .Mutants => {
+            let (far, left) = v.estimate(now_ns)
+            .Some("${word("mutants")}[${v.done}/${v.total}]${match far { .Some(n) => " ${n / 10}%", .None => "" }} · ${v.fates(Style {}, 0)} · $at${match left { .Some(ms) => " · ${remaining(ms)}", .None => "" }}")
+        }
+        .Checking => .Some("${word("checking")}${v.missed} missed · looking for a test · ${v.done}/${v.total} · $at")
+    }
+}
+
+/// How far the run is, for a tool. The tests looked for are part of the mutants' phase there: a
+/// missed mutant's event waits for its test.
+pub fn Seen.event(v: Seen, now_ns: u64) -> Option<str> {
+    let name = match v.phase { .Idle => return .None, .Reading => "reading", .Building => "building", .Coverage => "coverage", .Mutants | .Checking => "mutants" }
+    let out = "{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"$name\",\"elapsedMs\":${(now_ns - std.num.min(now_ns, v.phase_ns)) / 1_000_000}"
+    if v.total > 0 && !(v.phase is .Checking) { out.push(",\"done\":${v.done},\"total\":${v.total}") }
+    if v.phase is .Mutants {
+        let (far, left) = v.estimate(now_ns)
+        if far is .Some(n) { out.push(",\"weighted\":${if n == 1000 { "1" } else { "0.${if n < 100 { "0" } else { "" }}${two(n)}" }}") }
+        if left is .Some(ms) { out.push(",\"leftMs\":$ms") }
+        let running: u64 = 0
+        for w in v.workers { if w is .Some(_) { running += 1 } }
+        out.push(",\"caught\":${v.caught},\"missed\":${v.missed},\"notCovered\":${v.uncovered},\"timedOut\":${v.timed_out},\"running\":$running")
+    }
+    .Some("$out}")
+}
+
+/// Counts a mutant judged. Once it's its file's last, what the file's line says.
+pub fn Seen.judged(mut v: Seen, what: Running, status: Status, took_ms: u64) -> Option<str> {
+    let s = v.shows.style.clone()
+    v.done += 1
+    match status {
+        .Killed => { v.caught += 1 }
+        .Survived => { v.missed += 1 }
+        .NoCoverage => { v.uncovered += 1 }
+        .Timeout => { v.timed_out += 1 }
+        _ => { v.unscored += 1 }
+    }
+    v.cost_done_ms += what.expected_ms
+    v.runs_done += what.runs
+    if what.runs > 0 && !(status is .Timeout) { v.extra_ms += took_ms - std.num.min(took_ms, what.expected_ms); v.extra_runs += what.runs }
+    let of = v.files.lookup(what.file) ?? OfFile { left: 0 }
+    of.done += 1
+    of.left -= std.num.min(of.left, 1)
+    of.took_ms += took_ms
+    if status is .Survived { of.missed.push("${safe(what.at)} ${s.dim(":${what.line}")} ${s.code(safe(what.change))}") }
+    if status is .NoCoverage {
+        of.unreached += 1
+        let place = "${safe(what.at)} ${s.dim(":${what.line}")}"
+        let known = false
+        for u in mut of.uncovered { if u.0 == place { u.1 += 1; known = true } }
+        if !known { of.uncovered.push((place, 1)) }
+    }
+    let last = of.left == 0
+    let line = if last { .Some(of.line(what.file, s)) } else { .None }
+    v.files.insert(what.file.clone(), move of)
+    line
+}
+
+/// `❯ shop.blood (8 mutants | 1 missed) 13.6s`, each miss and line no test reaches under it.
+priv fn OfFile.line(f: OfFile, path: str, s: Style) -> str {
+    let clean = f.missed.len() == 0 && f.unreached == 0
+    let counts: Vec<str> = [s.dim("${f.done} mutant${s_of(f.done)}")]
+    if f.missed.len() > 0 { counts.push(s.red("${f.missed.len()} ${s.missed()}")) }
+    if f.unreached > 0 { counts.push(s.amber("${f.unreached} not covered")) }
+    let out = " ${if clean { s.green("✓") } else { s.red("❯") }} ${safe(path)} ${s.dim("(")}${std.text.join(counts, s.dim(" | "))}${s.dim(")")} ${s.dim(lasted(f.took_ms))}"
+    for m in f.missed { out.push("\n   ${s.red("×")} $m") }
+    for u in f.uncovered { out.push("\n   ${s.amber("○")} ${u.0} ${s.dim("no test reaches this line${if u.1 > 1 { " (${u.1} mutants)" } else { "" }}")}") }
+    out
+}
+
+/// What takes the live block away: the line it ends on, then each above.
+priv fn Seen.cleared(mut v: Seen) -> str {
+    if v.drawn == 0 { return "" }
+    let out = "\r\x1b[2K"
+    for _ in 1..v.drawn { out.push("\x1b[1A\x1b[2K") }
+    v.drawn = 0
+    out
+}
+
+/// The run's progress on the terminal's tab, red once the score can't be saved by much.
+pub fn Seen.on_tab(mut v: Seen, now_ns: u64) -> str {
+    if !v.shows.tab { return "" }
+    if v.phase is .Idle { return "\x1b]9;4;0;0\x1b\\" }
+    if !(v.phase is .Mutants) { return "\x1b]9;4;3;0\x1b\\" }
+    let scored = v.done - std.num.min(v.done, v.unscored)
+    if scored >= 20 && (v.caught + v.timed_out) * 100 < v.shows.threshold * scored { v.red = true }
+    "\x1b]9;4;${if v.red { "2" } else { "1" }};${(v.estimate(now_ns).0 ?? 0u64) / 10u64}\x1b\\"
+}
+
+/// The block, with wrapping off while it's drawn: a line the terminal narrowed under is cut there,
+/// not wrapped onto one the next redraw wouldn't clear.
+priv fn Seen.block(mut v: Seen, now_ns: u64) -> str {
+    let tab = v.on_tab(now_ns)
+    let lines = v.live(now_ns, v.columns, v.shows.style)
+    v.drawn = lines.len()
+    if lines.len() == 0 { tab } else { "$tab\x1b[?7l${std.text.join(lines, "\n")}\x1b[?7h" }
+}
+
+/// Text sent to a terminal that draws it at once.
+priv fn at_once(text: str) -> str { if text == "" { "" } else { "\x1b[?2026h$text\x1b[?2026l" } }
+
+/// Progress that can't be written is no reason to stop a run.
+priv fn drawn_out(text: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_err_bytes(std.bytes.of_str(text))? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln(text) } }
+priv fn told_out(event: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } }
+
+/// The clock, by a name a layer's own code can use: Blood 0.0.26 refuses the service's there.
+priv fn ticks() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }
+
+/// Progress on stderr and, for a tool, stdout: nothing, until it's told how.
+pub layer Progress.Live(): Progress needs { std.sys.Stdio, std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<Seen>> = std.sync.Shared.new_mutex<Seen>(Seen { files: Map.new() })
+    fn fits(columns: u64) { std.sync.Shared.with_mutex(state) { mut v => v.columns = columns } }
+    fn show(shows: Shows) { std.sync.Shared.with_mutex(state) { mut v => v = Seen { files: Map.new(), shows: shows.clone(), columns: v.columns, said_ns: ticks() } } }
+    fn begin(phase: Phase) {
+        let now = ticks()
+        std.sync.Shared.with_mutex(state) { mut v =>
+            v.phase = phase
+            v.since_ns = now
+            v.told_ns = now
+            if !(phase is .Idle | .Checking) { v.phase_ns = now }
+            v.done = 0
+            v.total = 0
+            v.workers = []
+            if phase is .Idle && v.shows.bar { drawn_out(at_once("${v.cleared()}${v.on_tab(now)}")) }
+        }
+    }
+    fn reached(done: u64, total: u64) { std.sync.Shared.with_mutex(state) { mut v => v.done = std.num.max(v.done, done); v.total = total } }
+    fn weigh(files: Vec<(str, u64)>, workers: u64, cost_ms: u64, runs: u64) {
+        std.sync.Shared.with_mutex(state) { mut v =>
+            for f in files { v.total += f.1; v.files.insert(f.0.clone(), OfFile { left: f.1 }) }
+            for _ in 0..workers { v.workers.push(.None) }
+            v.cost_ms = cost_ms
+            v.runs = runs
+        }
+    }
+    fn starts(worker: u64, what: Running) {
+        let now = ticks()
+        std.sync.Shared.with_mutex(state) { mut v => v.workers[worker] = .Some((what.clone(), now)) }
+    }
+    fn ends(worker: Option<u64>, what: Running, status: Status, took_ms: u64) {
+        std.sync.Shared.with_mutex(state) { mut v =>
+            if worker is .Some(w) { v.workers[w] = .None }
+            if v.judged(what, status, took_ms) is .Some(line) && v.shows.files && v.shows.lines { said_in(mut v, line) }
+        }
+    }
+    fn said(line: str) { std.sync.Shared.with_mutex(state) { mut v => if v.shows.lines { said_in(mut v, line) } } }
+    fn warn(line: str) { std.sync.Shared.with_mutex(state) { mut v => said_in(mut v, line) } }
+    fn tick() {
+        let now = ticks()
+        std.sync.Shared.with_mutex(state) { mut v =>
+            let quiet_ns = v.shows.quiet_ms * 1_000_000
+            if v.shows.events && now - std.num.min(now, v.told_ns) >= quiet_ns {
+                v.told_ns = now
+                if v.event(now) is .Some(e) { told_out(e) }
+            }
+            if v.shows.bar { v.frame += 1; drawn_out(at_once("${v.cleared()}${v.block(now)}")); return }
+            if v.shows.lines && now - std.num.min(now, v.said_ns) >= quiet_ns && v.heartbeat(now) is .Some(line) { said_in(mut v, line) }
+        }
+    }
+}
+
+priv fn said_in(mut v: Seen, line: str) needs { std.sys.Stdio, std.sys.Clock } {
+    v.said_ns = std.sys.Clock.now()
+    if v.shows.bar { drawn_out(at_once("${v.cleared()}$line\n${v.block(v.said_ns)}")) } else { std.sys.Stdio.eprintln(line) }
+}

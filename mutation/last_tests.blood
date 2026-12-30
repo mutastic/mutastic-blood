@@ -1,0 +1,111 @@
+namespace mutation.last.tests
+
+priv fn named(operators: str, code: str) -> mutation.Record {
+    let r = mutation.Record { project: "/shop", operators: operators.clone(), code: code.clone(), tool: "t", score: .Some(755), results: Map.new() }
+    r.results.insert("m2", mutation.Before { status: .Killed, caught_by: "shop.tests.a" })
+    r.results.insert("m1", mutation.Before { status: .Survived })
+    r
+}
+
+test "a record reads back as it was written" {
+    let text = named("a,b", "c").lines()
+    assert text == "project\t/shop\noperators\ta,b\ncode\tc\ntool\tt\nscore\t75.5\nm1\tSurvived\t-\nm2\tKilled\tshop.tests.a\n"
+    let back = mutation.record_in(text) ?? named("", "")
+    assert back.lines() == text
+    let unscored = mutation.record_in(text.replace("75.5", "-")) ?? named("", "")
+    assert unscored.score is .None && unscored.code == "c"
+    for bad in ["", text.replace("75.5", "high"), text.replace("Killed", "Dead"), text.replace("tool", "saw"), "$text one more\n", text.replace("code\tc\n", "")] {
+        assert mutation.record_in(bad) is .None
+    }
+}
+
+test "only a mutant caught in one of the two runs is a change" {
+    let before = named("a", "c")
+    let now = named("a", "d")
+    now.results.insert("m1", mutation.Before { status: .Timeout })
+    now.results.insert("m2", mutation.Before { status: .NoCoverage })
+    now.results.insert("m3", mutation.Before { status: .Killed, caught_by: "x" })
+    let c = now.against(before)
+    assert c.flips.map { f => "${f.id} ${f.before.name()} ${f.after.name()} ${f.caught_by}" } == ["m1 Survived Timeout ", "m2 Killed NoCoverage shop.tests.a"]
+    assert c.previous == Option.Some(755u64) && c.sameness() == "code changed"
+    before.code = "d"
+    assert now.against(before).sameness() == "same code"
+    before.tool = "older"
+    assert now.against(before).sameness() == "mutastic changed"
+    for s in [mutation.Status.Ignored, .RuntimeError] { assert !mutation.flipped(s, .Killed) && !mutation.flipped(.Killed, s) }
+}
+
+test "seven records are kept beside the latest, and the watch" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("/w/last-runs")?
+        mutation.keep_watch("/w", [("b", 1), ("a", 0)])?
+        assert mutation.watched_in("/w") == [("a", 0u64), ("b", 1u64)]
+        for i in 0..10 {
+            let c = mutation.compared("/w", named("set$i", "c"))?
+            if c is .Some(c) { assert i > 0 && c.other_operators == "1 operators" } else { assert i == 0 }
+        }
+        assert std.sys.Fs.list("/w/last-runs")?.len() == 8
+        let again = mutation.compared("/w", named("set8", "c"))? ?? mutation.Comparison {}
+        assert again.other_operators == "" && again.previous == Option.Some(755u64)
+        assert mutation.comparable("/w", named("set9", "c")) is .Some(_)
+        assert mutation.comparable("/w", named("other", "c")) is .None
+        mutation.keep_watch("/w", [])?
+        assert mutation.watched_in("/w").len() == 0
+        std.sys.Fs.write("/w/last-runs/flaky-watch.tsv", std.bytes.of_str("no tab\n\t3\na\tmany\nb\t2\n"))?
+        assert mutation.watched_in("/w") == [("b", 2u64)]
+    }
+}
+
+test "tests left out make it other code" {
+    let one = mutation.LeftOut { name: "a", reason: "" }
+    let two = mutation.LeftOut { name: "b", reason: "why" }
+    assert mutation.code_ran("c", []) == "c"
+    assert mutation.code_ran("c", [one.clone(), two.clone()]) == mutation.code_ran("c", [two.clone(), one.clone(), one.clone()])
+    assert mutation.code_ran("c", [one]) != mutation.code_ran("c", [two])
+}
+
+priv fn trust() -> mutation.Trust {
+    mutation.Trust {
+        flaky: ["t.sometimes"],
+        doubted: [
+            mutation.Doubted { name: "t.alone", fails_alone: true, false_catches: ["m1"], rerun: ["m1"] },
+            mutation.Doubted { name: "t.changed", changed: ["m1", "m3"], rerun: ["m1", "m2", "m3"] },
+            mutation.Doubted { name: "t.lucky", not_repeated: ["m2"], rerun: ["m2"] },
+        ],
+        beside: [
+            mutation.Beside { name: "t.e", after: ["t.a", "t.b", "t.c", "t.d"], mutants: ["m1", "m2"] },
+            mutation.Beside { name: "t.c", after: ["t.a", "t.b"], mutants: ["m1"] },
+            mutation.Beside { name: "t.b", after: ["t.a"], mutants: ["m1"] },
+        ],
+        left_files: [
+            mutation.LeftFiles { name: "t.files", files: ["a.db", "b", "c", "d"], failure: "", rerun: ["m1", "m2"] },
+            mutation.LeftFiles { name: "t.file", files: ["a.db"], failure: "assertion", rerun: ["m1"] },
+        ],
+    }
+}
+priv fn said(t: mutation.Trust) -> str { std.text.join(mutation.tests_said(t).map { s => "${s.kind}: ${s.person}" }, "\n") }
+
+test "what's said of the tests" {
+    let lines = said(trust()).lines()
+    assert lines.len() == 9
+    assert lines[1] == "flaky: t.sometimes failed, then passed when run again; left out of this run"
+    assert lines[2] == "likely flaky: t.changed; with the code unchanged, whether it catches m1, m3 changed since the last run. None of its catches count: 3 mutants it reached ran again without it, and the next runs confirm each catch it makes 3 times."
+    assert lines[4].starts_with("order-dependent: t.e fails after t.a, t.b, t.c and 1 more when run without the full suite, with no mutant in; 2 mutants it failed against that way were judged")
+    assert lines[5].starts_with("order-dependent: t.c fails after t.a and t.b when run")
+    assert lines[6].contains("t.b fails after t.a when run") && lines[6].contains("; 1 mutant it failed against that way was judged")
+    assert lines[7].contains("after the mutants and passed in a clean copy of the working directory, without a.db, b and 2 more: what")
+    assert lines[8].contains("(with assertion) and passed in a clean copy of the working directory, without a.db: what") && lines[8].ends_with("the 1 mutant it reached ran again without it")
+}
+
+test "shares put together say of the tests what each said" {
+    let run = mutation.Run {
+        project: mutation.Project { root: "/shop", at: "", name: "shop", needed: [""] }, found: mutation.Found {}, results: [], tests: [], test_files: [], left_out: [],
+        threshold: 80, setup_ms: 0, took_ms: 0, toolchain: "", started: std.time.Timestamp { ns: 0 }, trust: trust(),
+    }
+    let event = std.json.Value.parse(mutation.run_finished(run, mutation.Verdict { passed: false }, mutation.Told {}))?
+    let back = mutation.Trust {}
+    mutation.trust_in(event, mut back)
+    assert said(back) == said(trust())
+    mutation.trust_in(event, mut back)
+    assert back.doubted.len() == 3 && back.flaky.len() == 1
+}
