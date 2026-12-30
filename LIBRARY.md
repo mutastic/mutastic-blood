@@ -65,4 +65,4 @@ What stays the same under any name:
   `mutation.json`, SARIF and the events. Tools look for them, and they're never shown. The report
   page's script has the name in its comments.
 
-The licences still apply: keep [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The licences still apply: keep the one you take it under, and [NOTICE](NOTICE).
