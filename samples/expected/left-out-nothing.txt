@@ -20,7 +20,7 @@ ran       1 mutant in N s · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered �
     │
     = mutant  - if total >= 100 {
               + if total > 100 {
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = note: every test calls discount() away from the boundary
             inputs seen: 40, 250 (none is 100)
             covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
@@ -40,8 +40,9 @@ ran       1 mutant in N s · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered �
 
      Files  0 clean | 1 with misses
    Mutants  ✓ 0 caught · ✗ 1 missed (1)
-  Worst at  pricing.Pricing.discount() 1 ✗
+  Worst at  Pricing.discount() 1 ✗
  Test runs  2 (3 without coverage selection)
+  Start at N
   Duration N
      Tests  3 on blood N · N workers
   Left out  pricing.tests.big orders get ten percent of (--exclude-tests) (no such test: did you mean pricing.tests.big orders get ten percent off?)

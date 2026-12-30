@@ -166,7 +166,7 @@ pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdi
         "agent" => .Agent
         "jsonl" => .Jsonl
         "" => if agent_runs() { .Agent } else { .Person { detail: if std.sys.Stdio.is_tty(1) { .Full } else { .Concise } } }
-        said => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: not_one_of("--format", said, FORMATS.to_vec()) }
+        said => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: not_one_of("--format", said, FORMATS.to_vec(), []) }
     }
 }
 
@@ -266,7 +266,7 @@ priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 /// A test for each missed mutant that one can be found for.
 pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
     if line.has("--no-suggestions") { return [] }
-    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived }, run.build)
+    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived || (r.status is .NoCoverage && r.only_failing.len() == 0) }, run.build)
 }
 
 pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
@@ -404,7 +404,10 @@ priv fn run_command(line: Line) -> u8
     let (watch, watched) = watch_after(went, wanted.past.watched, !whole || went.share is .Some(_))
     if watch != wanted.past.watched { keep_watch(work_dir(p), watch)? }
     went.trust.watched = watched
+    let checking = std.sys.Clock.now()
     let found = if shares is .Some(_) { given_tests } else { suggestions(line, went) }
+    if shares is .None && found.len() > 0 { went.checking_ms = std.num.max(1, since(checking)); went.took_ms += went.checking_ms }
+    if line.has("--since") { went.changed = changed_said(p, wanted, line.given("--since") ?? "")? }
     keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
     if format is .Jsonl {
@@ -427,13 +430,45 @@ priv fn run_command(line: Line) -> u8
         return exit_of(went, settled(went))
     }
     let verdict = judge(went, baseline, floor)
+    let writing = std.sys.Clock.now()
     let reports = write_reports(line, went, found)?
+    went.reports_ms = since(writing)
+    went.offset_s = clock_offset()
     let with = shown(line, move found)
     with.style = style
     with.cheaper = cheaper(line, went, with)
     std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => safe(agent_run(went, verdict, with, reports, 10)) })?
     tell_github(went, verdict)?
     exit_of(went, verdict.passed)
+}
+
+/// How far the machine's clock is ahead of UTC, as `date` says it: `+0530`.
+priv fn clock_offset() -> i64 needs { std.sys.Process } {
+    let cmd = std.sys.command("date")
+    std.sys.arg(mut cmd, "+%z")
+    std.sys.timeout(mut cmd, 5_000_000_000)
+    let .Ok(out) = try std.sys.Process.run_status(cmd) else { return 0 }
+    let said = out.stdout.trim()
+    if said.len() != 5 { return 0 }
+    let hours: Option<u64> = try std.num.parse_u64(said[1..3])
+    let minutes: Option<u64> = try std.num.parse_u64(said[3..5])
+    let (.Some(h), .Some(m)) = (hours, minutes) else { return 0 }
+    let ahead = ((h * 60 + m) * 60).to_i64()
+    if said.starts_with("-") { -ahead } else { ahead }
+}
+
+/// `8 lines in 1 file since HEAD`: only the package's code counts, not its tests.
+priv fn changed_said(p: Project, wanted: Asked, since: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let (code, _) = sources(p.dir())?
+    let (lines, files): (u64, Set<str>) = (0, Set.new())
+    for l in wanted.lines ?? [] {
+        if !code.contains(l.file) { continue }
+        let _ = files.insert(l.file.clone())
+        // A new file's lines are all of them.
+        let last = std.num.min(l.last, std.sys.Fs.read_text(std.path.join(p.dir(), l.file))?.lines().len())
+        lines += last + 1 - std.num.min(l.first, last + 1)
+    }
+    "$lines line${s_of(lines)} in ${files.len()} file${s_of(files.len())} since ${safe(base_of(p.dir(), since))}"
 }
 
 /// Says that a run of some mutants wrote none of the reports asked for.

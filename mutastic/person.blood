@@ -20,6 +20,7 @@ const BLUE: str = "1;34"
 const BOLD: str = "1"
 const DIM: str = "2"
 const HEAD: str = "────────────────────────────────────────────────────────────"
+const ABOUT: str = "───────────────────────────────────────────────"
 const CHECK_TODAY: str = "check today's value is the one you intend: the test pins what the code does now"
 /// The functions no test reaches that a run lists, before it says how many more there are.
 const UNREACHED_SHOWN: u64 = 50
@@ -86,6 +87,27 @@ priv fn ids_of(run: Run, f: Finding) -> Vec<str> {
 }
 priv fn advice_of(run: Run, r: Result_) -> Advice { advise(run.found.mutants[r.mutant], run.found.function_of(r.mutant), r.inputs) }
 
+/// Where docs.mutastic.io says more of an operator; none for a rules file's.
+pub fn docs_of(operator: str) -> Option<str> {
+    let name = operator[(operator.find("/") ?? return .None) + 1..].clone()
+    let page = match operator {
+        "mutastic/boundary" | "mutastic/remove-conditional" | "mutastic/logical-connector" | "mutastic/comparison" | "mutastic/other-comparison" | "mutastic/boolean-constant" => "conditions"
+        "mutastic/math" | "mutastic/arithmetic-replacement" | "mutastic/other-arithmetic" | "mutastic/keep-operand" | "mutastic/remove-negation" | "mutastic/constant-value" | "mutastic/bitwise" | "library/unchecked-arithmetic" | "library/plain-division" | "bigdecimal/remove-step" => "arithmetic"
+        "mutastic/return-value" | "mutastic/replace-body" | "mutastic/unwrap-try" | "mutastic/remove-throw" => "returns"
+        "mutastic/remove-void-call" | "mutastic/remove-discarded-call" | "mutastic/remove-assignment" | "mutastic/remove-field-write" | "mutastic/remove-struct-field" | "mutastic/omit-call" => "calls"
+        "mutastic/swap-arguments" | "mutastic/drop-vararg" | "mutastic/null-parameter" | "mutastic/default-parameter" => "arguments"
+        "library/swap-string" | "library/swap-math" | "library/swap-index-of" | "library/swap-ends" | "library/reverse-ordering" | "mutastic/string-constant" | "mutastic/regex-constant" => "library"
+        "stream/swap-match" | "stream/remove-stage" | "stream/remove-other-stage" => "iterators"
+        "optional/swap-present" | "optional/empty" | "optional/always-default" | "optional/no-default" | "optional/remove-filter" => "options"
+        "mutastic/remove-switch-arm" | "mutastic/swap-break" => "control"
+        _ => return .None
+    }
+    .Some("https://docs.mutastic.io/blood/operators/$page/#$name")
+}
+
+/// `mutastic/boundary · https://…`, as a card has it.
+priv fn operator_said(operator: str, s: Style) -> str { match docs_of(operator) { .Some(at) => "$operator${s.dim(" · $at")}", .None => operator.clone() } }
+
 /// The code around a mutant, with what it changes marked, and how far in its bar is. Brief, it's
 /// the line alone.
 priv fn frame(run: Run, r: Result_, brief: bool, s: Style) -> (str, u64) {
@@ -130,7 +152,7 @@ pub fn person_card(run: Run, f: Finding, shown: Shown) -> str {
     out.push(code)
     let low = ""
     let (before, after) = changed(source.text, m.site)
-    low.push("    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${m.site.operator}\n")
+    low.push("    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${operator_said(m.site.operator, s)}\n")
     for h in f.also {
         let other = run.results[h]
         let o = run.found.mutants[other.mutant]
@@ -143,12 +165,15 @@ pub fn person_card(run: Run, f: Finding, shown: Shown) -> str {
         let said = s.code(safe(notes[i]))
         low.push(if i == 0 { "    $equals ${s.paint(BLUE, "note")}: $said\n" } else { "            ${s.dim(said)}\n" })
     }
-    low.push("    $equals ${s.green("help")}: ${s.code(safe(advice.help))}\n")
-    if suggestion_of(shown, r.mutant) is .Some(t) {
-        low.push("\n            // in ${safe(test_file(run, r))}\n            ${safe(t.code.replace("\n", "\n            "))}\n            ${s.dim(CHECK_TODAY)}\n")
+    let each = of_each(run, f, shown)
+    let several = each_help(each)
+    low.push("    $equals ${s.green("help")}: ${several ?? s.code(safe(advice.help))}\n")
+    for e in each {
+        if several is .Some(_) { low.push("\n            ${s.code(safe(advice_of(run, run.results[e.result]).help))}${s.dim(" · ${run.found.mutants[run.results[e.result].mutant].id}")}\n") }
+        if e.trial is .Some(t) { low.push("${if several is .Some(_) { "" } else { "\n" }}            ${s.dim("// in ${safe(test_file(run, r))}")}\n            ${safe(t.code.replace("\n", "\n            "))}\n            ${s.dim(CHECK_TODAY)}\n") }
     }
     let ignoring = if ids.len() == 1 { "mutastic ignore ${ids[0]} --reason=\"<why>\" ${shown.dir}" } else { "mutastic ignore <id> --reason=\"<why>\" ${shown.dir} for each of ${std.text.join(ids, ", ")}" }
-    low.push("\n    ${s.dim("done when ")} mutastic verify ${std.text.join(ids, " ")} ${shown.dir} ${s.dim("passes")}\n    ${s.dim("reproduce ")} mutastic run --only=${std.text.join(ids, ",")} ${shown.dir}\n    ${s.dim("or ignore ")} $ignoring\n")
+    low.push("\n    ${s.dim("done when ")} mutastic verify ${std.text.join(ids, ",")} ${shown.dir} ${s.dim("passes")}\n    ${s.dim("reproduce ")} mutastic run --only=${std.text.join(ids, ",")} ${shown.dir}\n    ${s.dim("or ignore ")} $ignoring\n")
     "$out${indented(low, wide)}"
 }
 
@@ -232,28 +257,44 @@ pub fn missed_said(run: Run, shown: Shown, detail: Detail) -> str {
     out
 }
 
-/// The functions with mutants no test reaches, or with `--each-mutant` their lines.
-priv fn unreached_said(run: Run, s: Style) -> str {
-    let places: Vec<(u64, u64, u64, u64)> = []
+/// Where no test reaches: a function's lines, or with `--each-mutant` a line, and its mutants.
+pub struct Unreached { pub function: u64, pub from: u64, pub to: u64, pub mutants: Vec<u64> }
+
+pub fn unreached(run: Run, each: bool) -> Vec<Unreached> {
+    let out: Vec<Unreached> = []
     for r in run.results {
         if !(r.status is .NoCoverage) || r.only_failing.len() > 0 { continue }
         let m = run.found.mutants[r.mutant]
-        let at = places.len()
-        for i in 0..places.len() { if places[i].0 == m.function && (!s.each || places[i].1 == m.line) { at = i } }
-        if at == places.len() { places.push((m.function, m.line, m.line, 1)) } else {
-            let p = places[at]
-            places[at] = (p.0, std.num.min(p.1, m.line), std.num.max(p.2, m.line), p.3 + 1)
+        let at = out.len()
+        for i in 0..out.len() { if out[i].function == m.function && (!each || out[i].from == m.line) { at = i } }
+        if at == out.len() { out.push(Unreached { function: m.function, from: m.line, to: m.line, mutants: [r.mutant] }) } else {
+            out[at].from = std.num.min(out[at].from, m.line)
+            out[at].to = std.num.max(out[at].to, m.line)
+            out[at].mutants.push(r.mutant)
         }
     }
+    out
+}
+
+/// `shop.blood:12-15 total()`, with a link where they're wanted.
+pub fn Unreached.at(u: Unreached, run: Run, s: Style) -> str {
+    let f = run.found.functions[u.function]
+    let path = run.found.files[f.file].path.clone()
+    "${s.link(path, "${safe(path)}:${if u.from == u.to { "${u.from}" } else { "${u.from}-${u.to}" }}")} ${safe(f.name)}()"
+}
+pub fn or_flaky(run: Run) -> str { if run.trust.flaky.len() + run.trust.doubted.len() > 0 { ", or only a flaky one does" } else { "" } }
+
+priv fn unreached_said(run: Run, shown: Shown) -> str {
+    let s = shown.style
+    let places = unreached(run, s.each)
     if places.len() == 0 { return "" }
-    let out = "\n${s.amber(s.bold(" Not covered "))}${s.dim("(no test reaches these lines${if run.trust.flaky.len() + run.trust.doubted.len() > 0 { ", or only a flaky one does" } else { "" }})")}\n"
+    let out = "\n${s.amber(s.bold(" Not covered "))}${s.dim("(no test reaches these lines${or_flaky(run)})")}\n"
     for i in 0..std.num.min(places.len(), UNREACHED_SHOWN) {
-        let (function, from, to, n) = places[i]
-        let f = run.found.functions[function]
-        let path = run.found.files[f.file].path.clone()
-        out.push("   ${s.amber("○")} ${s.link(path, "${safe(path)}:${if from == to { "$from" } else { "$from-$to" }}")} ${safe(f.name)}() ${s.dim("($n mutant${s_of(n)})")}\n")
+        let n = places[i].mutants.len()
+        out.push("   ${s.amber("○")} ${places[i].at(run, s)} ${s.dim("($n mutant${s_of(n)})")}\n")
     }
     if places.len() > UNREACHED_SHOWN { out.push("${s.dim("   … and ${places.len() - UNREACHED_SHOWN} more ${if s.each { "lines" } else { "functions" }}")}\n") }
+    for a in starting_points(run, shown, 1) { out.push("     ${s.dim("try:")} ${s.green(safe(a))}\n") }
     out
 }
 
@@ -271,7 +312,7 @@ priv fn failing_cards(run: Run, shown: Shown) -> str {
         let (code, wide) = frame(run, r, false, s)
         let (before, after) = changed(run.found.file_of(r.mutant).text, m.site)
         let equals = s.dim("=")
-        let low = "    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${m.site.operator}\n    $equals ${s.paint(BLUE, "note")}: ${safe(fails_without(r.only_failing))}\n    $equals ${s.green("help")}: ${s.code(safe(failing_help(r.only_failing, false)))}\n\n    ${s.dim("reproduce ")} mutastic run --only=${m.id} ${shown.dir}\n"
+        let low = "    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${operator_said(m.site.operator, s)}\n    $equals ${s.paint(BLUE, "note")}: ${safe(fails_without(r.only_failing))}\n    $equals ${s.green("help")}: ${s.code(safe(failing_help(r.only_failing, false)))}\n\n    ${s.dim("reproduce ")} mutastic run --only=${m.id} ${shown.dir}\n"
         out.push("\n ${s.label("○ ${std.text.upper(s.uncovered())}", false)} ${s.bold(ONLY_FAILING)}${s.dim(" · ${m.id}")}\n$code${indented(low, wide)}")
     }
     out
@@ -299,6 +340,13 @@ priv fn since_last(run: Run, s: Style) -> str {
     "  ${if now > before { s.green(text) } else { s.red(text) }}$same"
 }
 
+priv fn of_clock(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+/// When a run started, on the machine's own clock: `09:41:07`.
+priv fn clock_of(run: Run) -> str {
+    let s = (run.started.ns / 1_000_000_000 + run.offset_s).rem_floor(86_400).to_u64()
+    "${of_clock(s / 3600)}:${of_clock(s / 60 % 60)}:${of_clock(s % 60)}"
+}
+
 /// `480ms`, `3.2s` or `2m04s`.
 pub fn lasted(ms: u64) -> str {
     if ms < 1000 { return "${ms}ms" }
@@ -319,7 +367,7 @@ priv fn worst_at(run: Run) -> str {
     }
     by.sort_by { (a: (u64, u64), b: (u64, u64)) -> Ordering => if a.1 != b.1 { b.1.cmp(a.1) } else { a.0.cmp(b.0) } }
     let out: Vec<str> = []
-    for i in 0..std.num.min(3, by.len()) { out.push("${safe(run.found.functions[by[i].0].path)}() ${by[i].1} ✗") }
+    for i in 0..std.num.min(3, by.len()) { out.push("${safe(run.found.functions[by[i].0].short())}() ${by[i].1} ✗") }
     std.text.join(out, " · ")
 }
 
@@ -329,7 +377,7 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
     let counts: Vec<str> = [s.green("✓ ${s.bold("${run.count(.Killed)} ${s.caught()}")}")]
     if run.count(.Survived) > 0 { counts.push(s.red("✗ ${s.bold("${run.count(.Survived)} ${s.missed()}")}")) }
     if run.count(.Timeout) > 0 { counts.push("${run.count(.Timeout)} timed out") }
-    if run.count(.NoCoverage) > 0 { counts.push(s.amber("${run.count(.NoCoverage)} ${s.uncovered()}")) }
+    if run.count(.NoCoverage) > 0 { counts.push(s.amber("○ ${run.count(.NoCoverage)} ${s.uncovered()}")) }
     if run.count(.Ignored) > 0 { counts.push(s.dim("${run.count(.Ignored)} skipped (${skips(run)})")) }
     if run.count(.RuntimeError) > 0 { counts.push(s.dim("${run.count(.RuntimeError)} not judged")) }
     let with_misses: Set<u64> = Set.new()
@@ -351,13 +399,18 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
         if rules.len() > 0 { out.push(("", "a test checks what they do: to run them, add to mutastic.yaml")) }
         for line in rules { out.push(("", "  $line")) }
     }
+    if run.changed != "" { out.push(("Changed", run.changed.clone())) }
     let worst = worst_at(run)
     if worst != "" { out.push(("Worst at", worst)) }
     let ran = run.results.len() - run.count(.Ignored) - run.count(.NoCoverage)
     out.push(("Test runs", "$test_runs${s.dim(" (${ran * run.tests.len()} without coverage selection)")}"))
     let coverage = std.num.min(run.coverage_ms, run.took_ms)
     let setup = if run.setup_ms > coverage { run.setup_ms - coverage } else { 0 }
-    out.push(("Duration", "${lasted(run.took_ms)} ${s.dim("(setup ${lasted(setup)}, coverage ${lasted(coverage)}, mutants ${lasted(run.took_ms - std.num.min(run.took_ms, setup + coverage))})")}"))
+    out.push(("Start at", clock_of(run)))
+    let phases: Vec<str> = ["setup ${lasted(setup)}", "coverage ${lasted(coverage)}", "mutants ${lasted(run.took_ms - std.num.min(run.took_ms, setup + coverage + run.checking_ms))}"]
+    if run.checking_ms > 0 { phases.push("checking ${lasted(run.checking_ms)}") }
+    if reports != "" { phases.push("reports ${lasted(run.reports_ms)}") }
+    out.push(("Duration", "${lasted(run.took_ms + run.reports_ms)} ${s.dim("(${std.text.join(phases, ", ")})")}"))
     if run.slept_ms > 0 { out.push(("", s.dim("The machine slept for ${lasted(run.slept_ms)} during the run, which Duration leaves out."))) }
     out.push(("Tests", "${run.tests.len()} on blood ${run.toolchain}$dot${run.workers} worker${s_of(run.workers)}"))
     if reports != "" {
@@ -378,7 +431,7 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
 /// A run for a person. A part of one ends on each mutant's fate, not a score.
 pub fn person_run(run: Run, v: Verdict, shown: Shown, reports: str, detail: Detail, part: bool) -> str {
     let s = shown.style
-    let out = "${missed_said(run, shown, detail)}${unreached_said(run, s)}${failing_cards(run, shown)}${warnings(run, s)}\n"
+    let out = "${missed_said(run, shown, detail)}${unreached_said(run, shown)}${failing_cards(run, shown)}${warnings(run, s)}\n"
     let hints = hints_of(run, shown)
     for h in hints { out.push("${s.dim(" hint: ${h.command()}   (${h.why})")}\n") }
     if hints.len() > 0 { out.push("\n") }
@@ -463,5 +516,5 @@ pub fn about(run: Run, r: Result_, s: Style) -> str {
         arid.push("    $equals arid      ${rule.id}: ${rule.description}\n                docs: ${rule.url()}\n                to run it, add to mutastic.yaml:\n")
         for line in rule.bring_back(f.path).lines() { arid.push("                  $line\n") }
     }
-    "\n${s.bold(" About this mutant ")}${s.dim(HEAD)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${m.site.operator}: ${m.site.explained()}\n$arid    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
+    "\n${s.bold(" About this mutant ")}${s.dim(ABOUT)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${m.site.operator}: ${m.site.explained()}\n$arid    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
 }

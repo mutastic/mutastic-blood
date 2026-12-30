@@ -21,9 +21,13 @@ mutastic run
 mutastic runs each test once to see what it reaches, then runs each mutant, in a copy of the
 package, against the tests that reach it. One mutant gets past them:
 
-<!-- output: run-full -->
+<!-- output: getting-started/run -->
 ```text
- [✗ MISSED] no test checks discount() at total == 100
+ Missed ────────────────────────────────────────────────────────────
+
+ ❯ pricing.blood  1 missed in 1 function
+
+  ✗ MISSED  no test checks discount() at total == 100
     ┌─ pricing.blood:13
     │
  12 │ pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
@@ -33,7 +37,7 @@ package, against the tests that reach it. One mutant gets past them:
     │
     = mutant  - if total >= 100 {
               + if total > 100 {
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = note: every test calls discount() away from the boundary
             inputs seen: 40, 250 (none is 100)
             covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
@@ -45,9 +49,21 @@ package, against the tests that reach it. One mutant gets past them:
             }
             check today's value is the one you intend: the test pins what the code does now
 
-    done when  mutastic verify m70d30f81 . passes
-    reproduce  mutastic run --only=m70d30f81 .
-    or ignore  mutastic ignore m70d30f81 --reason="<why>" .
+    done when  mutastic verify m70d30f81 samples/pricing passes
+    reproduce  mutastic run --only=m70d30f81 samples/pricing
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" samples/pricing
+
+ hint: mutastic explain m70d30f81 samples/pricing   (why no test catches it; then mutastic verify m70d30f81 samples/pricing once one does)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 10 caught · ✗ 1 missed (11)
+  Worst at  Pricing.discount() 1 ✗
+ Test runs  14 (33 without coverage selection)
+  Start at  04:55:58
+  Duration  8.1s (setup 1.5s, coverage 503ms, mutants 3.8s, checking 2.2s, reports 0ms)
+     Tests  3 on blood 0.0.26 · 2 workers
+   Reports  samples/pricing/.blood/mutastic/mutation.json · samples/pricing/.blood/mutastic/mutation.html
+     Score  90.9%   PASS  1 missed, above the threshold of 80.
 ```
 
 ## 3. Read the card
@@ -86,9 +102,9 @@ Run the command the card offered as `done when`:
 mutastic verify m70d30f81
 ```
 
-<!-- output: verify-caught -->
+<!-- output: getting-started/verify -->
 ```text
-mutastic: m70d30f81 is caught, by pricing.tests.ten percent at the edge
+mutastic: m70d30f81 is caught by pricing.tests.ten percent at the edge
 ```
 
 `verify` exits with 0 when every mutant it names is caught, and 1 when one isn't, so a script or a

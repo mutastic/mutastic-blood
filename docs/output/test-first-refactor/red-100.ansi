@@ -1,0 +1,5 @@
+mutastic: pricing.tests.loyal customers get ten off from 100 fails without any mutant, so mutastic can't judge one.
+It failed: assert failed at pricing_tests.blood:32: 5 != 10
+To run without it until it's fixed, list it under exclude-tests: in mutastic.yaml with a reason, or for this run add '--exclude-tests=pricing.tests.loyal customers get ten off from 100'
+To run it alone, in samples/pricing:
+  blood test --exact -k 'pricing.tests.loyal customers get ten off from 100'

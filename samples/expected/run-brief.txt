@@ -25,8 +25,9 @@ ran       11 mutants in N s · ✓ 10 caught · ✗ 1 missed · ○ 0 not covere
 
      Files  0 clean | 1 with misses
    Mutants  ✓ 10 caught · ✗ 1 missed (11)
-  Worst at  pricing.Pricing.discount() 1 ✗
+  Worst at  Pricing.discount() 1 ✗
  Test runs  14 (33 without coverage selection)
+  Start at N
   Duration N
      Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html

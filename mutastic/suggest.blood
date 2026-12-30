@@ -1,7 +1,7 @@
 namespace mutastic
 
 /// A test for a missed mutant: a call the code answers one way, and the mutant another.
-pub struct Suggestion { pub mutant: u64, pub name: str, pub call: str, pub values: Vec<(str, Num)>, pub today: str, pub mutated: str, pub code: str }
+pub struct Suggestion { pub mutant: u64, pub name: str, pub call: str, pub values: Vec<(str, Num)>, pub today: str, pub mutated: str, pub code: str, pub asserts: str = "" }
 
 const PROBE: str = "mutastic_probe_tests.blood"
 
@@ -90,6 +90,48 @@ priv fn of_mutant(s: Slot, found: Found, t: Tries) -> Vec<str> needs { std.sys.F
     said
 }
 
+/// A mutant of a card, and its test: none where nothing was found, or an earlier one's makes the call.
+pub struct OfMutant { pub result: u64, pub trial: Option<Suggestion> }
+
+/// Each mutant of a card with its test, each call once. A card with several names each test's own
+/// mutant, where "this mutant" could be any of them.
+pub fn of_each(run: Run, f: Finding, shown: Shown) -> Vec<OfMutant> {
+    let out: Vec<OfMutant> = []
+    let calls: Vec<str> = []
+    let all: Vec<u64> = [f.first]
+    for h in f.also { all.push(h) }
+    for i in all {
+        let m = run.results[i].mutant
+        let trial = suggestion_of(shown, m)
+        if trial is .Some(t) {
+            if calls.contains(t.call) { trial = .None } else {
+                calls.push(t.call.clone())
+                if all.len() > 1 { let named = t.clone(); named.code = t.code.replace("with this mutant ", "with ${run.found.mutants[m].id} "); trial = .Some(named) }
+            }
+        }
+        out.push(OfMutant { result: i, trial })
+    }
+    out
+}
+
+/// What a card with a test for more than one of its mutants says before them; `.None` where one fix
+/// says it all.
+pub fn each_help(each: Vec<OfMutant>) -> Option<str> {
+    let n = each.filter({ e => e.trial is .Some(_) }).len()
+    if n < 2 { .None } else if n == each.len() { .Some("one test for each mutant") } else { .Some("for each mutant") }
+}
+
+/// For mutants no test reaches, what a function's first test could assert.
+pub fn starting_points(run: Run, shown: Shown, most: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in run.results {
+        if out.len() == most { break }
+        if !(r.status is .NoCoverage) { continue }
+        if suggestion_of(shown, r.mutant) is .Some(t) { if t.asserts != "" && !out.contains(t.asserts) { out.push(t.asserts.clone()) } }
+    }
+    out
+}
+
 /// A test for each of `missed` that one can be found for, in their order. Each worker's copy asks
 /// for some; mutants tried with the same calls share what the code answers today.
 pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>, args: Vec<str>) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
@@ -162,7 +204,7 @@ priv fn told_apart(found: Found, t: Tries, today: Vec<str>, mutated: Vec<str>) -
             (_, v) => "assert ${calls[i]} == $v"
         }
         let code = "test \"$name\" {\n    $said // today ${today[i]} · with this mutant $other\n}"
-        return .Some(Suggestion { mutant: r.mutant, name, call: calls[i].clone(), values, today: today[i].clone(), mutated: other, code })
+        return .Some(Suggestion { mutant: r.mutant, name, call: calls[i].clone(), values, today: today[i].clone(), mutated: other, code, asserts: said })
     }
     .None
 }

@@ -15,7 +15,7 @@ ran       1 mutant in N s · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered �
     │
     = mutant  - if total >= 100 {
               + if total > 100 {
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = note: every test calls discount() away from the boundary
             inputs seen: 40, 250 (none is 100)
             covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
@@ -31,7 +31,7 @@ ran       1 mutant in N s · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered �
     reproduce  mutastic run --only=m70d30f81 .
     or ignore  mutastic ignore m70d30f81 --reason="<why>" .
 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    total >= 100 → total > 100
     = operator  mutastic/boundary: `<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.
     = id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change

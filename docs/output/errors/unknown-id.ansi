@@ -1,0 +1,2 @@
+mutastic: m70d30f18 isn't a mutant of pricing. There's one called m70d30f81.
+  mutastic verify m70d30f81 samples/pricing

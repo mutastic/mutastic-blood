@@ -1,0 +1,1 @@
+mutastic gate: this task is gated from d971465 (operators: defaults): before you finish, check the lines it changes with `mutastic run --since=d97146576301f903640a0a72067f1c05a23bf2b9 --format=agent`; the gate checks them when you finish, so you needn't run `mutastic gate check` yourself. Never change production code to make a mutant go away: tell the person.

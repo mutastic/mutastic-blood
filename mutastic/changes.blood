@@ -43,13 +43,7 @@ pub fn changed_since(dir: str, since: str) -> Vec<Lines> needs { std.sys.Process
     if git(dir, ["rev-parse", "--show-toplevel"]) is .None {
         fail Failed { code: "git", why: "--since asks git what changed, and this directory isn't in a git repository. To make it one, with its files as the first commit:\n  git init && git add -A && git commit -m start\nOr to test all the code without --since:\n  mutastic run" }
     }
-    let base = since.clone()
-    if base == "" {
-        base = "main"
-        for candidate in ["origin/HEAD", "main", "master"] {
-            if git(dir, ["rev-parse", "--verify", "--quiet", candidate.clone()]) is .Some(_) { base = candidate.clone(); break }
-        }
-    }
+    let base = base_of(dir, since)
     let .Some(found) = git(dir, ["merge-base", "HEAD", base.clone()]) else {
         fail Failed { code: "git", why: "git doesn't know $base, or it shares no commit with HEAD. Name a branch or a commit:\n  mutastic run --since=<branch>" }
     }
@@ -58,6 +52,15 @@ pub fn changed_since(dir: str, since: str) -> Vec<Lines> needs { std.sys.Process
     let .Some(fresh) = git(dir, ["ls-files", "--others", "--exclude-standard", "--", "."]) else { fail Failed { code: "git", why: "git couldn't list new files" } }
     for name in fresh.lines() { if name.trim() != "" { out.push(Lines { file: name.trim().clone(), first: 1, last: 10_000_000 }) } }
     out
+}
+
+/// What `--since` is against: the branch or commit named, or the default branch.
+pub fn base_of(dir: str, since: str) -> str needs { std.sys.Process } {
+    if since != "" { return since.clone() }
+    for candidate in ["origin/HEAD", "main", "master"] {
+        if git(dir, ["rev-parse", "--verify", "--quiet", candidate.clone()]) is .Some(_) { return candidate.clone() }
+    }
+    "main"
 }
 
 /// The commit HEAD is on.

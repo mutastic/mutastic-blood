@@ -18,7 +18,7 @@ cp -R samples/pricing samples/operators "$work"
 rm -rf "$work/pricing/.blood" "$work/operators/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/^(building .* in )[0-9]+ cop(y|ies)/\1N copies/; s/ in ([0-9]+m)?[0-9.]+m?s( ·|$)/ in N s\2/; s/([0-9]+m)?[0-9]+(\.[0-9]+)? ?m?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/^(building .* in )[0-9]+ cop(y|ies)/\1N copies/; s/ in ([0-9]+m)?[0-9.]+m?s( ·|$)/ in N s\2/; s/([0-9]+m)?[0-9]+(\.[0-9]+)? ?m?s$/N s/; s/^( *(Duration|Start at) ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift

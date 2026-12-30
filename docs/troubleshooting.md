@@ -12,10 +12,10 @@ says why no test catches it, and `mutastic next` picks where to start.
 The message says what it needed. An id that isn't a mutant of the package usually means the code on
 that line has changed since:
 
-<!-- output: unknown-id -->
+<!-- output: errors/unknown-id -->
 ```text
-mutastic: m00000000 isn't a mutant of pricing. To see them:
-  mutastic mutants .
+mutastic: m70d30f18 isn't a mutant of pricing. There's one called m70d30f81.
+  mutastic verify m70d30f81 samples/pricing
 ```
 
 In a workspace, name a member's directory: the workspace's root isn't a package.

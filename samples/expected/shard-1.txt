@@ -9,6 +9,7 @@ ran       6 mutants in N s · ✓ 6 caught · ✗ 0 missed · ○ 0 not covered 
      Files  1 clean
    Mutants  ✓ 6 caught (6)
  Test runs  6 (18 without coverage selection)
+  Start at N
   Duration N
      Tests  3 on blood N · N workers
    Reports  .blood/mutastic/shares/1-of-2/mutation.json · .blood/mutastic/shares/1-of-2/mutation.html

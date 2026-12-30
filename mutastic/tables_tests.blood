@@ -503,11 +503,13 @@ run --format
 run --format=
     option-value: --format needs a value, one of full, brief, concise, grouped, agent or jsonl.
 run --format=fulll
-    run ids [] dir [.] --format=fulll
+    option-value: --format has no value fulll. There's one called full.
+      mutastic run --format=full
 run --color=blue
     option-value: --color takes auto, always or never, not blue
 run --color=alway
     option-value: --color has no value alway. There's one called always.
+      mutastic run --color=always
 run --vocabulary
     option-value: --vocabulary needs a value, one of plain or classic.
 run --hyperlinks
@@ -516,6 +518,7 @@ run --progress
     option-value: --progress needs a value, one of auto, bar, counter or none.
 run --progress=brr
     option-value: --progress has no value brr. There's one called bar.
+      mutastic run --progress=bar
 run --shard
     option-value: --shard needs a value: a share and how many, as 2/4
 run --from-shards
@@ -2492,9 +2495,9 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    covered by: shop.tests.takes a payment; all still pass with the change (shop.tests.takes a payment failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3, -4, 5, 6
    fix: use inputs where `!till.open || pence == 0` and `!(!till.open || pence == 0)` differ, and assert what `take()` does
-   done when: mutastic verify m71e459c0 m5256bb74 m4077a7b0 m058c7455 . passes
+   done when: mutastic verify m71e459c0,m5256bb74,m4077a7b0,m058c7455 . passes
    reproduce: mutastic run --only=m71e459c0,m5256bb74,m4077a7b0,m058c7455 .
-   or propose: mutastic ignore m71e459c0 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m71e459c0, m5256bb74, m4077a7b0, m058c7455
 2. missed mf341e97f: tests pass even when `+=` becomes `*=` in `take()`
    at src/till.blood:8
    - till.taken += if card { pence - 2 } else { pence }
@@ -2517,9 +2520,9 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    covered by: shop.tests.taxes, shop.tests.books | food are free; all still pass with the change (shop.tests.taxes failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3
    fix: use inputs where `till.taken += if card { pence - 2 } else { pence }` and `till.taken *= if card { pence - 2 } else { pence }` differ, and assert the result
-   done when: mutastic verify mf341e97f m9228f554 mc00672b3 m5b8682eb m5b80c74d md4100f75 mef2df79f m29a7c6db . passes
+   done when: mutastic verify mf341e97f,m9228f554,mc00672b3,m5b8682eb,m5b80c74d,md4100f75,mef2df79f,m29a7c6db . passes
    reproduce: mutastic run --only=mf341e97f,m9228f554,mc00672b3,m5b8682eb,m5b80c74d,md4100f75,mef2df79f,m29a7c6db .
-   or propose: mutastic ignore mf341e97f --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of mf341e97f, m9228f554, mc00672b3, m5b8682eb, m5b80c74d, md4100f75, mef2df79f, m29a7c6db
 3. missed m7d923740: no test checks `change()` at `given == due`
    at src/till.blood:14
    - if given < due
@@ -2536,9 +2539,9 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    covered by: shop.tests.takes a payment, shop.tests.gives change; all still pass with the change (shop.tests.takes a payment failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3, -4, …, -7, 8, 9, -10, 11 (12 values)
    fix: add a test of `change()` where `given` equals `due`, and assert the result
-   done when: mutastic verify m7d923740 mfc587cd1 md223cb0b mee955fe7 m67d663c6 . passes
+   done when: mutastic verify m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 . passes
    reproduce: mutastic run --only=m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 .
-   or propose: mutastic ignore m7d923740 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m7d923740, mfc587cd1, md223cb0b, mee955fe7, m67d663c6
 4. missed m3f3a8ad6: no test checks what `change()` returns here
    at src/till.blood:16
    - .Some(given - due)
@@ -2554,10 +2557,25 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    evidence: tests reach this return, but none fails when it returns `.None`
    evidence: inputs seen: given = 2; due = -7, 0
    fix: assert the value `change()` returns on this path, with inputs where it isn't empty
-   done when: mutastic verify m3f3a8ad6 mf361c9ba mccf730ee m85b1f08e . passes
+   done when: mutastic verify m3f3a8ad6,mf361c9ba,mccf730ee,m85b1f08e . passes
    reproduce: mutastic run --only=m3f3a8ad6,mf361c9ba,mccf730ee,m85b1f08e .
-   or propose: mutastic ignore m3f3a8ad6 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m3f3a8ad6, mf361c9ba, mccf730ee, m85b1f08e
 …and 6 more lines with missed mutants: the report has them all
+
+not covered (no test reaches these lines; fix the missed mutants first):
+- src/till.blood:6-8 take() (3 mutants)
+  or propose (line 6): mutastic ignore m30240b59 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+  or propose (line 7): mutastic ignore m6481427f --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+  or propose (line 8): mutastic ignore m94077b4b --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+- src/till.blood:14-15 change() (2 mutants)
+  or propose (line 14): mutastic ignore mc558a9bc --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+  or propose (line 15): mutastic ignore m2ce09058 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+- tax.blood:3-5 tax() (3 mutants)
+  or propose (line 3): mutastic ignore mf5e6af09 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+  or propose (line 4): mutastic ignore m4821b86a --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+  or propose (line 5): mutastic ignore m5d114aa5 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+- tax.blood:8 free() (1 mutant)
+  or propose: mutastic ignore m03a592aa --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
 
 not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
 <<end mutastic-data 00000000>>
@@ -2583,9 +2601,9 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    covered by: shop.tests.takes a payment; all still pass with the change (shop.tests.takes a payment failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3, -4, 5, 6
    fix: use inputs where `!till.open || pence == 0` and `!(!till.open || pence == 0)` differ, and assert what `take()` does
-   done when: mutastic verify m71e459c0 m5256bb74 m4077a7b0 m058c7455 . passes
+   done when: mutastic verify m71e459c0,m5256bb74,m4077a7b0,m058c7455 . passes
    reproduce: mutastic run --only=m71e459c0,m5256bb74,m4077a7b0,m058c7455 .
-   or propose: mutastic ignore m71e459c0 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m71e459c0, m5256bb74, m4077a7b0, m058c7455
 2. missed m7d923740: no test checks `change()` at `given == due`
    at src/till.blood:14
    - if given < due
@@ -2602,9 +2620,9 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    covered by: shop.tests.takes a payment, shop.tests.gives change; all still pass with the change (shop.tests.takes a payment failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3, -4, …, -7, 8, 9, -10, 11 (12 values)
    fix: add a test of `change()` where `given` equals `due`, and assert the result
-   done when: mutastic verify m7d923740 mfc587cd1 md223cb0b mee955fe7 m67d663c6 . passes
+   done when: mutastic verify m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 . passes
    reproduce: mutastic run --only=m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 .
-   or propose: mutastic ignore m7d923740 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m7d923740, mfc587cd1, md223cb0b, mee955fe7, m67d663c6
 3. missed m2fa5b9fe: no test checks `tax()` at `net == 0`
    at tax.blood:4
    - if net <= 0 { return 0 }
@@ -2620,9 +2638,9 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
      + if net > 0 { return 0 }
    covered by: shop.tests.takes a payment, shop.tests.gives change; all still pass with the change
    fix: test `tax()` with `net = 0` and assert the result
-   done when: mutastic verify m2fa5b9fe mdaec6027 ma440d331 m26c72cb0 m541e295e . passes
+   done when: mutastic verify m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e . passes
    reproduce: mutastic run --only=m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e .
-   or propose: mutastic ignore m2fa5b9fe --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m2fa5b9fe, mdaec6027, ma440d331, m26c72cb0, m541e295e
 4. missed m890ff74e: tests pass even when `starts_with` becomes `ends_with` in `free()`
    at tax.blood:8
    - pub fn free(kind: str) -> bool { kind == \"book\" || kind.starts_with(\"food\") }
@@ -2633,9 +2651,9 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    covered by: shop.tests.gives change; all still pass with the change (shop.tests.gives change failed once, then passed: flaky)
    evidence: inputs seen: pence = 0, -1, 2, 3, -4, …, 6, -7, 8, 9, -10 (11 values)
    fix: use inputs where `starts_with` and `ends_with` give different results, and assert what `free()` does
-   done when: mutastic verify m890ff74e m0cd2dc71 . passes
+   done when: mutastic verify m890ff74e,m0cd2dc71 . passes
    reproduce: mutastic run --only=m890ff74e,m0cd2dc71 .
-   or propose: mutastic ignore m890ff74e --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
+   or propose: mutastic ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" . for each of m890ff74e, m0cd2dc71
 <<end mutastic-data 00000000>>
 
 then: run `mutastic next .` again for the next one; when it says nothing is left, you're done
@@ -2657,7 +2675,7 @@ const BUSY_PERSON: str = "
    │
    = mutant  - if !till.open || pence == 0 { return false }
              + if !(!till.open || pence == 0) { return false }
-   = operator  mutastic/other-comparison
+   = operator  mutastic/other-comparison · https://docs.mutastic.io/blood/operators/conditions/#other-comparison
    = also    ✗ no test checks take() with one of !till.open and pence == 0 true and the other false · m5256bb74
              + if !till.open && pence == 0 { return false }
    = also    ✗ no test checks take() with pence > 0 · m4077a7b0
@@ -2668,7 +2686,7 @@ const BUSY_PERSON: str = "
            covered by shop.tests.takes a payment (its 1 covering test still passes); shop.tests.takes a payment failed once, then passed: flaky
    = help: use inputs where !till.open || pence == 0 and !(!till.open || pence == 0) differ, and assert what take() does
 
-   done when  mutastic verify m71e459c0 m5256bb74 m4077a7b0 m058c7455 . passes
+   done when  mutastic verify m71e459c0,m5256bb74,m4077a7b0,m058c7455 . passes
    reproduce  mutastic run --only=m71e459c0,m5256bb74,m4077a7b0,m058c7455 .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m71e459c0, m5256bb74, m4077a7b0, m058c7455
 
@@ -2682,7 +2700,7 @@ const BUSY_PERSON: str = "
    │
    = mutant  - till.taken += if card { pence - 2 } else { pence }
              + till.taken *= if card { pence - 2 } else { pence }
-   = operator  mutastic/arithmetic-replacement
+   = operator  mutastic/arithmetic-replacement · https://docs.mutastic.io/blood/operators/arithmetic/#arithmetic-replacement
    = also    ✗ tests pass even when += becomes /= in take() · m9228f554
              + till.taken /= if card { pence - 2 } else { pence }
    = also    ✗ tests pass even when += becomes %= in take() · mc00672b3
@@ -2701,7 +2719,7 @@ const BUSY_PERSON: str = "
            covered by shop.tests.taxes, shop.tests.books | food are free (all 2 covering tests still pass); shop.tests.taxes failed once, then passed: flaky
    = help: use inputs where till.taken += if card { pence - 2 } else { pence } and till.taken *= if card { pence - 2 } else { pence } differ, and assert the result
 
-   done when  mutastic verify mf341e97f m9228f554 mc00672b3 m5b8682eb m5b80c74d md4100f75 mef2df79f m29a7c6db . passes
+   done when  mutastic verify mf341e97f,m9228f554,mc00672b3,m5b8682eb,m5b80c74d,md4100f75,mef2df79f,m29a7c6db . passes
    reproduce  mutastic run --only=mf341e97f,m9228f554,mc00672b3,m5b8682eb,m5b80c74d,md4100f75,mef2df79f,m29a7c6db .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of mf341e97f, m9228f554, mc00672b3, m5b8682eb, m5b80c74d, md4100f75, mef2df79f, m29a7c6db
 
@@ -2715,7 +2733,7 @@ const BUSY_PERSON: str = "
     │
     = mutant  - till.log(\"took $$pence\")
               + 
-    = operator  mutastic/remove-void-call
+    = operator  mutastic/remove-void-call · https://docs.mutastic.io/blood/operators/calls/#remove-void-call
     = note: covered by shop.tests.gives change, shop.tests.taxes (all 2 covering tests still pass)
     = help: assert what till.log(\"took $$pence\") changes, in a test of take()
 
@@ -2733,7 +2751,7 @@ const BUSY_PERSON: str = "
     │
     = mutant  - true
               + false
-    = operator  mutastic/return-value
+    = operator  mutastic/return-value · https://docs.mutastic.io/blood/operators/returns/#return-value
     = note: tests reach this return, but none fails when it returns false
             covered by shop.tests.taxes (its 1 covering test still passes)
     = help: add a test where take() returns true here, and assert it
@@ -2752,7 +2770,7 @@ const BUSY_PERSON: str = "
     │
     = mutant  - if given < due
               + if given <= due
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = also    ✗ no test checks change() with given > due · mfc587cd1
               + if given != due
     = also    ✗ change() behaves the same with given < due reversed · md223cb0b
@@ -2765,7 +2783,7 @@ const BUSY_PERSON: str = "
             covered by shop.tests.takes a payment, shop.tests.gives change (all 2 covering tests still pass); shop.tests.takes a payment failed once, then passed: flaky
     = help: add a test of change() where given equals due, and assert the result
 
-    done when  mutastic verify m7d923740 mfc587cd1 md223cb0b mee955fe7 m67d663c6 . passes
+    done when  mutastic verify m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 . passes
     reproduce  mutastic run --only=m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 .
     or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m7d923740, mfc587cd1, md223cb0b, mee955fe7, m67d663c6
 
@@ -2779,7 +2797,7 @@ const BUSY_PERSON: str = "
     │
     = mutant  - || due == 0 { return .None }
               + || due == 1 { return .None }
-    = operator  mutastic/constant-value
+    = operator  mutastic/constant-value · https://docs.mutastic.io/blood/operators/arithmetic/#constant-value
     = note: inputs seen: pence = 0, -1, 2, 3, -4, 5, 6, -7, 8
             covered by shop.tests.taxes (its 1 covering test still passes); shop.tests.taxes failed once, then passed: flaky
     = help: use inputs where 0 and 1 differ, and assert what change() does
@@ -2798,7 +2816,7 @@ const BUSY_PERSON: str = "
     │
     = mutant  - .Some(given - due)
               + .None
-    = operator  mutastic/return-value
+    = operator  mutastic/return-value · https://docs.mutastic.io/blood/operators/returns/#return-value
     = also    ✗ tests pass even when given - due becomes given in change() · mf361c9ba
               + .Some(given)
     = also    ✗ tests pass even when given - due becomes due in change() · mccf730ee
@@ -2810,7 +2828,7 @@ const BUSY_PERSON: str = "
             covered by shop.tests.takes a payment, shop.tests.gives change (all 2 covering tests still pass)
     = help: assert the value change() returns on this path, with inputs where it isn't empty
 
-    done when  mutastic verify m3f3a8ad6 mf361c9ba mccf730ee m85b1f08e . passes
+    done when  mutastic verify m3f3a8ad6,mf361c9ba,mccf730ee,m85b1f08e . passes
     reproduce  mutastic run --only=m3f3a8ad6,mf361c9ba,mccf730ee,m85b1f08e .
     or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m3f3a8ad6, mf361c9ba, mccf730ee, m85b1f08e
 
@@ -2826,7 +2844,7 @@ const BUSY_PERSON: str = "
    │
    = mutant  - if net <= 0 { return 0 }
              + if net < 0 { return 0 }
-   = operator  mutastic/boundary
+   = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
    = also    ✗ no test needs net <= 0 to be false in tax() · mdaec6027
              + if true { return 0 }
    = also    ✗ no test needs net <= 0 to be true in tax() · ma440d331
@@ -2838,7 +2856,7 @@ const BUSY_PERSON: str = "
    = note: covered by shop.tests.takes a payment, shop.tests.gives change (all 2 covering tests still pass)
    = help: test tax() with net = 0 and assert the result
 
-   done when  mutastic verify m2fa5b9fe mdaec6027 ma440d331 m26c72cb0 m541e295e . passes
+   done when  mutastic verify m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e . passes
    reproduce  mutastic run --only=m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m2fa5b9fe, mdaec6027, ma440d331, m26c72cb0, m541e295e
 
@@ -2852,7 +2870,7 @@ const BUSY_PERSON: str = "
    │
    = mutant  - net * rate / 100
              + net / 100
-   = operator  mutastic/keep-operand
+   = operator  mutastic/keep-operand · https://docs.mutastic.io/blood/operators/arithmetic/#keep-operand
    = also    ✗ tests pass even when net * rate becomes rate in tax() · m6e33d6c2
              + rate / 100
    = also    ✗ tests pass even when * becomes / in tax() · m7f2a7d36
@@ -2871,7 +2889,7 @@ const BUSY_PERSON: str = "
            covered by shop.tests.takes a payment (its 1 covering test still passes); shop.tests.takes a payment failed once, then passed: flaky
    = help: use inputs where net * rate and net differ, and assert what tax() does
 
-   done when  mutastic verify m89ecce35 m6e33d6c2 m7f2a7d36 mef5f1f8a m12dd42fe mb4040ca8 ma8639434 ma7ed1022 . passes
+   done when  mutastic verify m89ecce35,m6e33d6c2,m7f2a7d36,mef5f1f8a,m12dd42fe,mb4040ca8,ma8639434,ma7ed1022 . passes
    reproduce  mutastic run --only=m89ecce35,m6e33d6c2,m7f2a7d36,mef5f1f8a,m12dd42fe,mb4040ca8,ma8639434,ma7ed1022 .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m89ecce35, m6e33d6c2, m7f2a7d36, mef5f1f8a, m12dd42fe, mb4040ca8, ma8639434, ma7ed1022
 
@@ -2884,14 +2902,14 @@ const BUSY_PERSON: str = "
    │
    = mutant  - pub fn free(kind: str) -> bool { kind == \"book\" || kind.starts_with(\"food\") }
              + pub fn free(kind: str) -> bool { kind == \"book\" || kind.ends_with(\"food\") }
-   = operator  library/swap-string
+   = operator  library/swap-string · https://docs.mutastic.io/blood/operators/library/#swap-string
    = also    ✗ tests pass even when \"food\" becomes \"\" in free() · m0cd2dc71
              + pub fn free(kind: str) -> bool { kind == \"book\" || kind.starts_with(\"\") }
    = note: inputs seen: pence = 0, -1, 2, 3, -4, …, 6, -7, 8, 9, -10 (11 values)
            covered by shop.tests.gives change (its 1 covering test still passes); shop.tests.gives change failed once, then passed: flaky
    = help: use inputs where starts_with and ends_with give different results, and assert what free() does
 
-   done when  mutastic verify m890ff74e m0cd2dc71 . passes
+   done when  mutastic verify m890ff74e,m0cd2dc71 . passes
    reproduce  mutastic run --only=m890ff74e,m0cd2dc71 .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m890ff74e, m0cd2dc71
 
@@ -2904,10 +2922,11 @@ const BUSY_PERSON: str = "
  hint: mutastic next .   (the 39 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 2 with misses
-   Mutants  ✓ 16 caught · ✗ 39 missed · 9 timed out · 9 not covered · 15 skipped (6 twin, 3 ignored, 2 don't compile, 2 arid, 2 equivalent) · 8 not judged (96)
-  Worst at  shop.till.Till.take() 14 ✗ · shop.tax() 13 ✗ · shop.till.change() 10 ✗
+   Mutants  ✓ 16 caught · ✗ 39 missed · 9 timed out · ○ 9 not covered · 15 skipped (6 twin, 3 ignored, 2 don't compile, 2 arid, 2 equivalent) · 8 not judged (96)
+  Worst at  Till.take() 14 ✗ · tax() 13 ✗ · change() 10 ✗
  Test runs  121 (288 without coverage selection)
-  Duration  62m03s (setup 1m00s, coverage 90ms, mutants 61m02s)
+  Start at  23:57:25
+  Duration  62m03s (setup 1m00s, coverage 90ms, mutants 61m02s, reports 0ms)
      Tests  4 on blood 0.0.26 · 1 worker
    Reports  mutation.json
   Left out  not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
@@ -3266,7 +3285,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
    │
    = mutant  - if !till.open || pence == 0 { return false }
              + if !(!till.open || pence == 0) { return false }
-   = operator  mutastic/other-comparison
+   = operator  mutastic/other-comparison · https://docs.mutastic.io/blood/operators/conditions/#other-comparison
    = also    ✗ no test checks take() with one of !till.open and pence == 0 true and the other false · m5256bb74
              + if !till.open && pence == 0 { return false }
    = also    ✗ no test checks take() with pence > 0 · m4077a7b0
@@ -3277,7 +3296,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
            covered by shop.tests.takes a payment (its 1 covering test still passes); shop.tests.takes a payment failed once, then passed: flaky
    = help: use inputs where !till.open || pence == 0 and !(!till.open || pence == 0) differ, and assert what take() does
 
-   done when  mutastic verify m71e459c0 m5256bb74 m4077a7b0 m058c7455 . passes
+   done when  mutastic verify m71e459c0,m5256bb74,m4077a7b0,m058c7455 . passes
    reproduce  mutastic run --only=m71e459c0,m5256bb74,m4077a7b0,m058c7455 .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m71e459c0, m5256bb74, m4077a7b0, m058c7455
  Ranked first because
@@ -3295,7 +3314,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
     │
     = mutant  - if given < due
               + if given <= due
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = also    ✗ no test checks change() with given > due · mfc587cd1
               + if given != due
     = also    ✗ change() behaves the same with given < due reversed · md223cb0b
@@ -3308,7 +3327,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
             covered by shop.tests.takes a payment, shop.tests.gives change (all 2 covering tests still pass); shop.tests.takes a payment failed once, then passed: flaky
     = help: add a test of change() where given equals due, and assert the result
 
-    done when  mutastic verify m7d923740 mfc587cd1 md223cb0b mee955fe7 m67d663c6 . passes
+    done when  mutastic verify m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 . passes
     reproduce  mutastic run --only=m7d923740,mfc587cd1,md223cb0b,mee955fe7,m67d663c6 .
     or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m7d923740, mfc587cd1, md223cb0b, mee955fe7, m67d663c6
  Ranked 2nd because
@@ -3326,7 +3345,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
    │
    = mutant  - if net <= 0 { return 0 }
              + if net < 0 { return 0 }
-   = operator  mutastic/boundary
+   = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
    = also    ✗ no test needs net <= 0 to be false in tax() · mdaec6027
              + if true { return 0 }
    = also    ✗ no test needs net <= 0 to be true in tax() · ma440d331
@@ -3338,7 +3357,7 @@ Next: the first 3 of 10 lines with missed mutants in till (8 new, 2 in the basel
    = note: covered by shop.tests.takes a payment, shop.tests.gives change (all 2 covering tests still pass)
    = help: test tax() with net = 0 and assert the result
 
-   done when  mutastic verify m2fa5b9fe mdaec6027 ma440d331 m26c72cb0 m541e295e . passes
+   done when  mutastic verify m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e . passes
    reproduce  mutastic run --only=m2fa5b9fe,mdaec6027,ma440d331,m26c72cb0,m541e295e .
    or ignore  mutastic ignore <id> --reason=\"<why>\" . for each of m2fa5b9fe, mdaec6027, ma440d331, m26c72cb0, m541e295e
  Ranked 3rd because
@@ -3414,9 +3433,10 @@ const BUSY_KINDS: str = "
  hint: mutastic next .   (the 44 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 2 with misses
-   Mutants  ✓ 14 caught · ✗ 44 missed · 7 timed out · 9 not covered · 13 skipped (6 twin, 1 ignored, 2 don't compile, 2 arid, 2 equivalent) · 9 not judged (96)
-  Worst at  shop.till.Till.take() 15 ✗ · shop.tax() 15 ✗ · shop.till.change() 9 ✗
+   Mutants  ✓ 14 caught · ✗ 44 missed · 7 timed out · ○ 9 not covered · 13 skipped (6 twin, 1 ignored, 2 don't compile, 2 arid, 2 equivalent) · 9 not judged (96)
+  Worst at  Till.take() 15 ✗ · tax() 15 ✗ · change() 9 ✗
  Test runs  122 (296 without coverage selection)
+  Start at  23:57:25
   Duration  62m03s (setup 1m00s, coverage 90ms, mutants 61m02s)
      Tests  4 on blood 0.0.26 · 1 worker
   Left out  not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
@@ -3542,7 +3562,7 @@ mutastic: m86dc65f1 is still missed
 mutastic: m71e459c0 is still missed
 mutastic: m5256bb74 is still missed
 mutastic: m68204c18 is skipped (equivalent: differs only when pence is below 0. That can't happen because `pence` is a `u64`.), so it isn't run and needs no test
-mutastic: m4077a7b0 is caught, by shop.tests.takes a payment
+mutastic: m4077a7b0 is caught by shop.tests.takes a payment
 mutastic: m058c7455 is caught: the tests didn't finish in time
 mutastic: mdaa9f6cd is still missed: no test reaches its line
 mutastic: m07f1d751 is skipped (twin: same as m058c7455), so it isn't run and needs no test
@@ -3552,8 +3572,8 @@ mutastic: m069a1515 is still missed
 mutastic: m3487e974 is still missed
 mutastic: mf341e97f is still missed
 mutastic: m9228f554 is still missed
-mutastic: mc00672b3 is caught, by shop.tests.gives change
-mutastic: m5b8682eb is caught, by shop.tests.taxes
+mutastic: mc00672b3 is caught by shop.tests.gives change
+mutastic: m5b8682eb is caught by shop.tests.taxes
 mutastic: m5b80c74d is caught: the tests didn't finish in time
 mutastic: m11ce6975 is still missed: no test reaches its line
 mutastic: m26d726d3 is skipped (unviable: doesn't compile), so it isn't run and needs no test
@@ -3563,8 +3583,8 @@ mutastic: m61de785a is still missed
 mutastic: md87555be is still missed
 mutastic: md4100f75 is still missed
 mutastic: mef2df79f is still missed
-mutastic: m29a7c6db is caught, by shop.tests.takes a payment
-mutastic: m21a43d4b is caught, by shop.tests.gives change
+mutastic: m29a7c6db is caught by shop.tests.takes a payment
+mutastic: m21a43d4b is caught by shop.tests.gives change
 mutastic: m1b63202c is caught: the tests didn't finish in time
 mutastic: m21714e2a is still missed: no test reaches its line
 mutastic: maca663e7 is skipped (arid: only logs), so it isn't run and needs no test
@@ -3574,8 +3594,8 @@ mutastic: m2b4467b3 is still missed
 mutastic: m6f8e5008 is still missed
 mutastic: m7d923740 is still missed
 mutastic: mfc587cd1 is still missed
-mutastic: md223cb0b is caught, by shop.tests.taxes
-mutastic: mee955fe7 is caught, by shop.tests.takes a payment
+mutastic: md223cb0b is caught by shop.tests.taxes
+mutastic: mee955fe7 is caught by shop.tests.takes a payment
 mutastic: m67d663c6 is caught: the tests didn't finish in time
 mutastic: m55c7aea6 is still missed: no test reaches its line
 mutastic: m865c2992 is skipped (equivalent: differs only when due is below 0. That can't happen because `due` is a `u64`.), so it isn't run and needs no test
@@ -3585,8 +3605,8 @@ mutastic: m9f78a782 is still missed
 mutastic: m5a8e0ea0 is skipped (twin: same as m2ce09058), so it isn't run and needs no test
 mutastic: m6f58f867 is still missed
 mutastic: m3f3a8ad6 is still missed
-mutastic: mf361c9ba is caught, by shop.tests.gives change
-mutastic: mccf730ee is caught, by shop.tests.taxes
+mutastic: mf361c9ba is caught by shop.tests.gives change
+mutastic: mccf730ee is caught by shop.tests.taxes
 mutastic: m85b1f08e is caught: the tests didn't finish in time
 mutastic: m5de0e6c3 is still missed: no test reaches its line
 mutastic: m02e3200e is skipped (user: equivalent: same either way (ignored)), so it isn't run and needs no test
@@ -3596,8 +3616,8 @@ mutastic: mce68b093 is still missed
 mutastic: m802ed52b is still missed
 mutastic: mdaec6027 is still missed
 mutastic: ma440d331 is still missed
-mutastic: m2fa5b9fe is caught, by shop.tests.takes a payment
-mutastic: m26c72cb0 is caught, by shop.tests.gives change
+mutastic: m2fa5b9fe is caught by shop.tests.takes a payment
+mutastic: m26c72cb0 is caught by shop.tests.gives change
 mutastic: m541e295e is caught: the tests didn't finish in time
 mutastic: meabfe109 is still missed: no test reaches its line
 mutastic: mccd859c3 is skipped (unviable: doesn't compile), so it isn't run and needs no test
@@ -3607,8 +3627,8 @@ mutastic: m9f8b6f62 is still missed
 mutastic: m0c67f9db is still missed
 mutastic: m89ecce35 is still missed
 mutastic: m6e33d6c2 is still missed
-mutastic: m7f2a7d36 is caught, by shop.tests.taxes
-mutastic: mef5f1f8a is caught, by shop.tests.takes a payment
+mutastic: m7f2a7d36 is caught by shop.tests.taxes
+mutastic: mef5f1f8a is caught by shop.tests.takes a payment
 mutastic: m12dd42fe is caught: the tests didn't finish in time
 mutastic: m22e8e693 is still missed: no test reaches its line
 mutastic: mdf0f8a50 is skipped (arid: only logs), so it isn't run and needs no test
@@ -3618,7 +3638,7 @@ mutastic: m1ec08b10 is still missed
 mutastic: m47d10d07 is still missed
 mutastic: mb4040ca8 is still missed
 mutastic: ma8639434 is still missed
-mutastic: ma7ed1022 is caught, by shop.tests.gives change
+mutastic: ma7ed1022 is caught by shop.tests.gives change
 mutastic: mbd7106c4 is skipped (twin: same as md99c4211), so it isn't run and needs no test
 mutastic: m83101388 is skipped (twin: same as m6d7b958e), so it isn't run and needs no test
 mutastic: ma5b73dad is still missed: no test reaches its line
@@ -4031,7 +4051,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
   FAIL · score 34.2% below the threshold of 35
   skipped 6 twin, 2 ignored, 2 don't compile, 2 arid, 2 equivalent
 0 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    if !till.open || pence == 0 { return false } till.taken += if card { pence - 2 } else { pence } till.log(\"took $$pence\") true → true
     = operator  mutastic/replace-body: A function does nothing but return a fixed value. A miss means no test depends on what it does.
     = id        m96c7f3ee: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4039,7 +4059,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:6:8
     = last run  caught by shop.tests.takes a payment (assert change(5, 3) == .Some(2))
 1 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    if !till.open || pence == 0 { return false } till.taken += if card { pence - 2 } else { pence } till.log(\"took $$pence\") true → false
     = operator  mutastic/replace-body: A function does nothing but return a fixed value. A miss means no test depends on what it does.
     = id        m36ffdfbe: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4047,7 +4067,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:6:8
     = last run  caught by shop.tests.gives change (blood trap: overflow)
 2 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change     → let pence: u64 = 0;
     = operator  mutastic/default-parameter: A parameter is empty or 0 from the start. A miss means no test needs the one it's given.
     = id        m7a9f0311: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4055,7 +4075,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:6:34
     = last run  caught: the tests didn't finish in time
 3 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change     → let card: bool = false;
     = operator  mutastic/default-parameter: A parameter is empty or 0 from the start. A miss means no test needs the one it's given.
     = id        m30240b59: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4063,7 +4083,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:6:46
     = last run  not covered: no test reaches its line
 4 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    !till.open || pence == 0 → true
     = operator  mutastic/remove-conditional: A condition is always true, or always false. A miss means no test needs one side of it.
     = id        m9b6bc413: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4071,7 +4091,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:8
     = last run  skipped: user: equivalent: same either way (ignored)
 5 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    !till.open || pence == 0 → false
     = operator  mutastic/remove-conditional: A condition is always true, or always false. A miss means no test needs one side of it.
     = id        m86dc65f1: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4079,7 +4099,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:8
     = last run  not judged: blood stopped: 5
 6 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    !till.open || pence == 0 → !(!till.open || pence == 0)
     = operator  mutastic/other-comparison: A comparison becomes another one. A miss means no test tells the two apart.
     = id        m71e459c0: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4087,7 +4107,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:8
     = last run  missed: every covering test still passed
 7 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    !till.open || pence == 0 → !till.open && pence == 0
     = operator  mutastic/logical-connector: `&&` becomes `||`, and the reverse. A miss means no test has one side true and the other false.
     = id        m5256bb74: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4095,7 +4115,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:19
     = last run  missed: every covering test still passed
 8 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    pence == 0 → pence <= 0
     = operator  mutastic/comparison: A comparison becomes another one. A miss means no test tells the two apart.
     = id        m68204c18: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4103,7 +4123,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:28
     = last run  skipped: equivalent: differs only when pence is below 0. That can't happen because `pence` is a `u64`.
 9 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    pence == 0 → pence >= 0
     = operator  mutastic/comparison: A comparison becomes another one. A miss means no test tells the two apart.
     = id        m4077a7b0: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
@@ -4111,7 +4131,7 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = site      shop.till.Till.take, src/till.blood:7:28
     = last run  missed: every covering test still passed
 10 
- About this mutant ────────────────────────────────────────────────────────────
+ About this mutant ───────────────────────────────────────────────
     = change    pence == 0 → pence != 0
     = operator  mutastic/other-comparison: A comparison becomes another one. A miss means no test tells the two apart.
     = id        m058c7455: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change

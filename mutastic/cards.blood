@@ -105,6 +105,9 @@ pub fn failing_card(run: Run, r: Result_, dir: str) -> str {
     safe("not covered ${m.id}: $ONLY_FAILING\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${m.site.operator}\n   covered by: ${std.text.join(r.only_failing, ", ")}; ${if one { "it fails" } else { "they fail" }} even without the mutant, so nothing could catch the change\n   fix: ${failing_help(r.only_failing, true)}\n   done when: ${std.text.join(r.only_failing, " and ")} ${if one { "passes on its" } else { "pass on their" }} own, with no mutant in, and the mutant is caught or listed as missed\n   reproduce: mutastic run --only=${m.id} $dir\n")
 }
 
+pub fn proposing(id: str, dir: str) -> str { "mutastic ignore $id --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir" }
+pub fn proposing_all(ids: Vec<str>, dir: str) -> str { if ids.len() == 1 { proposing(ids[0], dir) } else { "${proposing("<id>", dir)} for each of ${std.text.join(ids, ", ")}" } }
+
 /// A finding for a coding agent: every fact on a line that says what it is.
 pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     let r = run.results[f.first]
@@ -121,13 +124,19 @@ pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     }
     out.push("   covered by: ${covering_said(r.covered_by)}; all still pass with the change${uncounted(r, " (", ")")}\n")
     for n in advice.notes { out.push("   evidence: $n\n") }
-    out.push("   fix: ${advice.help}\n")
-    if suggestion_of(shown, r.mutant) is .Some(s) {
-        out.push("   test to add in ${test_file(run, r)}:\n     ${s.code.replace("\n", "\n     ")}\n     // check today's value is the one you intend: the test pins what the code does now\n")
+    let each = of_each(run, f, shown)
+    let several = each_help(each)
+    out.push("   fix: ${several ?? advice.help}\n")
+    for e in each {
+        let own = run.results[e.result]
+        let mutant = run.found.mutants[own.mutant]
+        if several is .Some(_) { out.push("   fix for ${mutant.id}: ${advise(mutant, run.found.function_of(own.mutant), own.inputs).help}\n") }
+        if e.trial is .Some(t) { out.push("   test to add in ${test_file(run, r)}:\n     ${t.code.replace("\n", "\n     ")}\n     // check today's value is the one you intend: the test pins what the code does now\n") }
     }
-    let ids = m.id.clone()
-    for h in f.also { ids.push(" ${run.found.mutants[run.results[h].mutant].id}") }
-    out.push("   done when: mutastic verify $ids ${shown.dir} passes\n   reproduce: mutastic run --only=${ids.replace(" ", ",")} ${shown.dir}\n   or propose: mutastic ignore ${m.id} --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" ${shown.dir}\n")
+    let ids: Vec<str> = [m.id.clone()]
+    for h in f.also { ids.push(run.found.mutants[run.results[h].mutant].id.clone()) }
+    let named = std.text.join(ids, ",")
+    out.push("   done when: mutastic verify $named ${shown.dir} passes\n   reproduce: mutastic run --only=$named ${shown.dir}\n   or propose: ${proposing_all(ids, shown.dir)}\n")
     safe(out)
 }
 
@@ -201,7 +210,7 @@ priv fn counts(run: Run) -> str {
 
 /// What an agent is told of how to go about it.
 priv fn agent_rules(dir: str, id: str) -> str {
-    "rules: $RULE; a fix counts when `mutastic verify $id $dir` passes\ndecline: $DECLINE (`mutastic ignore $id --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir`)\n"
+    "rules: $RULE; a fix counts when `mutastic verify $id $dir` passes\ndecline: $DECLINE (`${proposing(id, dir)}`)\n"
 }
 
 /// `vs last run: 75.0% → 80.0% (code changed)`, before the reports; and the tests stopping the run.
@@ -231,18 +240,36 @@ pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) ->
     out.push(tests_lines(run, false))
     let failing = run.results.filter { r => r.only_failing.len() > 0 }
     let kept = const_said(run.found)
-    if all.len() + failing.len() == 0 {
+    let bare = unreached(run, false)
+    if all.len() + failing.len() + bare.len() == 0 {
         for l in unsafe_said(run.found) { out.push("$l\n") }
         if kept.len() > 0 { out.push(fenced("${kept[0]}\n", shown.fence)) }
         return out
     }
     out.push(agent_rules(shown.dir, "<id>"))
-    if all.len() > 1 { out.push("tasks: first make a task list with one item per mutant, grouped by file; then take them one at a time: write its test, run `mutastic verify <id> ${shown.dir}`, and mark it done before starting the next\n") }
+    let to_write: u64 = 0
+    for r in run.results { if r.uncaught() && r.only_failing.len() == 0 { to_write += 1 } }
+    if to_write > 1 { out.push("tasks: first make a task list with one item per mutant, grouped by file; then take them one at a time: write its test, run `mutastic verify <id> ${shown.dir}`, and mark it done before starting the next\n") }
     for l in unsafe_said(run.found) { out.push("$l\n") }
     let cards = ""
     for i in 0..std.num.min(most, all.len()) { cards.push("${agent_card(run, all[i], shown, "${i + 1}. ")}") }
     if all.len() > most { cards.push("…and ${all.len() - most} more lines with missed mutants: the report has them all\n") }
     for i in 0..failing.len() { cards.push("${std.num.min(most, all.len()) + i + 1}. ${failing_card(run, failing[i], shown.dir)}") }
+    if bare.len() > 0 {
+        cards.push("\nnot covered (no test reaches these lines${or_flaky(run)}${if all.len() == 0 { "" } else { "; fix the missed mutants first" }}):\n")
+        for u in bare {
+            cards.push("- ${u.at(run, Style {})} (${u.mutants.len()} mutant${s_of(u.mutants.len())})\n")
+            let lines: Vec<(u64, Vec<str>)> = []
+            for i in u.mutants {
+                let m = run.found.mutants[i]
+                let at = lines.len()
+                for j in 0..lines.len() { if lines[j].0 == m.line { at = j } }
+                if at == lines.len() { lines.push((m.line, [m.id.clone()])) } else { lines[at].1.push(m.id.clone()) }
+            }
+            for l in lines { cards.push("  or propose${if lines.len() == 1 { "" } else { " (line ${l.0})" }}: ${proposing_all(l.1, shown.dir)}\n") }
+        }
+        for a in starting_points(run, shown, most) { cards.push("  start with: ${safe(a)}\n") }
+    }
     if kept.len() > 0 { cards.push("\n${kept[0]}\n") }
     out.push(fenced(cards, shown.fence))
     for h in hints_of(run, shown) { out.push(h.for_agent()) }
@@ -264,7 +291,7 @@ pub fn fates(run: Run) -> str {
     for r in run.results {
         let id = run.found.mutants[r.mutant].id.clone()
         out.push(match r.status {
-            .Killed => "mutastic: $id is caught, by ${r.killed_by}${r.caught_with()}\n"
+            .Killed => "mutastic: $id is caught by ${r.killed_by}${r.caught_with()}\n"
             .Timeout => "mutastic: $id is caught: the tests didn't finish in time\n"
             .Survived => "mutastic: $id is still missed\n"
             .NoCoverage => if r.only_failing.len() > 0 { "mutastic: $id isn't covered: ${fails_without(r.only_failing)}\n" }

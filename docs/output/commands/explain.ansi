@@ -9,23 +9,23 @@
     [2m│[0m
     [2m=[0m mutant  [1;31m-[0m if total >= 100 {
               [32m+[0m if total > 100 {
-    [2m=[0m operator  mutastic/boundary
+    [2m=[0m operator  mutastic/boundary[2m · https://docs.mutastic.io/blood/operators/conditions/#boundary[0m
     [2m=[0m [1;34mnote[0m: every test calls [1mdiscount()[0m away from the boundary
             [2minputs seen: 40, 250 (none is 100)[0m
             [2mcovered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)[0m
     [2m=[0m [32mhelp[0m: test [1mdiscount()[0m with [1mtotal = 100[0m and assert the result
 
-            // in pricing_tests.blood
+            [2m// in pricing_tests.blood[0m
             test "discount at the edge, total 100" {
                 assert pricing.Pricing.new().discount(100) == 10 // today 10 · with this mutant 0
             }
             [2mcheck today's value is the one you intend: the test pins what the code does now[0m
 
-    [2mdone when [0m mutastic verify m70d30f81 . [2mpasses[0m
-    [2mreproduce [0m mutastic run --only=m70d30f81 .
-    [2mor ignore [0m mutastic ignore m70d30f81 --reason="<why>" .
+    [2mdone when [0m mutastic verify m70d30f81 samples/pricing [2mpasses[0m
+    [2mreproduce [0m mutastic run --only=m70d30f81 samples/pricing
+    [2mor ignore [0m mutastic ignore m70d30f81 --reason="<why>" samples/pricing
 
-[1m About this mutant [0m[2m────────────────────────────────────────────────────────────[0m
+[1m About this mutant [0m[2m───────────────────────────────────────────────[0m
     [2m=[0m change    total >= 100 → total > 100
     [2m=[0m operator  mutastic/boundary: `<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.
     [2m=[0m id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
