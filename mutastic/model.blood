@@ -38,6 +38,8 @@ pub struct Site {
     pub same: str = ""
     /// Where the coverage copy records that this code ran: an index into the file's places.
     pub place: Option<u64> = .None
+    /// A rules file's own words for it.
+    pub words: Option<Words> = .None
 }
 
 /// A place a `dbg` can go without changing what the code does.

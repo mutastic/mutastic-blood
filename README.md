@@ -122,13 +122,20 @@ exclude-tests:
   - test: shop.tests.old prices
     reason: until the pricing change lands
 timeout-ceiling: 2m
+plugins:
+  - rules/strings.yaml  # operators of your own, on the calls you name
 gate:
   operators:        # a gated task's, in place of the ones above
     - stronger
 ```
 
+What `blood` needs when it builds and tests goes after `--`, as in `mutastic run -- --release`, or in
+`MUTASTIC_BUILD_ARGS`, or as a list under `build:` `args:`. An option that would choose the tests or
+the place of the build is refused.
+
 An `- output: shop.audit.record` rule skips the calls that only write your own log, and `mutate:`
-takes back a skip mutastic makes itself. `extends:` adds to another file. A line it doesn't
+takes back a skip mutastic makes itself. `plugins:` lists rules files, in the editions' shared
+format: [docs/operators.md](docs/operators.md#your-own-operators) has an example. `extends:` adds to another file. A line it doesn't
 understand is an error, never a guess.
 
 ## How it works
@@ -144,8 +151,7 @@ mutant is run against those tests alone.
 It has every command and option of the editions' shared contract, but not everything the Java, Rust
 and Swift editions do:
 
-- **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
-  edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
+- **Plugins:** `plugins:` takes rules files, and no compiled plugins, so `filters:` is an error.
 - **Property tests:** it sets no seed, and shows no counterexample.
 - **Progress:** pressing `t`, or `kill -USR1`, doesn't list what each worker runs. The live block
   on a terminal shows it already.

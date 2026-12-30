@@ -6,7 +6,9 @@ pub fn command(args: Vec<str>) -> u8
     if args.len() == 0 { std.sys.Stdio.eprintln(front(VERSION)); return 2 }
     if args[0] == "--version" || args[0] == "-V" { std.sys.Stdio.write_out("mutastic-blood $VERSION\n")?; return 0 }
     if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { std.sys.Stdio.write_out(help(VERSION))?; return 0 }
-    if args.contains("--help") || args.contains("-h") {
+    let own: Vec<str> = []
+    for a in args { if a == "--" { break }; own.push(a.clone()) }
+    if own.contains("--help") || own.contains("-h") {
         let named = if args[0] == "gate" && args.len() > 1 && !args[1].starts_with("-") { "gate ${args[1]}" } else { args[0].clone() }
         if help_of(named) is .Some(text) { std.sys.Stdio.write_out(text)?; return 0 }
     }
@@ -15,6 +17,7 @@ pub fn command(args: Vec<str>) -> u8
         fail Failed { code: "option-value", why: "this is mutastic's Blood edition, which runs only as --edition=blood, not $e" }
     }
     check_environment(line)?
+    let _ = given_args(line)?
     held_for(line)?
 }
 
@@ -105,11 +108,13 @@ priv fn dispatch(line: Line) -> u8
 pub fn attempt(args: Vec<str>) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed } {
     try { command(args)? } catch {
-        Failed { code, why, .. } => {
+        Failed { code, why: bare_why, .. } => {
+            let why = with_ending(bare_why, line_ending(args))
             let status: u8 = if code == "red-baseline" { 3 } else { 2 }
             std.sys.Stdio.eprintln("mutastic: $why")
             let given: Option<str> = .None
             for i in 0..args.len() {
+                if args[i] == "--" { break }
                 if args[i].starts_with("--format=") { given = .Some(args[i][9..].clone()) }
                 if args[i] == "--format" && i + 1 < args.len() { given = .Some(args[i + 1].clone()) }
             }
@@ -146,16 +151,16 @@ pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdi
 
 /// The operators `--operators` chooses, or else `mutastic.yaml`, or else the defaults.
 pub fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
-    if line.given("--operators") is .Some(given) { return operators_of(given)? }
-    if config.operators.len() == 0 { return operators_of("defaults")? }
+    if line.given("--operators") is .Some(given) { return operators_of(given, config.call_rules)? }
+    if config.operators.len() == 0 { return operators_of("defaults", config.call_rules)? }
     // Each entry alone first, so that one that names no operator is said by its line.
-    for i in 0..config.operators.len() { let _ = named_in(config.operators[i], config.operators_from[i])? }
-    operators_of(std.text.join(config.operators, ","))?
+    for i in 0..config.operators.len() { let _ = named_in(config.operators[i], config.operators_from[i], config)? }
+    operators_of(std.text.join(config.operators, ","), config.call_rules)?
 }
 
 /// The operators an entry of `mutastic.yaml` names; one that names none is said by its line.
-pub fn named_in(entry: str, at: str) -> Vec<str> fails { Failed } {
-    operators_from(entry, at)?
+pub fn named_in(entry: str, at: str, config: Config) -> Vec<str> fails { Failed } {
+    operators_from(entry, at, config.call_rules)?
 }
 
 /// Half the machine's cores, from 1 to 4: each worker's `blood` uses several itself.
@@ -173,7 +178,8 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
     let out = Asked {
         audit: std.sys.Env.var("MUTASTIC_ARID") == .Some("audit"),
         project: p.clone(),
-        typed: shell(line.dir),
+        typed: line.at(),
+        build: build_args(line, config)?,
         operators: operators_for(line, config)?,
         ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
@@ -189,7 +195,7 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
             if !is_id(id.trim()) { fail Failed { code: "option-value", why: "--only takes a mutant's id, an m and eight hex digits as a run prints them, not $id" } }
             out.only.push(id.trim().clone())
         }
-        out.operators = operators_of("all")?
+        out.operators = operators_of("all", config.call_rules)?
     }
     if line.given("--at") is .Some(given) { out.lines = .Some(lines_at(p, given)?) }
     if line.given("--since") is .Some(since) { out.lines = .Some(changed_since(p.dir(), since)?) }
@@ -237,7 +243,7 @@ priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 /// A test for each missed mutant that one can be found for.
 pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
     if line.has("--no-suggestions") { return [] }
-    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived })
+    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived }, run.build)
 }
 
 pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
@@ -245,7 +251,7 @@ pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std
     for o in ["--since", "--operators"] {
         if line.given(o) is .Some(value) && value != "" { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
     }
-    Shown { dir: shell(line.dir), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0" }
+    Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0" }
 }
 
 /// A mark no text in the code can have foreseen.
@@ -340,13 +346,13 @@ priv fn run_command(line: Line) -> u8
     }
     let folder = "${work_dir(p)}${match wanted.share { .Some(s) => "/${s.folder()}", .None => "" }}"
     let whole = !line.has("--only") && !line.has("--at") && !line.has("--since")
-    let now = record_before(p, wanted.operators, wanted.left_out)?
+    let now = record_before(p, wanted.operators, wanted.left_out, wanted.build)?
     if whole && shares is .None && comparable(folder, now) is .Some(last) && last.code == now.code && last.tool == now.tool { wanted.past.results = last.results }
     let none: Vec<Suggestion> = []
     let (went, given_tests) = match shares { .Some(dir) => from_shares(wanted, dir)?, .None => (run(wanted)?, none) }
     if shares is .Some(_) && format is .Jsonl {
         std.sys.Stdio.write_out("${run_started(p, .None)}\n")?
-        for e in others_finished(went, shell(line.dir)) { std.sys.Stdio.write_out("$e\n")? }
+        for e in others_finished(went, line.at()) { std.sys.Stdio.write_out("$e\n")? }
     }
     some_at(line, went, wanted.operators)?
     let floor: Option<u64> = if line.has("--threshold") { .Some(went.threshold) } else { .None }
@@ -395,7 +401,7 @@ priv fn run_command(line: Line) -> u8
 priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
     let out = asked(line, p)?
     out.only = line.ids.clone()
-    out.operators = operators_of("all")?
+    out.operators = operators_of("all", read_config(p)?.call_rules)?
     out
 }
 
@@ -442,7 +448,7 @@ priv fn next_command(line: Line) -> u8
     let waiting: u64 = 0
     for r in went.results { if r.status is .Survived && has(proposed, went.found.mutants[r.mutant].id) { waiting += 1 } }
     // Only what's shown gets a test looked for.
-    let found: Vec<Suggestion> = if line.has("--no-suggestions") { [] } else { suggest(p, went.workers, went.found, spread(all, top).map { f => went.results[f.first].clone() }) }
+    let found: Vec<Suggestion> = if line.has("--no-suggestions") { [] } else { suggest(p, went.workers, went.found, spread(all, top).map { f => went.results[f.first].clone() }, went.build) }
     let with = shown(line, move found)
     with.style = style
     if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
@@ -485,7 +491,7 @@ priv fn ignore_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fai
     let dir = p.dir()
     let ignores = read_entries(dir, IGNORES)?
     if line.has("--prune") {
-        let (found, _) = read_package(p, operators_of("all")?)?
+        let (found, _) = read_package(p, operators_of("all", read_config(p)?.call_rules)?)?
         let kept = ignores.filter { e => holds(found, e) }
         write_entries(dir, IGNORES, kept)?
         let stale = ignores.filter { e => !holds(found, e) }.map { e => e.id.clone() }
@@ -518,7 +524,7 @@ priv fn ignore_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fai
         fail Failed { code: "needs-id", why: "ignore needs a reason, for whoever reviews it:\n  mutastic ignore $id ${shell(line.dir)} --reason=\"<why>\"" }
     }
     if line.has("--propose") { argued(reason, kind)? }
-    let (found, _) = read_package(p, operators_of("all")?)?
+    let (found, _) = read_package(p, operators_of("all", read_config(p)?.call_rules)?)?
     let .Some(at) = found.with_id(id) else { fail Failed { code: "unknown-id", why: "$id isn't a mutant of ${p.name}. To see them:\n  mutastic mutants ${shell(line.dir)}" } }
     let entry = found.entry(at, plain(reason), kind)
     let name = if line.has("--propose") { PROPOSALS } else { IGNORES }
@@ -526,9 +532,9 @@ priv fn ignore_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fai
     all.push(entry)
     write_entries(dir, name, all)?
     std.sys.Stdio.write_out(if line.has("--propose") {
-        "mutastic: $id is proposed for ignoring: ${plain(reason)}\n  recorded in $PROPOSALS: it counts as missed until a person accepts it\n  to accept: mutastic ignore --accept $id ${shell(line.dir)}\n  to withdraw: mutastic ignore --remove $id ${shell(line.dir)}\n"
+        "mutastic: $id is proposed for ignoring: ${plain(reason)}\n  recorded in $PROPOSALS: it counts as missed until a person accepts it\n  to accept: mutastic ignore --accept $id ${line.at()}\n  to withdraw: mutastic ignore --remove $id ${line.at()}\n"
     } else {
-        "mutastic: $id is ignored: ${plain(reason)}\n  recorded in $IGNORES: commit it, as a decision to review\n  to undo: mutastic ignore --remove $id ${shell(line.dir)}\n"
+        "mutastic: $id is ignored: ${plain(reason)}\n  recorded in $IGNORES: commit it, as a decision to review\n  to undo: mutastic ignore --remove $id ${line.at()}\n"
     })?
     0
 }
@@ -558,7 +564,7 @@ priv fn mutants_command(line: Line) -> u8
         wanted.measure = true
         let _ = run(wanted)?
         if read_times(p)? is .Some(t) {
-            for set in SETS { let (these, _) = read_package(p, operators_of(set)?)?; estimates.push(t.whole_set(set, these)) }
+            for set in SETS { let (these, _) = read_package(p, operators_of(set, config.call_rules)?)?; estimates.push(t.whole_set(set, these)) }
         }
     } else if line.has("--operators") {
         estimates.push(match read_times(p)? {

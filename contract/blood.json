@@ -77,14 +77,14 @@
       "N42": ".blood/mutastic",
       "N43": "`skipped`, for `@skip`",
       "N44": "`assert`",
-      "N45": "has no library/reverse-ordering",
-      "N46": "has no library/swap-ends",
-      "N47": "has no library/plain-division",
+      "N45": "swaps `cmp`'s operands and leaves out an ordering's `.reverse()`",
+      "N46": "swaps `first`, `front`, `pop_front`, `pop_first`, `first_key_value_cloned` and `first_set` with their last",
+      "N47": "makes `div_floor`, `div_euclid`, `rem_floor` and `rem_euclid` `/` and `%`",
       "N48": "a `true` or `false` anywhere a value goes",
       "N51": "a package with no test that isn't skipped raises `no-tests`; it raises neither of the others",
       "N50": "a test, or a namespace of tests",
       "A6": "`a count`",
-      "G39": "takes no rules file",
+      "G39": "refuses `omit last argument`; a `call`'s `TYPES` are for the reader, and its `ARGS` are Blood constants",
       "N90": "doesn't look for it: there's no proptastic for Blood",
       "N91": "sets none",
       "N92": "sets none, and reads none",
@@ -102,10 +102,13 @@
   "differences": {
     "N31": { "kind": "engine", "does": "`copy-build-failed`" },
     "G38": { "kind": "engine" },
+    "N36": { "kind": "engine", "does": "doesn't check `owners`, and refuses `descriptors` and `since`" },
     "C7": { "kind": "engine", "does": "names bigdecimal, library, mutastic, optional and stream" },
-    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" },
-    "C9": { "kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)" },
-    "C10": { "kind": "engine", "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens" },
-    "C11": { "kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it" }
-  }
+    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" }
+  },
+  "new": [
+    {"id": "C9", "editions": {"blood": {"kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)"}}, "surface": "run", "summary": "Which tests are checked for flakiness and order", "reason": "Blood's effects say what a test can reach, so its compiler knows which tests always give one answer."},
+    {"id": "C10", "editions": {"blood": {"kind": "engine", "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens"}}, "surface": "command line", "summary": "`gate check` waits for no count of the task's tests", "reason": "A Rust test's name is known only once it's built. Blood's parser reads each `test` block's from the source."},
+    {"id": "C11", "editions": {"blood": {"kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it"}}, "surface": "human output", "summary": "`t` and SIGUSR1 list what each worker runs", "reason": "Left out for now: the live block names what each worker is on, and a log has a line at least every 30 seconds."}
+  ]
 }

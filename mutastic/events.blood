@@ -388,7 +388,7 @@ pub fn explained(run: Run, r: Result_) -> str {
     o.push("applied", applied.finish())
     let operator = std.json.object()
     operator.push("id", told(m.site.operator))
-    operator.push("description", told(explains(m.site.operator)))
+    operator.push("description", told(m.site.explained()))
     o.push("operator", operator.finish())
     o.push("fingerprint", told(m.fingerprint))
     o.push("idDescription", told("${m.id}: `m` and the first 8 hex digits of its fingerprint, ${m.fingerprint}, a SHA-256 of the file, function, operator, site and change"))

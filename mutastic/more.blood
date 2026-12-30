@@ -491,13 +491,7 @@ priv fn divided(c: Code, mut w: Walk, at: At, whole: Span, name: Span, recv: Opt
 
 /// A call that gives back the kind of value it's given, left out: `s.trim()`, `escape(text)`.
 priv fn omitted(c: Code, mut w: Walk, at: At, whole: Span, name: Span, recv: Option<blood.SurfaceExprId>, args: Vec<blood.SurfaceExprId>) {
-    let said = c.of(name)
-    let owned = has(["trim", "trim_start", "trim_end", "lower", "upper", "ascii_lower_str", "ascii_upper_str"], said)
-    let viewed = has(["trim_view", "trim_start_view", "trim_end_view", "trim_ascii", "trim_ascii_start", "trim_ascii_end", "abs", "floor", "ceil", "round", "trunc", "ascii_lower", "ascii_upper", "lower_char", "upper_char"], said)
-    let ours = c.facts.functions.lookup(said)
-    let kept = if owned { ".clone()" } else if viewed { "" } else if ours is .Some(d) && d.same {
-        if d.moves || whole_number(d.returns) || d.returns.starts_with("view ") || has(["bool", "f32", "f64"], d.returns) { "" } else { ".clone()" }
-    } else { return }
+    let .Some(kept) = omit_kept(c, c.of(name)) else { return }
     match recv {
         .Some(r) => if args.len() == 0 { w.omit(c, at, "mutastic/omit-call", Span { lo: c.span(r).hi, hi: whole.hi }, kept) }
         .None => if args.len() == 1 {
@@ -505,6 +499,20 @@ priv fn omitted(c: Code, mut w: Walk, at: At, whole: Span, name: Span, recv: Opt
             w.push(at, "mutastic/omit-call", whole, after, .Replaced { before: plain(c.of(whole)), after: plain(c.said(args[0])) })
         }
     }
+}
+
+/// What a value needs after it where a call by this name was, to be of the kind the call gave:
+/// `.clone()` or nothing. `.None` for a call that gives another kind.
+priv fn omit_kept(c: Code, said: str) -> Option<str> {
+    let owned = has(["trim", "trim_start", "trim_end", "lower", "upper", "ascii_lower_str", "ascii_upper_str"], said)
+    let viewed = has(["trim_view", "trim_start_view", "trim_end_view", "trim_ascii", "trim_ascii_start", "trim_ascii_end", "abs", "floor", "ceil", "round", "trunc", "ascii_lower", "ascii_upper", "lower_char", "upper_char"], said)
+    let ours = c.facts.functions.lookup(said)
+    if owned { return .Some(".clone()") }
+    if viewed { return .Some("") }
+    if ours is .Some(d) && d.same {
+        return .Some(if d.moves || whole_number(d.returns) || d.returns.starts_with("view ") || has(["bool", "f32", "f64"], d.returns) { "" } else { ".clone()" })
+    }
+    .None
 }
 
 /// `^\d+$` to `\d+$`, `^\d+` and `^\D+$`: anchors dropped and a class turned round.

@@ -8,6 +8,9 @@ pub fn told(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } 
 /// How many misses get an annotation: as many as the agent format shows.
 const ANNOTATED: u64 = 10
 
+/// What a mutant's operator does: a rules file's says so itself.
+pub fn Site.explained(s: Site) -> str { match s.words { .Some(own) => own.explanation.clone(), .None => explains(s.operator).clone() } }
+
 /// What an operator does, a sentence, then what a miss of it means.
 pub fn explains(operator: str) -> str {
     match operator {
@@ -91,18 +94,20 @@ pub fn uri(path: str) -> str {
 /// the code.
 pub fn sarif_of(run: Run, top: str) -> std.json.Value {
     let operators: Vec<str> = []
-    for r in run.results { if r.uncaught() { let o = run.found.mutants[r.mutant].site.operator.clone(); if !operators.contains(o) { operators.push(o) } } }
+    let explained: Map<str, str> = Map.new()
+    for r in run.results { if r.uncaught() { let s = run.found.mutants[r.mutant].site.clone(); if !operators.contains(s.operator) { operators.push(s.operator.clone()); explained.insert(s.operator.clone(), s.explained()) } } }
     operators.sort()
     let rules = std.buf.new<std.json.Value>()
     for o in operators {
+        let explains_it = explained.lookup(o) ?? ""
         let rule = std.json.object()
         rule.push("id", told(o))
         let short = std.json.object()
-        short.push("text", told("${no_marks(explains(o)).split(". ")[0].replace(".", "")}."))
+        short.push("text", told("${no_marks(explains_it).split(". ")[0].replace(".", "")}."))
         rule.push("shortDescription", short.finish())
         let full = std.json.object()
-        full.push("text", told(no_marks(explains(o))))
-        full.push("markdown", told(explains(o)))
+        full.push("text", told(no_marks(explains_it)))
+        full.push("markdown", told(explains_it))
         rule.push("fullDescription", full.finish())
         let level = std.json.object()
         level.push("level", told("warning"))

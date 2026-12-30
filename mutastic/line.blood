@@ -7,6 +7,8 @@ pub struct Line {
     pub dir: str = "."
     /// Each option given, by its name, with its value; empty for one that takes none.
     pub options: Vec<(str, str)> = []
+    /// What was typed after `--`, for `blood`: none at all isn't the same as an empty list.
+    pub build: Option<Vec<str>> = .None
 }
 pub fn Line.given(line: Line, name: str) -> Option<str> {
     let out: Option<str> = .None
@@ -200,7 +202,11 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
     let line = Line { command: named.clone() }
     let words: Vec<str> = []
     let i: u64 = if gate { 2 } else { 1 }
-    while i < args.len() {
+    // Nothing after a `--` is mutastic's own.
+    let end = args.len()
+    for j in 0..args.len() { if args[j] == "--" { end = j; break } }
+    if end < args.len() { line.build = .Some(args[end + 1..].to_vec()) }
+    while i < end {
         let word = args[i].clone()
         i += 1
         if !word.starts_with("--") { words.push(word); continue }
@@ -215,7 +221,7 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         for c in known { if c.name == name { takes = c.takes } }
         let value = match equals { .Some(e) => word[e + 1..].clone(), .None => "" }
         if takes is .Nothing && equals is .Some(_) { fail Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
-        if takes is .Value && equals is .None && i < args.len() { value = args[i].clone(); i += 1 }
+        if takes is .Value && equals is .None && i < end { value = args[i].clone(); i += 1 }
         if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
         let of = choices_of(name)
         if of.len() > 0 && !of.contains(value) { fail Failed { code: "option-value", why: not_one_of(name, value, of) } }
@@ -313,27 +319,28 @@ pub fn places(given: str) -> Vec<Lines> fails { Failed } {
 /// Every set, as `--operators` names it.
 pub const SETS: [str; 4] = ["defaults", "stronger", "extended", "all"]
 
-priv fn set(name: str) -> Vec<str> {
+priv fn set(name: str, rules: Vec<CallRule>) -> Vec<str> {
     let out = DEFAULTS.to_vec()
     if name != "defaults" { for o in STRONGER { out.push(o.clone()) } }
     if name == "extended" || name == "all" { for o in EXTENDED { out.push(o.clone()) }; out.push(WIDER_RETURNS.clone()) }
+    for r in rules { if (r.tier == "defaults" || (r.tier == "stronger" && name != "defaults") || name == "extended" || name == "all") && !has(out, r.id) { out.push(r.id.clone()) } }
     out
 }
 
 /// The operators `--operators` chooses: a set, a namespace or an id each, with `-` to leave one out.
 /// A list that only leaves some out leaves them out of the defaults.
-pub fn operators_of(given: str) -> Vec<str> fails { Failed } { operators_from(given, "--operators")? }
+pub fn operators_of(given: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } { operators_from(given, "--operators", rules)? }
 
 /// The same, from a place an error can say.
-pub fn operators_from(given: str, from: str) -> Vec<str> fails { Failed } {
-    let every = set("all")
+pub fn operators_from(given: str, from: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } {
+    let every = set("all", rules)
     let words = given.split(",").map { x => x.trim().clone() }
-    let out: Vec<str> = if (words.all { x => x.starts_with("-") }) { set("defaults") } else { [] }
+    let out: Vec<str> = if (words.all { x => x.starts_with("-") }) { set("defaults", rules) } else { [] }
     for word in words {
         let leaves = word.starts_with("-")
         let name = if leaves { word[1..].clone() } else { word.clone() }
-        let meant = if has(SETS, name) { set(name) } else { every.filter { o => o == name || (!name.contains("/") && o.starts_with("$name/")) } }
-        if meant.len() == 0 { fail Failed { code: "config", why: no_operator(from, if name == "" { "\"\"" } else { name }) } }
+        let meant = if has(SETS, name) { set(name, rules) } else { every.filter { o => o == name || (!name.contains("/") && o.starts_with("$name/")) } }
+        if meant.len() == 0 { fail Failed { code: "config", why: no_operator(from, if name == "" { "\"\"" } else { name }, rules) } }
         if leaves { out = out.filter { o => !has(meant, o) } }
         else { for m in meant { if !has(out, m) { out.push(m.clone()) } } }
     }
@@ -341,8 +348,8 @@ pub fn operators_from(given: str, from: str) -> Vec<str> fails { Failed } {
 }
 
 /// What takes an operator, for a word that names none.
-priv fn no_operator(from: str, name: str) -> str {
-    let ids = set("all").filter { o => o != WIDER_RETURNS }
+priv fn no_operator(from: str, name: str, rules: Vec<CallRule>) -> str {
+    let ids = set("all", rules).filter { o => o != WIDER_RETURNS }
     let spaces: Vec<str> = []
     for o in ids { let s = o.split("/")[0].clone(); if !has(spaces, s) { spaces.push(s) } }
     spaces.sort()
