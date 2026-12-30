@@ -19,6 +19,19 @@ priv fn declared(c: Code, mut facts: Facts) {
                 if c.type_said(trait_ty).ends_with("Default") { let _ = facts.defaults.insert(c.type_said(for_ty)) }
                 for m in members { declared_function(c, mut facts, c.tree.members[m.index()]) }
             }
+            .Struct { fields } => {
+                let of = c.of(span_of(item.name_span))
+                for f in fields {
+                    let key = "$of.${f.name}"
+                    let ty = c.type_said(f.ty)
+                    let was = facts.fields.lookup(key) ?? ty
+                    facts.fields.insert(key, if was == ty { ty } else { "" })
+                }
+            }
+            _ => ()
+        }
+        match item.kind {
+            .Fn { .. } | .Impl { .. } => ()
             _ => for a in item.attrs {
                 if a.path != "derive" { continue }
                 for x in a.args { if c.said(x.value).ends_with("Default") { let _ = facts.defaults.insert(c.of(span_of(item.name_span))) } }

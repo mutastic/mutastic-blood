@@ -591,11 +591,11 @@ const EVERY_MUTANT: str = "5:8 mutastic/replace-body `
 6:8 mutastic/remove-conditional `n == 0 || cart.items.len() > 9` -> `true`
 6:8 mutastic/remove-conditional `n == 0 || cart.items.len() > 9` -> `false`
 6:8 mutastic/other-comparison `n == 0 || cart.items.len() > 9` -> `!(n == 0 || cart.items.len() > 9)`
-6:10 mutastic/comparison `n == 0` -> `n <= 0`
+6:10 mutastic/comparison `n == 0` -> `n <= 0` (equivalent: differs only when n is below 0. That can't happen because `n` is a `u64`.)
 6:10 mutastic/comparison `n == 0` -> `n >= 0`
 6:10 mutastic/other-comparison `n == 0` -> `n != 0`
 6:10 mutastic/other-comparison `n == 0` -> `n < 0`
-6:10 mutastic/other-comparison `n == 0` -> `n > 0`
+6:10 mutastic/other-comparison `n == 0` -> `n > 0` (twin: same as)
 6:13 mutastic/constant-value `0` -> `1`
 6:15 mutastic/logical-connector `n == 0 || cart.items.len() > 9` -> `n == 0 && cart.items.len() > 9`
 6:35 mutastic/boundary `cart.items.len() > 9` -> `cart.items.len() >= 9`
@@ -1704,7 +1704,7 @@ const EVERY_SHAPE: str = "4:8 mutastic/replace-body `\"cart\"` -> `\"\"` (twin: 
 31:16 mutastic/constant-value `40` -> `0`
 31:16 mutastic/constant-value `40` -> `1`
 31:19 mutastic/logical-connector `n > 40 || n > 41` -> `n > 40 && n > 41`
-31:24 mutastic/boundary `n > 41` -> `n >= 41`
+31:24 mutastic/boundary `n > 41` -> `n >= 41` (equivalent: differs only when n is 41. That can't happen because the n > 40 before it already decides that value, so this test never sees it.)
 31:24 mutastic/comparison `n > 41` -> `n != 41`
 31:24 mutastic/other-comparison `n > 41` -> `n <= 41`
 31:24 mutastic/other-comparison `n > 41` -> `n < 41`
@@ -1724,7 +1724,7 @@ const EVERY_SHAPE: str = "4:8 mutastic/replace-body `\"cart\"` -> `\"\"` (twin: 
 31:38 mutastic/constant-value `42` -> `0`
 31:38 mutastic/constant-value `42` -> `1`
 31:41 mutastic/logical-connector `n > 42 || n > 43` -> `n > 42 && n > 43`
-31:46 mutastic/boundary `n > 43` -> `n >= 43`
+31:46 mutastic/boundary `n > 43` -> `n >= 43` (equivalent: differs only when n is 43. That can't happen because the n > 42 before it already decides that value, so this test never sees it.)
 31:46 mutastic/comparison `n > 43` -> `n != 43`
 31:46 mutastic/other-comparison `n > 43` -> `n <= 43`
 31:46 mutastic/other-comparison `n > 43` -> `n < 43`
@@ -1747,7 +1747,7 @@ const EVERY_SHAPE: str = "4:8 mutastic/replace-body `\"cart\"` -> `\"\"` (twin: 
 32:12 mutastic/constant-value `44` -> `0`
 32:12 mutastic/constant-value `44` -> `1`
 32:15 mutastic/logical-connector `n > 44 || n > 45` -> `n > 44 && n > 45`
-32:20 mutastic/boundary `n > 45` -> `n >= 45`
+32:20 mutastic/boundary `n > 45` -> `n >= 45` (equivalent: differs only when n is 45. That can't happen because the n > 44 before it already decides that value, so this test never sees it.)
 32:20 mutastic/comparison `n > 45` -> `n != 45`
 32:20 mutastic/other-comparison `n > 45` -> `n <= 45`
 32:20 mutastic/other-comparison `n > 45` -> `n < 45`
@@ -1757,7 +1757,7 @@ const EVERY_SHAPE: str = "4:8 mutastic/replace-body `\"cart\"` -> `\"\"` (twin: 
 32:22 mutastic/constant-value `45` -> `0`
 32:22 mutastic/constant-value `45` -> `1`
 32:25 mutastic/logical-connector `n > 44 || n > 45 || n > 46` -> `(n > 44 || n > 45) && n > 46`
-32:30 mutastic/boundary `n > 46` -> `n >= 46`
+32:30 mutastic/boundary `n > 46` -> `n >= 46` (equivalent: differs only when n is 46. That can't happen because the n > 44 before it already decides that value, so this test never sees it.)
 32:30 mutastic/comparison `n > 46` -> `n != 46`
 32:30 mutastic/other-comparison `n > 46` -> `n <= 46`
 32:30 mutastic/other-comparison `n > 46` -> `n < 46`

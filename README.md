@@ -79,6 +79,9 @@ dist/mutastic run samples/pricing
 
 A run makes the most telling kinds of change. `--operators=stronger` and `--operators=all` make
 more: [docs/operators.md](docs/operators.md) lists all 47.
+It leaves out changes no test should have to catch, such as a log line's
+([docs/arid.md](docs/arid.md)), and those the code proves make no difference
+([docs/equivalence.md](docs/equivalence.md)).
 
 `mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
 code scanning. On GitHub Actions a run marks the first misses on a pull request's lines.
@@ -137,8 +140,6 @@ and Swift editions do:
 
 - **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
   edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
-  `MUTASTIC_ARID=audit` isn't read.
-- **Skips of its own:** a call that only writes output, and one that only sizes a collection.
 - **Property tests:** it sets no seed, and shows no counterexample.
 - **Side by side:** two runs in one package at once aren't kept apart. Run one at a time.
 - **Progress:** `--progress=bar` and `counter` are taken, and give the same lines as `auto`.

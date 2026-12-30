@@ -30,7 +30,7 @@ mutastic: 3 tests pass; what they reach was recorded in N s
 
 [1m About this mutant [0m[2m────────────────────────────────────────────────────────────[0m
     [2m=[0m change    total >= 100 → total > 100
-    [2m=[0m operator  mutastic/boundary
+    [2m=[0m operator  mutastic/boundary: `<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.
     [2m=[0m id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     [2m=[0m site      pricing.Pricing.discount, pricing.blood:13:14

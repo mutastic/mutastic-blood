@@ -22,8 +22,30 @@
     },
     "errorNames": { "no-build-tool": "no-build-tool", "build-root": "build-root" },
     "arid": {
-      "mutastic:output": { "reasons": ["arid: only writes output"], "example": "std.Log.info(\"saved $id\")" },
-      "mutastic:capacity": { "reasons": ["arid: only sizes a collection's first allocation"], "example": "names.reserve(orders.len() * 2)" }
+      "mutastic:debug-representations": {
+        "reasons": ["arid: `Hash.hash` may give any value consistent with `Eq`"],
+        "example": "impl std.Hash for Order { fn hash(v: Order) -> u64 { v.id * 31 } }"
+      },
+      "mutastic:output": {
+        "reasons": ["arid: only writes output", "arid: only feeds a log line", "arid: only decides whether output is written", "arid: only calls <call> (<reason>)", "arid: only calls a function that only writes output", "arid: only feeds a function that only writes output"],
+        "example": "std.Log.info(\"saved $id\")"
+      },
+      "mutastic:messages": {
+        "reasons": ["arid: only an error's message"],
+        "example": "if id == 0 { fail Refused { why: \"no such order\" } }"
+      },
+      "mutastic:capacity": {
+        "reasons": ["arid: only sizes a collection's first allocation"],
+        "example": "let names = Vec.with_capacity<str>(id * 2)"
+      },
+      "mutastic:wait-times": {
+        "reasons": ["arid: only sets how long to wait"],
+        "example": "std.sys.Clock.sleep(std.time.Duration.from_millis(id * 100))"
+      },
+      "mutastic:waits": {
+        "reasons": ["arid: only waits"],
+        "example": "std.sys.Clock.sleep(pause)"
+      }
     },
     "twins": [
       "The same code: a returned comparison, `n > 0` as a function's last expression, made `true` or `false` by mutastic/return-value and by mutastic/remove-conditional."

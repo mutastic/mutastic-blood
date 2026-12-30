@@ -34,6 +34,8 @@ pub struct Site {
     pub change: Change
     pub operands: Vec<str> = []
     pub skipped: Option<str> = .None
+    /// What it answers wherever its values can be, where the source says: two alike are twins.
+    pub same: str = ""
     /// Where the coverage copy records that this code ran: an index into the file's places.
     pub place: Option<u64> = .None
 }

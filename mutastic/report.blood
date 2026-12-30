@@ -81,11 +81,10 @@ priv fn mutant_json(run: Run, r: Result_, suggestions: Vec<Suggestion>) -> std.j
     if r.killed_by != "" { more.push("failureOrigin", text(if r.by_assertion { "assertion" } else { "unknown" })) }
     if r.flaky_by != "" { more.push("flakyCatchBy", text(r.flaky_by)) }
     if r.false_by != "" { more.push("falseCatchBy", text(r.false_by)) }
-    if m.skipped is .Some(why) && why.starts_with("arid") {
-        let rule = if why == OUTPUT { "output" } else { "capacity" }
-        more.push("skipRule", text("mutastic:$rule"))
-        more.push("skipDocs", text("https://docs.mutastic.io/reference/arid/#$rule"))
-        more.push("bringBack", text("rules:\n  - mutate: ${f.path}\n    arid: [mutastic:$rule]\n    reason: <why a test should check it>\n"))
+    if arid_rule(m.skipped ?? "") is .Some(rule) {
+        more.push("skipRule", text(rule.id))
+        more.push("skipDocs", text(rule.url()))
+        more.push("bringBack", text(rule.bring_back(f.path)))
     }
     o.push("mutastic", more.finish())
     o.finish()

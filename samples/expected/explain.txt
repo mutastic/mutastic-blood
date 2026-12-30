@@ -30,7 +30,7 @@ mutastic: 3 tests pass; what they reach was recorded in N s
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    total >= 100 → total > 100
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary: `<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.
     = id        m70d30f81: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      pricing.Pricing.discount, pricing.blood:13:14
