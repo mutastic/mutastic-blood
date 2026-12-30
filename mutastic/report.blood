@@ -78,6 +78,7 @@ priv fn mutant_json(run: Run, r: Result_, suggestions: Vec<Suggestion>) -> std.j
         t.push("arguments", values.finish())
         more.push("suggestedTest", t.finish())
     }
+    if r.killed_input != "" { more.push("caughtInput", text(r.killed_input)) }
     if r.killed_by != "" { more.push("failureOrigin", text(if r.by_assertion { "assertion" } else { "unknown" })) }
     if r.flaky_by != "" { more.push("flakyCatchBy", text(r.flaky_by)) }
     if r.false_by != "" { more.push("falseCatchBy", text(r.false_by)) }

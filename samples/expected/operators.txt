@@ -411,4 +411,5 @@ m515b5ca7 operators.blood:76:55 mutastic/boolean-constant true becomes false in 
 mc3b07591 operators.blood:76:63 mutastic/return-value returns std.Default.default() instead in operators.made
 no estimate: no run is recorded here yet; run once to get estimates, or add --estimate
 410 mutants
+not mutated: const (4), in `operators.Settings.volume` (4); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
 exit 0

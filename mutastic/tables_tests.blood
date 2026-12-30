@@ -97,6 +97,28 @@ priv fn build_said() -> str {
     out
 }
 
+/// What a property failed on, how long the machine slept, and the code left alone.
+priv fn asides_said() -> str {
+    let out = ""
+    for k in [("bt1_1_a_2", ""), ("bt1_1_a_0_100_7", "bt1_1_a_0_21"), ("", ""), ("bt1_1_b_0", ""), ("bt1_3_a_b_4_5_6", "")] { for name in ["a", "a_b"] { out.push("$name failed at ${k.0} then ${k.1}: ${mutastic.input_of(name, k.1, k.0)}\n") } }
+    out.push("${mutastic.input_of("a", "bt1_1_a_0_${std.text.join(Vec.filled<str>(200, "9"), "_")}", "")}\n")
+    for t in [(245_000u64, 15_400u64), (10_000, 5_000), (10_000, 5_001), (50_000, 45_000), (50_001, 45_001), (3, 9)] { out.push("${t.0} ms by the wall, ${t.1} awake: slept ${mutastic.slept(t.0, t.1)}\n") }
+    let code = "namespace shop\n\nconst A: u64 = 6 * 7\nconst B: bool = 1 < 2 && 3 < 4\nconst C: u64 = 1 + 2 + 3\nconst D: u64 = 9\nconst E: u64 = 2 - 1\nconst F: u64 = 2 / 1\nconst G: u64 = 5 % 2\npub struct Order { fee: u64 = add(2 * 3), kind: u64 = 1 }\nfn quiet() -> u64 { provide { std.sys.Fs.Unsafe } { 3 * 4 } }\n"
+    for text in [code, "namespace shop\n\nconst A: u64 = 6 * 7\n", "namespace shop\n"] {
+        let found = mutastic.find([("a.blood", text.clone())], mutastic.DEFAULTS)
+        out.push("${found.mutants.len()}\n${std.text.join(mutastic.unsafe_said(found), "\n")}\n${std.text.join(mutastic.const_said(found), "\n")}\n${match mutastic.not_mutated(found) { .Some(v) => v.encode(), .None => "none" }}\n")
+    }
+    let of = mutastic.find([("a.blood", "namespace shop\n\npub fn f(a: u64) -> bool { a > 1 }\npub fn g(a: u64) -> bool { a > 1 }\n")], mutastic.DEFAULTS)
+    let every: Vec<u64> = []
+    for i in 0..of.mutants.len() { every.push(i) }
+    for branch in [true, false] { for lines in [(3u64, 3u64), (3, 4), (9, 9)] {
+        let scope = mutastic.Scope { since: "my branch", branch, lines: [mutastic.Lines { file: "a.blood", first: lines.0, last: lines.1 }] }
+        out.push("lines ${lines.0} to ${lines.1}: ${scope.note(of, every, 150_000, " --operators=math", "shop") ?? "nothing"}\n")
+    } }
+    for ms in [119_999u64, 120_000] { out.push("$ms ms is ${if mutastic.is_long(ms) { "long" } else { "short" }}\n") }
+    out
+}
+
 priv fn help_said() -> str {
     let out = mutastic.help("1.0")
     for c in mutastic.commands() { out.push("\n== ${c.name}\n${mutastic.help_of(c.name) ?? "none"}") }
@@ -828,6 +850,46 @@ no. To see:
 "
 test "build" { assert build_said() == BUILD }
 
+const ASIDES: str = "a failed at bt1_1_a_2 then : seed = 2
+a_b failed at bt1_1_a_2 then : 
+a failed at bt1_1_a_0_100_7 then bt1_1_a_0_21: seed = 0, draws = 21
+a_b failed at bt1_1_a_0_100_7 then bt1_1_a_0_21: 
+a failed at  then : 
+a_b failed at  then : 
+a failed at bt1_1_b_0 then : 
+a_b failed at bt1_1_b_0 then : 
+a failed at bt1_3_a_b_4_5_6 then : 
+a_b failed at bt1_3_a_b_4_5_6 then : seed = 4, draws = 5, 6
+seed = 0, draws = 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, …
+245000 ms by the wall, 15400 awake: slept 229600
+10000 ms by the wall, 5000 awake: slept 5000
+10000 ms by the wall, 5001 awake: slept 0
+50000 ms by the wall, 45000 awake: slept 5000
+50001 ms by the wall, 45001 awake: slept 0
+3 ms by the wall, 9 awake: slept 0
+0
+not mutated: unsafe (1), where the code provides an unsafe layer: a mutant there could do what no test undoes
+not mutated: const (9), in `shop.B` (3), `shop.C` (2), `shop.A` (1), `shop.E` (1), `shop.F` (1) and 1 more; a constant's value and a field's default are in no function, so a run can't tell which tests reach them
+{\"unsafe\":1,\"const\":9,\"constIn\":[{\"item\":\"shop.A\",\"mutants\":1},{\"item\":\"shop.B\",\"mutants\":3},{\"item\":\"shop.C\",\"mutants\":2},{\"item\":\"shop.E\",\"mutants\":1},{\"item\":\"shop.F\",\"mutants\":1},{\"item\":\"shop.Order.fee\",\"mutants\":1}]}
+0
+
+not mutated: const (1), in `shop.A` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
+{\"unsafe\":0,\"const\":1,\"constIn\":[{\"item\":\"shop.A\",\"mutants\":1}]}
+0
+
+
+none
+lines 3 to 3: about 2m30s for 6 mutants; mutastic run --since='my branch' --operators=math shop would check 3 of them (this branch's changes)
+lines 3 to 4: nothing
+lines 9 to 9: nothing
+lines 3 to 3: about 2m30s for 6 mutants; mutastic run --since='my branch' --operators=math shop would check 3 of them (your uncommitted changes)
+lines 3 to 4: nothing
+lines 9 to 9: nothing
+119999 ms is short
+120000 ms is long
+"
+test "asides" { assert asides_said() == ASIDES }
+
 const HELP: str = "mutastic 1.0: finds the changes your tests don't notice.
 
 Start here:
@@ -892,8 +954,9 @@ Options:
                           namespace of tests; several split by commas, or give it again for another
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
                           id or namespace, split by commas, with - in front to leave one out
-  --report=KINDS          The report files a full run writes in .blood/mutastic: json, html or
-                          sarif, several split by a comma, or none; json and html unless set
+  --report=KIND[:PATH]    A report a full run writes, in .blood/mutastic unless a path is given:
+                          json, html or sarif, several split by commas or given again, or none; json
+                          and html unless set
   --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
                           concise for a line each, grouped by function, agent for a coding agent, or
                           jsonl for a tool, an event a line; full on a terminal and concise
@@ -1022,8 +1085,9 @@ Options:
                           namespace of tests; several split by commas, or give it again for another
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
                           id or namespace, split by commas, with - in front to leave one out
-  --report=KINDS          The report files a full run writes in .blood/mutastic: json, html or
-                          sarif, several split by a comma, or none; json and html unless set
+  --report=KIND[:PATH]    A report a full run writes, in .blood/mutastic unless a path is given:
+                          json, html or sarif, several split by commas or given again, or none; json
+                          and html unless set
   --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
                           concise for a line each, grouped by function, agent for a coding agent, or
                           jsonl for a tool, an event a line; full on a terminal and concise
@@ -2450,8 +2514,10 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    reproduce: mutastic run --only=m3f3a8ad6,mf361c9ba,mccf730ee,m85b1f08e .
    or propose: mutastic ignore m3f3a8ad6 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" .
 …and 6 more lines with missed mutants: the report has them all
+
+not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
 <<end mutastic-data 00000000>>
-hint: `mutastic next .` (the 48 uncaught mutants one at a time, the one most worth a test first)
+hint: `mutastic next --format=agent .` (the 39 missed mutants one at a time, the one most worth a test first)
 
 == next
 mutastic next: the first 4 of 10 lines with missed mutants in till (8 new, 2 in the baseline); 1 mutant proposed for ignoring, waiting on a person to accept it (.mutastic/proposals.yaml); close these, then ask for the next
@@ -2791,7 +2857,7 @@ const BUSY_PERSON: str = "
    ○ tax.blood:3-5 tax() (3 mutants)
    ○ tax.blood:8 free() (1 mutant)
 
- hint: mutastic next .   (the 48 uncaught mutants one at a time, the one most worth a test first)
+ hint: mutastic next .   (the 39 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 2 with misses
    Mutants  ✓ 16 caught · ✗ 39 missed · 9 timed out · 9 not covered · 15 skipped (6 twin, 3 ignored, 2 don't compile, 2 arid, 2 equivalent) · 8 not judged (96)
@@ -2800,6 +2866,7 @@ const BUSY_PERSON: str = "
   Duration  62m03s (setup 1m00s, coverage 90ms, mutants 61m02s)
      Tests  4 on blood 0.0.26 · 1 worker
    Reports  mutation.json
+  Left out  not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
      Score  34.2%  [FAIL] 20 new misses, not in the baseline (23 in it): m30240b59, m5256bb74, m4077a7b0, mf341e97f, mc00672b3, m5b80c74d, mef2df79f, m21a43d4b, m7d923740, md223cb0b, m67d663c6, m2ce09058, m3f3a8ad6, mccf730ee, mdaec6027, m2fa5b9fe, m4821b86a, m6e33d6c2, mb4040ca8, m03a592aa; score 34.2% below the threshold of 90; 5 timed out in the baseline and are missed now: m94077b4b, m541e295e, mef5f1f8a, ma7ed1022, m0cd2dc71.  · 39.1% where tests reach
 
 == each mutant, in brief
@@ -3300,12 +3367,15 @@ const BUSY_KINDS: str = "
    ○ tax.blood:4-5 tax() (2 mutants)
    ○ tax.blood:8 free() (1 mutant)
 
+ hint: mutastic next .   (the 44 missed mutants one at a time, the one most worth a test first)
+
      Files  0 clean | 2 with misses
    Mutants  ✓ 14 caught · ✗ 44 missed · 7 timed out · 9 not covered · 13 skipped (6 twin, 1 ignored, 2 don't compile, 2 arid, 2 equivalent) · 9 not judged (96)
   Worst at  shop.till.Till.take() 15 ✗ · shop.tax() 15 ✗ · shop.till.change() 9 ✗
  Test runs  122 (296 without coverage selection)
   Duration  62m03s (setup 1m00s, coverage 90ms, mutants 61m02s)
      Tests  4 on blood 0.0.26 · 1 worker
+  Left out  not mutated: const (1), in `shop.till.Till.taken` (1); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
 
  [NOT COVERED] m96c7f3ee: no test reaches its line
  [SKIPPED] m36ffdfbe is skipped: twin: makes the same code as m00000001
@@ -3840,7 +3910,7 @@ const BUSY_EVENTS: str = "{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m6d7b958e\",\"fingerprint\":\"6d7b958e496479ad\",\"status\":\"Survived\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"tax.blood\",\"line\":8,\"column\":34,\"class\":\"shop\",\"method\":\"free\"},\"mutation\":{\"original\":\"kind == \\\"book\\\" || kind.starts_with(\\\"food\\\")\",\"replacement\":\"false\",\"description\":\"returns `false` instead\",\"applied\":{\"level\":\"source\",\"text\":\"kind == \\\"book\\\" || kind.starts_with(\\\"food\\\") -> false\"}},\"coveredBy\":[\"shop.tests.takes a payment\"],\"testsRun\":1,\"durationMs\":100,\"doneWhen\":\"mutastic verify m6d7b958e . passes\",\"reproduce\":\"mutastic run --only=m6d7b958e .\",\"ignore\":\"mutastic ignore m6d7b958e --reason=\\\"<why>\\\" .\",\"propose\":\"mutastic ignore m6d7b958e --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\",\"rendered\":\"missed m6d7b958e: no test checks `free()` returning `true` here\\n   at tax.blood:8\\n   - pub fn free(kind: str) -> bool { kind == \\\"book\\\" || kind.starts_with(\\\"food\\\") }\\n   + pub fn free(kind: str) -> bool { false }\\n   operator: mutastic/return-value\\n   covered by: shop.tests.takes a payment; all still pass with the change\\n   evidence: tests reach this return, but none fails when it returns `false`\\n   fix: add a test where `free()` returns `true` here, and assert it\\n   done when: mutastic verify m6d7b958e . passes\\n   reproduce: mutastic run --only=m6d7b958e .\\n   or propose: mutastic ignore m6d7b958e --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m03a592aa\",\"fingerprint\":\"03a592aaf041af9d\",\"status\":\"Survived\",\"operator\":\"mutastic/other-comparison\",\"location\":{\"file\":\"tax.blood\",\"line\":8,\"column\":39,\"class\":\"shop\",\"method\":\"free\"},\"mutation\":{\"original\":\"==\",\"replacement\":\"!=\",\"description\":\"`==` becomes `!=`\",\"applied\":{\"level\":\"source\",\"text\":\"kind == \\\"book\\\" -> kind != \\\"book\\\"\"}},\"coveredBy\":[\"shop.tests.gives change\",\"shop.tests.taxes\"],\"testsRun\":2,\"durationMs\":101,\"doneWhen\":\"mutastic verify m03a592aa . passes\",\"reproduce\":\"mutastic run --only=m03a592aa .\",\"ignore\":\"mutastic ignore m03a592aa --reason=\\\"<why>\\\" .\",\"propose\":\"mutastic ignore m03a592aa --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\",\"rendered\":\"missed m03a592aa: `free()` behaves the same with `kind == \\\"book\\\"` reversed\\n   at tax.blood:8\\n   - pub fn free(kind: str) -> bool { kind == \\\"book\\\" || kind.starts_with(\\\"food\\\") }\\n   + pub fn free(kind: str) -> bool { kind != \\\"book\\\" || kind.starts_with(\\\"food\\\") }\\n   operator: mutastic/other-comparison\\n   covered by: shop.tests.gives change, shop.tests.taxes; all still pass with the change\\n   fix: assert the result on both sides of `kind == \\\"book\\\"`\\n   done when: mutastic verify m03a592aa . passes\\n   reproduce: mutastic run --only=m03a592aa .\\n   or propose: mutastic ignore m03a592aa --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\\n\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m54f646a5\",\"fingerprint\":\"54f646a5f39c130f\",\"status\":\"Survived\",\"operator\":\"mutastic/string-constant\",\"location\":{\"file\":\"tax.blood\",\"line\":8,\"column\":42,\"class\":\"shop\",\"method\":\"free\"},\"mutation\":{\"original\":\"\\\"book\\\"\",\"replacement\":\"\\\"\\\"\",\"description\":\"`\\\"book\\\"` becomes `\\\"\\\"`\",\"applied\":{\"level\":\"source\",\"text\":\"\\\"book\\\" -> \\\"\\\"\"}},\"coveredBy\":[\"shop.tests.taxes\"],\"testsRun\":1,\"durationMs\":102,\"doneWhen\":\"mutastic verify m54f646a5 . passes\",\"reproduce\":\"mutastic run --only=m54f646a5 .\",\"ignore\":\"mutastic ignore m54f646a5 --reason=\\\"<why>\\\" .\",\"propose\":\"mutastic ignore m54f646a5 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\",\"rendered\":\"missed m54f646a5: tests pass even when `\\\"book\\\"` becomes `\\\"\\\"` in `free()`\\n   at tax.blood:8\\n   - pub fn free(kind: str) -> bool { kind == \\\"book\\\" || kind.starts_with(\\\"food\\\") }\\n   + pub fn free(kind: str) -> bool { kind == \\\"\\\" || kind.starts_with(\\\"food\\\") }\\n   operator: mutastic/string-constant\\n   covered by: shop.tests.taxes; all still pass with the change\\n   fix: use inputs where `\\\"book\\\"` and `\\\"\\\"` differ, and assert what `free()` does\\n   done when: mutastic verify m54f646a5 . passes\\n   reproduce: mutastic run --only=m54f646a5 .\\n   or propose: mutastic ignore m54f646a5 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\\n\"}
-{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":96,\"killed\":17,\"survived\":43,\"timeout\":9,\"noCoverage\":7,\"ignored\":13,\"runtimeError\":7,\"notReached\":0,\"score\":34.2,\"threshold\":60,\"passed\":false,\"coveredScore\":37.7,\"tests\":4,\"workers\":1,\"workersStarted\":1,\"coverageMs\":90,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[\"m00000009\"],\"hints\":[],\"durationMs\":3723000}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":96,\"killed\":17,\"survived\":43,\"timeout\":9,\"noCoverage\":7,\"ignored\":13,\"runtimeError\":7,\"notReached\":0,\"notMutated\":{\"unsafe\":0,\"const\":1,\"constIn\":[{\"item\":\"shop.till.Till.taken\",\"mutants\":1}]},\"score\":34.2,\"threshold\":60,\"passed\":false,\"coveredScore\":37.7,\"tests\":4,\"workers\":1,\"workersStarted\":1,\"coverageMs\":90,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[\"m00000009\"],\"hints\":[],\"durationMs\":3723000,\"sleptMs\":0}
 
 == next
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-item\",\"id\":\"m9b6bc413\",\"fingerprint\":\"9b6bc41377f23045\",\"status\":\"Survived\",\"operator\":\"mutastic/remove-conditional\",\"location\":{\"file\":\"src/till.blood\",\"line\":7,\"column\":8,\"class\":\"shop.till.Till\",\"method\":\"take\"},\"mutation\":{\"original\":\"!till.open || pence == 0\",\"replacement\":\"true\",\"description\":\"`!till.open || pence == 0` is always true\",\"applied\":{\"level\":\"source\",\"text\":\"!till.open || pence == 0 -> true\"}},\"coveredBy\":[\"shop.tests.gives change\"],\"testsRun\":1,\"durationMs\":14,\"doneWhen\":\"mutastic verify m9b6bc413 . passes\",\"reproduce\":\"mutastic run --only=m9b6bc413 .\",\"ignore\":\"mutastic ignore m9b6bc413 --reason=\\\"<why>\\\" .\",\"propose\":\"mutastic ignore m9b6bc413 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\",\"rendered\":\"missed m9b6bc413: no test needs `!till.open || pence == 0` to be false in `take()`\\n   at src/till.blood:7\\n   - if !till.open || pence == 0 { return false }\\n   + if true { return false }\\n   operator: mutastic/remove-conditional\\n   covered by: shop.tests.gives change; all still pass with the change\\n   fix: add a test where `!till.open || pence == 0` is false, and assert what `take()` does then\\n   done when: mutastic verify m9b6bc413 . passes\\n   reproduce: mutastic run --only=m9b6bc413 .\\n   or propose: mutastic ignore m9b6bc413 --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" .\\n\",\"ids\":[\"m9b6bc413\",\"mdaa9f6cd\",\"m525d990f\",\"m6481427f\"],\"rank\":{\"position\":1,\"order\":\"run-1\",\"factors\":[{\"signal\":\"baseline\",\"value\":\"new\",\"why\":\"not in the baseline: a new miss\"},{\"signal\":\"operator\",\"value\":\"condition-or-removal\",\"why\":\"a condition or a removal: it changes what the code decides or does\"},{\"signal\":\"coveringTests\",\"value\":2,\"why\":\"2 tests run it, and none checks it\"}]}}

@@ -164,7 +164,7 @@ pub fn result_in(event: std.json.Value, mutant: u64) -> Option<Result_> {
     let caught = text_at(event, "caughtBy")
     let out = Result_ {
         mutant, status, reason: if caught == "" { text_at(event, "statusReason") } else { text_at(event, "caughtWith") },
-        covered_by: strings_at(event, "coveredBy"), killed_by: caught, killed_by_all: strings_at(event, "caughtByAll"),
+        covered_by: strings_at(event, "coveredBy"), killed_by: caught, killed_input: text_at(event, "caughtInput"), killed_by_all: strings_at(event, "caughtByAll"),
         unconfirmed: text_at(event, "unconfirmedCatchBy"), flaky_by: text_at(event, "flakyCatchBy"), false_by: text_at(event, "falseCatchBy"), only_failing: strings_at(event, "coveredOnlyBy"), tests_run: number_at(event, "testsRun"), took_ms: number_at(event, "durationMs"),
         by_assertion: text_at(event, "failureOrigin") == "assertion",
     }

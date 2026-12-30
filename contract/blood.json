@@ -109,6 +109,54 @@
   "new": [
     {"id": "C9", "editions": {"blood": {"kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)"}}, "surface": "run", "summary": "Which tests are checked for flakiness and order", "reason": "Blood's effects say what a test can reach, so its compiler knows which tests always give one answer."},
     {"id": "C10", "editions": {"blood": {"kind": "engine", "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens"}}, "surface": "command line", "summary": "`gate check` waits for no count of the task's tests", "reason": "A Rust test's name is known only once it's built. Blood's parser reads each `test` block's from the source."},
-    {"id": "C11", "editions": {"blood": {"kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it"}}, "surface": "human output", "summary": "`t` and SIGUSR1 list what each worker runs", "reason": "Left out for now: the live block names what each worker is on, and a log has a line at least every 30 seconds."}
+    {"id": "C11", "editions": {"blood": {"kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it"}}, "surface": "human output", "summary": "`t` and SIGUSR1 list what each worker runs", "reason": "Left out for now: the live block names what each worker is on, and a log has a line at least every 30 seconds."},
+    {
+      "id": "C12",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "gives every test in a run of a mutant's tests one limit, five times the slowest's own time and a second and at least 10 s, as `blood test --timeout` takes one"
+        }
+      },
+      "surface": "run",
+      "summary": "How long each test may run",
+      "reason": "`blood test` runs the tests in one process, takes one limit for them all, and doesn't say which are running."
+    },
+    {
+      "id": "C13",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "writes no `propertyTests`: a property's seeds are in its source (`seed: u64` runs 0 to 7), so each run draws the same inputs. `caughtInput` is the seed and what was drawn after it, `seed = 0, draws = 21`"
+        }
+      },
+      "surface": "events",
+      "summary": "How a property test's inputs are pinned",
+      "reason": "Blood's own runner makes them so, and names a failure by its seed and draws, not by the values made of them."
+    },
+    {
+      "id": "C14",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "counts as `const` the mutants a constant's value and a struct field's default would have, and as `unsafe` those inside `provide` of a layer with `Unsafe` in its name, which nothing includes"
+        }
+      },
+      "surface": "run",
+      "summary": "The code left as `not mutated`",
+      "reason": "A constant's value and a field's default are in no function, so a recording can't say which tests reach them."
+    },
+    {
+      "id": "C15",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "has no `internal` error: a trap in mutastic ends the process with Blood's own message and status"
+        }
+      },
+      "surface": "errors",
+      "summary": "What a fault in mutastic itself ends with",
+      "reason": "A Blood program can't catch a trap."
+    }
   ]
 }

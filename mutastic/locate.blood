@@ -1,0 +1,121 @@
+namespace mutastic
+
+// Where a command runs: the directory it names, checked before anything runs there. When it's
+// wrong, mutastic says so in the person's own words: what they typed, where it looked, and last,
+// the command to run instead.
+
+/// How many of a workspace's packages are shown as commands; past this many, by name.
+const LISTED: u64 = 10
+/// Directories never offered as the one meant: build output.
+priv fn never_offered(name: str) -> bool { name.starts_with(".") || has(["target", "node_modules", "vendor"], name) }
+
+/// A workspace's packages: each one's name, and its directory in full.
+struct Member { name: str, dir: str }
+
+/// The line as it's to run: with a package's name typed alone as its directory, and any other
+/// directory that holds no package refused, with the command to run instead.
+pub fn located(line: Line) -> Line needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
+    // A hook runs wherever the agent is, and the agent notes go in any directory.
+    if line.command == "init" || line.has("--hook") { return line.clone() }
+    let given = line.dir.clone()
+    if !is_dir(given)? { return missing(line)? }
+    let here = std.sys.Fs.resolve(given)?
+    if above(here, "package.blood")? is .Some(_) { return line.clone() }
+    let .Some(root) = above(here, "workspace.blood")? else {
+        fail Failed { code: "no-project", why: "there's no project ${if given == "." { "here" } else { "in $given" }} for mutastic to test.\nIt looked in $here and every directory above it, for package.blood.\nGo to your project, or name its directory:\n${line.typed(["<project directory>"])}" }
+    }
+    let what = if here == root { if given == "." { "this is a workspace's root" } else { "$given is a workspace's root" } }
+        else if given == "." { "this directory is in a workspace, but in none of its packages" } else { "$given is in a workspace, but in none of its packages" }
+    fail Failed { code: "build-root", why: "$what, and mutastic tests one package at a time.\n${packages("It", line, members_in(root)?)?}" }
+}
+
+priv fn is_dir(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(path)? && std.sys.Fs.stat(path)?.kind is .Dir
+}
+
+priv fn members_in(root: str) -> Vec<Member> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out: Vec<Member> = []
+    for m in members_of(root, manifest(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?).members)? {
+        let dir = std.path.join(root, m)
+        out.push(Member { name: manifest(std.sys.Fs.read_text(std.path.join(dir, "package.blood"))?).name.clone(), dir })
+    }
+    out
+}
+
+/// The line as typed for each directory, one a line, to copy.
+fn Line.typed(line: Line, dirs: [str]) -> str {
+    let options = ""
+    for o in line.options { options.push(if o.1 == "" { " ${o.0}" } else { " ${o.0}=${shell(o.1)}" }) }
+    let lines: Vec<str> = []
+    for d in dirs {
+        let ids = if line.ids.len() == 0 { "" } else { " ${std.text.join(line.ids, " ")}" }
+        let at = if d == "." { "" } else if d.starts_with("<") { " $d" } else { " ${shell(d)}" }
+        lines.push("  mutastic ${line.command}$ids$at$options")
+    }
+    std.text.join(lines, "\n")
+}
+
+/// `dir` as it would be typed from here, or in full for one who typed one in full.
+priv fn as_typed(given: str, dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if given.starts_with("/") { dir.clone() } else { std.path.relative(std.sys.Fs.resolve(".")?, dir) }
+}
+
+priv fn packages(subject: str, line: Line, members: Vec<Member>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if members.len() > LISTED {
+        return "$subject has ${members.len()} packages: ${std.text.join(members.map({ m => m.name.clone() }), ", ")}. To test one, name its directory:\n${line.typed(["<package directory>"])}"
+    }
+    let dirs: Vec<str> = []
+    for m in members { dirs.push(as_typed(line.dir, m.dir)?) }
+    "$subject has ${members.len()} package${s_of(members.len())}. To test one:\n${line.typed(dirs)}"
+}
+
+/// What's typed is no directory. A package's name alone runs that package, and says so; else what's
+/// wrong, the one package or directory whose name is close, and the command for it.
+priv fn missing(line: Line) -> Line needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
+    let given = line.dir.clone()
+    let up: Option<str> = try std.path.parent(std.path.normalize(given))
+    let base = match up { .Some(u) => if u == "" { "." } else { u }, .None => "." }
+    let here = base == "."
+    let members: Vec<Member> = []
+    if is_dir(base)? {
+        if above(std.sys.Fs.resolve(base)?, "workspace.blood")? is .Some(root) { members = members_in(root)? }
+        else if above(std.sys.Fs.resolve(base)?, "package.blood")? is .Some(dir) {
+            members.push(Member { name: manifest(std.sys.Fs.read_text(std.path.join(dir, "package.blood"))?).name.clone(), dir })
+        }
+    }
+    if here && !given.starts_with(".") {
+        for m in members {
+            if m.name != given { continue }
+            let out = line.clone()
+            out.dir = as_typed(given, m.dir)?
+            std.sys.Stdio.eprintln("mutastic: $given is the package ${if out.dir == "." { "here, so mutastic runs here" } else { "in ${out.dir}, so mutastic runs there" }}")
+            return out
+        }
+    }
+    let headline = if given.starts_with("/") { "there's no directory $given." } else { "there's no directory $given in ${std.sys.Fs.resolve(".")?}." }
+    // Each name that could be the one meant, what it is, and its directory: packages first.
+    let named: Vec<(str, str, str)> = []
+    for m in members {
+        let dir = as_typed(given, m.dir)?
+        let what = if dir == m.name { "a package called ${m.name}" } else { "a package called ${m.name}, in $dir" }
+        named.push((m.name.clone(), what.clone(), dir.clone()))
+        named.push((folder_named(dir), what, dir))
+    }
+    if is_dir(base)? {
+        let folders: Vec<str> = []
+        for e in std.sys.Fs.list(base)? { if e.kind is .Dir && !never_offered(e.name) { folders.push(e.name.clone()) } }
+        folders.sort()
+        for f in folders { let dir = if here { f.clone() } else { std.path.join(base, f) }; named.push((f.clone(), "a directory called $dir", dir)) }
+    }
+    let rest = if closest(folder_named(given), named.map { n => n.0.clone() }) is .Some(best) {
+        let meant = named.filter { n => n.0 == best }
+        "There's ${meant[0].1}. To test it:\n${line.typed([meant[0].2.clone()])}"
+    } else if members.len() > 1 { packages(if here { "This workspace" } else { "The workspace there" }, line, members)? }
+    else if members.len() == 1 {
+        let dir = as_typed(given, members[0].dir)?
+        "${if here { "The package here" } else { "The package there" }} is ${members[0].name}${if dir == "." { "" } else { ", in $dir" }}. To test it:\n${line.typed([dir])}"
+    } else { "Name a directory that holds a project:\n${line.typed(["<project directory>"])}" }
+    fail Failed { code: "no-directory", why: "$headline\n$rest" }
+}
+
+priv fn folder_named(path: str) -> str { let parts = path.split("/").filter { p => p != "" }; if parts.len() == 0 { path.clone() } else { parts[parts.len() - 1].clone() } }

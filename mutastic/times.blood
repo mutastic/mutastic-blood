@@ -96,7 +96,8 @@ priv fn set_named(joined_ids: str) -> str {
     for set in SETS {
         if ids_joined(try { operators_of(set)? } catch { Failed { .. } => [] }) == joined_ids { return set.clone() }
     }
-    "${joined_ids.split(",").len()} operators"
+    let n = joined_ids.split(",").len()
+    "$n operator${s_of(n)}"
 }
 
 /// What the mutants found add to the tests' time over the record's, or why that can't be said.

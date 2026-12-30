@@ -93,7 +93,9 @@ pub struct Found {
     pub files: Vec<SourceFile> = []
     pub functions: Vec<Function> = []
     pub mutants: Vec<Mutant> = []
+    /// The mutants code in an unsafe layer would have, and those each constant or field default would.
     pub in_unsafe: u64 = 0
+    pub in_const: Vec<(str, u64)> = []
     /// Files the compiler's parser refused.
     pub refused: Vec<str> = []
     /// Each `pricing.Pricing.new` that takes nothing: what a test makes a receiver with.

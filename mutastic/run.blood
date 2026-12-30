@@ -40,6 +40,8 @@ pub struct Result_ {
     pub reason: str = ""
     pub covered_by: Vec<str> = []
     pub killed_by: str = ""
+    /// The input a property failed on, which caught it.
+    pub killed_input: str = ""
     /// Every test that caught it, with `--kill-matrix`.
     pub killed_by_all: Vec<str> = []
     /// A test whose catch didn't repeat, which doesn't count.
@@ -77,7 +79,7 @@ pub fn Num.before(a: Num, b: Num) -> bool {
 }
 
 /// How one test went, as `blood test` says it.
-pub struct TestSaid { name: str, path: str, stop: str, detail: str, refusal: str, stderr: str, tier: str }
+pub struct TestSaid { name: str, path: str, stop: str, detail: str, refusal: str, stderr: str, tier: str, input: str = "" }
 /// Whether Blood itself says the test reaches nothing outside it, so it does the same every run.
 priv fn TestSaid.steady(t: TestSaid) -> bool { has(["Pure", "TargetPure", "Sandboxed"], t.tier) }
 pub fn TestSaid.ran(t: TestSaid) -> bool { t.stop != "" && t.stop != "Skipped" }
@@ -139,9 +141,23 @@ pub fn tests_of(slot: Slot, said: Said) -> Vec<TestSaid> {
         out.push(TestSaid {
             name: text_at(c, "name"), path: slot.own(path) ?? path, refusal: text_at(c, "refusal"), tier: text_at(c, "tier"),
             stop: text_at(seen, "stop"), detail: text_at(seen, "detail"), stderr: text_at(seen, "stderr"),
+            input: input_of(text_at(c, "name"), text_at(seen, "reduced"), text_at(seen, "original")),
         })
     }
     out
+}
+
+/// The input a property failed on, as small as Blood made it: `seed = 2`, or `seed = 0, draws = 21, 3`
+/// for one that draws from a tape. Blood names it by a key, `bt1_16_shop.tests.sums_0_21_3`: the
+/// name's length, the name, the seed and each draw.
+pub fn input_of(name: str, reduced: str, original: str) -> str {
+    let key = if reduced == "" { original } else { reduced }
+    let lead = "bt1_${name.len()}_${name}_"
+    if !key.starts_with(lead) { return "" }
+    let parts = key[lead.len()..].clone().split("_")
+    let out = "seed = ${parts[0]}"
+    if parts.len() > 1 { out.push(", draws = ${std.text.join(parts.slice(1, parts.len()), ", ")}") }
+    if out.len() > 300 { "${out[..300]}…" } else { out }
 }
 
 /// The errors of `blood check --all-errors`; none when it compiles.
@@ -318,10 +334,10 @@ priv fn function_at(found: Found, file: u64, at: u64) -> Option<u64> {
 }
 
 /// What one test reached: places by their number, and each function's calls.
-struct Reach { name: str, steady: bool, path: str, places: Set<u64>, calls: Vec<(u64, Vec<Num>)>, passed: bool, detail: str, everything: bool = false }
+struct Reach { name: str, steady: bool, path: str, places: Set<u64>, calls: Vec<(u64, Vec<Num>)>, passed: bool, detail: str, everything: bool = false, how: str = "" }
 
 priv fn reach_of(found: Found, t: TestSaid) -> Reach {
-    let r = Reach { name: t.name.clone(), steady: t.steady(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.why() }
+    let r = Reach { name: t.name.clone(), steady: t.steady(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.why(), how: if t.timed_out() { "timed out" } else { "" } }
     let values: Vec<str> = []
     for line in t.stderr.lines() {
         let parts = line.split(": ")
@@ -358,6 +374,10 @@ pub struct Asked {
     pub build: Vec<str> = []
     pub threshold: u64 = 80
     pub workers: u64
+    /// Whether to say what less there is to run, when every mutant will take a while, and the
+    /// operators as typed for it.
+    pub scope: bool = false
+    pub operators_typed: str = ""
     /// The mutants to run, by id: every one when there's none.
     pub only: Vec<str> = []
     /// The lines whose mutants run, `--at`'s or those `--since` found changed.
@@ -416,6 +436,8 @@ pub struct Run {
     pub started: std.time.Timestamp
     /// What `blood` was given, for what's tried after it.
     pub build: Vec<str> = []
+    /// How long the machine slept during it, which its time leaves out.
+    pub slept_ms: u64 = 0
 }
 
 /// Why mutastic couldn't run: the kind of failure, as the editions' contract names it, and its words.
@@ -494,13 +516,18 @@ pub fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: 
     with.swap = .Some(Swap { path: file.path.clone(), plain: file.text.clone(), mutated })
     if wrote { against(slot, mut r, covering, each_may_take(covering, times), with) }
     let back = try { slot.write(file.path, file.text)?; true } catch { std.sys.IoError { .. } => false }
-    if !wrote || !back { r.status = .RuntimeError; r.killed_by = ""; r.reason = "couldn't write the copy" }
+    if !wrote || !back { r.status = .RuntimeError; r.killed_by = ""; r.killed_input = ""; r.reason = "couldn't write the copy" }
     r
 }
 
+/// Blood says a failed assertion one way from native code and another from its interpreter.
+priv fn is_assertion(why: str) -> bool { why.starts_with("blood failure: assert") || why.starts_with("assertion_failed") }
+/// `` with `seed = 2` ``, after the test that caught a mutant.
+pub fn Result_.caught_with(r: Result_) -> str { if r.killed_input == "" { "" } else { " with `${safe(r.killed_input)}`" } }
+
 /// `assertion`, or `trap: overflow`: what a test failed with.
 pub fn failure_said(why: str) -> str {
-    if why.starts_with("blood failure: assert") { return "assertion" }
+    if is_assertion(why) { return "assertion" }
     if why.starts_with("blood trap: ") { return "trap: ${why[12..].clone().split(" ")[0].clone().split(":")[0]}" }
     why.split(" in ")[0].clone()
 }
@@ -537,8 +564,9 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
             r.killed_by_all.push(t.name.clone())
             if r.killed_by != "" { continue }
             r.killed_by = t.name.clone()
+            r.killed_input = t.input.clone()
             let why = t.why()
-            r.by_assertion = why.starts_with("blood failure: assert")
+            r.by_assertion = is_assertion(why)
             r.reason = failure_said(why)
         }
         if !how.matrix { r.killed_by_all = [] }
@@ -739,7 +767,11 @@ priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, 
     }
     if stopped.len() == 0 { return }
     if stopped.len() == 1 && names.len() == 1 {
-        out.push(Reach { name: names[0].clone(), steady: false, path: "", places: Set.new(), calls: [], passed: passes(plain_slot, names[0]), detail: "it fails on its own", everything: true })
+        // Run plainly, one that fails says how, and one that ends the whole run says nothing.
+        let alone = tests_of(plain_slot, plain_slot.blood(["--json", "test", "--exact", "-k", names[0].clone()], 600, true))
+        let passed = alone.len() > 0 && alone[0].ran() && !alone[0].failed() && !alone[0].timed_out()
+        let how = if passed { "" } else if alone.len() == 0 || !alone[0].ran() { "stopped the run" } else if alone[0].timed_out() { "timed out" } else { "" }
+        out.push(Reach { name: names[0].clone(), steady: false, path: "", places: Set.new(), calls: [], passed, detail: if passed || how != "" { "" } else { alone[0].why() }, everything: true, how })
         return
     }
     let half = std.num.max(stopped.len() / 2, 1)
@@ -789,6 +821,7 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
     let steady: Vec<Reach> = []
     let flaky: Vec<str> = []
     let failing: Vec<(str, str)> = []
+    let hows: Vec<str> = []
     for r in mut reaches {
         for t in listed { if t.name == r.name { r.path = t.path.clone() } }
         if r.passed { steady.push(r.clone()); continue }
@@ -797,12 +830,22 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
             flaky.push(r.name.clone())
             continue
         }
-        failing.push((r.name.clone(), r.detail.clone()))
+        failing.push((r.name.clone(), if r.how == "" { r.detail.clone() } else { "it ${r.how}" }))
+        hows.push(r.how.clone())
     }
     if failing.len() > 0 {
         let (name, detail) = failing[0].clone()
-        let more = if failing.len() == 1 { "" } else { "\n${failing.len() - 1} more fail${if failing.len() == 2 { "s" } else { "" }} too:\n  ${std.text.join(failing.slice(1, failing.len()).map { f => f.0.clone() }, "\n  ")}" }
-        fail Failed { code: "red-baseline", why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"${if asked.typed == "." { "" } else { " ${asked.typed}" }}", failing }
+        let more = if failing.len() == 1 { "" } else { "\n${failing.len() - 1} more fail${if failing.len() == 2 { "s" } else { "" }} too:\n  ${std.text.join(failing.slice(1, failing.len()).map { f => if f.1.starts_with("it ") { "${f.0} (${f.1})" } else { f.0.clone() } }, "\n  ")}" }
+        let nothing = ""
+        for t in asked.left_out {
+            if tests.any({ name => left_out_of([t.name.clone()], name) }) { continue }
+            let named = t.clone()
+            named.maybe = closest(t.name, tests) ?? ""
+            nothing.push("left out nothing: ${unmatched(named, asked.project.name)}\n")
+        }
+        // What kind of failure it is: a test's own, or, where none is, one that ended the run, or time.
+        let code = if hows.contains("") { "red-baseline" } else if hows.contains("stopped the run") { "tests-stopped" } else { "tests-timed-out" }
+        fail Failed { code, why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\n${nothing}Fix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"${if asked.typed == "." { "" } else { " ${asked.typed}" }}", failing }
     }
     let varying = steady.filter { r => !r.steady }.map { r => r.name.clone() }
     Recorded { reaches: steady, left_out, bases, tests, flaky, varying }
@@ -852,6 +895,8 @@ pub fn run(asked: Asked) -> Run
     Progress.begin(.Reading)
     if !asked.measure { Progress.said("mutastic $VERSION · reading the Blood package…") }
     let (found, test_files) = read_package(p, asked.operators)?
+    // The first run of the tests says so of one among others that parse.
+    if found.mutants.len() == 0 && found.refused.len() > 0 { fail Failed { code: "build-failed", why: "Blood's parser refuses ${std.text.join(found.refused, ", ")}, so there's nothing in ${p.name} to mutate.\nFix it, and check it compiles:\n  blood check" } }
     let among = chosen(found, asked)?
     if asked.share is .Some(s) { among = among.filter { i => s.holds(found.mutants[i].id) } }
     say(asked, phase_finished("reading", since(from_ns)))
@@ -988,6 +1033,10 @@ pub fn run(asked: Asked) -> Run
         cost += what.expected_ms
         runs += what.runs
     }
+    let expected = cost / std.num.max(1, workers.len())
+    if asked.scope && is_long(expected) && scope_of(p.dir()) is .Some(s) {
+        if s.note(found, among.filter({ i => found.mutants[i].skipped is .None }), expected, asked.operators_typed, asked.typed) is .Some(note) { Progress.said("${word("note")}$note") }
+    }
     let mutants_from = std.sys.Clock.now()
     Progress.begin(.Mutants)
     Progress.weigh(in_files, workers.len(), cost, runs)
@@ -1026,7 +1075,16 @@ pub fn run(asked: Asked) -> Run
     if !asked.measure { Progress.said("${word("ran")}${done.results.len() - done.count(.Ignored)} mutant${s_of(done.results.len() - done.count(.Ignored))} in ${lasted(ran_ms)} · ${tally(done)}") }
     done.tests = recorded.reaches.map { r => (r.name.clone(), r.path.clone()) }
     done.took_ms = (std.sys.Clock.now() - from_ns) / 1_000_000
+    done.slept_ms = slept((std.num.max(0, std.sys.Clock.wall().ns - started.ns) / 1_000_000).to_u64(), done.took_ms)
     done
+}
+
+/// How long the machine slept, from how far the wall clock went while so much time went by awake: 0
+/// when it's under 5 seconds or a tenth, as clocks are corrected by as much.
+pub fn slept(wall_ms: u64, awake_ms: u64) -> u64 {
+    if wall_ms <= awake_ms { return 0 }
+    let ms = wall_ms - awake_ms
+    if ms >= 5000 && ms * 10 >= wall_ms { ms } else { 0 }
 }
 
 /// Where a run keeps its copies, their stores and its reports.

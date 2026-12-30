@@ -108,6 +108,10 @@ Under a coding agent the result is in the format agents read, and off a terminal
 each miss. `--format` and `--progress` say otherwise, and `mutastic --help` lists the variables that
 do. A second run in the same package waits for the first to finish.
 
+A mutant a property test catches is shown with the input it failed on, as small as Blood made it:
+`seed = 0, draws = 21`. After a run of two minutes or more that git says could have been smaller,
+mutastic offers the command for the changed lines alone.
+
 ## Configuration
 
 `mutastic.yaml`, in the package or above it, in the other editions' format:
@@ -152,7 +156,8 @@ It has every command and option of the editions' shared contract, but not everyt
 and Swift editions do:
 
 - **Plugins:** `plugins:` takes rules files, and no compiled plugins, so `filters:` is an error.
-- **Property tests:** it sets no seed, and shows no counterexample.
+- **Constants:** the values of constants and of fields' defaults aren't mutated, as they're in no
+  function whose tests a run could know. A run says how many mutants they'd have had.
 - **Progress:** pressing `t`, or `kill -USR1`, doesn't list what each worker runs. The live block
   on a terminal shows it already.
 

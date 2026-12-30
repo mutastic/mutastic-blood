@@ -32,4 +32,5 @@ mf22e4b5a pricing.blood:22:16 mutastic/return-value returns 0 instead in pricing
 m6759fd58 pricing.blood:24:5 mutastic/return-value returns 1 instead in pricing.Pricing.shipping
 no estimate: no run is recorded here yet; run once to get estimates, or add --estimate
 31 mutants
+not mutated: const (4), in `pricing.Pricing.free_shipping_from` (4); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
 exit 0
