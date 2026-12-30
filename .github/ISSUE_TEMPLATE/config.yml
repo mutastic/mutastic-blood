@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/mutastic/mutastic-blood/blob/main/README.md
+    about: What it does, how a run works, and every command.
+  - name: Report a security problem
+    url: https://github.com/mutastic/mutastic-blood/security/advisories/new
+    about: Privately, rather than in a public issue.
