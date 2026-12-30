@@ -43,7 +43,7 @@
       "N22": "`source`",
       "N23": "Blood names: the namespace, with the type when there's one, and the function",
       "N24": "`assertion`, `trap: <kind>`, or how blood says the test stopped",
-      "N25": "`[]`: finds no flaky test before the mutants",
+      "N25": "`[]` with `outside: false`",
       "N26": "`description`",
       "N27": "`blood`; `projectRoot` is the package's directory",
       "N28": "as `caughtWith`",
@@ -81,6 +81,7 @@
     "N31": { "kind": "engine", "does": "`copy-build-failed`" },
     "G38": { "kind": "engine" },
     "C7": { "kind": "engine", "does": "names bigdecimal, library, mutastic, optional and stream" },
-    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" }
+    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" },
+    "C9": { "kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)" }
   }
 }
