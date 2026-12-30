@@ -132,7 +132,7 @@ priv fn events_said() -> str {
     for e in mutastic.missed_finished(r, shown) { out.push(e.clone()) }
     for one in r.results { if one.status is .Survived { out.push(mutastic.explained(r, one)) } }
     for e in mutastic.next_events(r, mutastic.queue(r, [], mutastic.Baseline {}), 1, mutastic.Baseline {}, 2, shown) { out.push(e.clone()) }
-    out.push(mutastic.run_finished(r, mutastic.judge(r, .None, .None), mutastic.Told { reports: ["shop/mutation.json"], hint: mutastic.hint_of(r, shown) }))
+    out.push(mutastic.run_finished(r, mutastic.judge(r, .None, .None), mutastic.Told { reports: ["shop/mutation.json"], hints: mutastic.hints_of(r, shown) }))
     out.push(mutastic.run_failed("no-tests", "no test ran", "shop", .None, 2))
     "${std.text.join(out, "\n")}\n"
 }
@@ -353,7 +353,7 @@ decline: if a mutant's case can't happen in practice, or the change is one no ca
    reproduce: mutastic run --only=m2d5c860e,m98faebe9 shop
    or propose: mutastic ignore m2d5c860e --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" shop
 <<end mutastic-data 00000000>>
-hint: `mutastic next shop` (the 4 uncaught mutants one at a time, the one most worth a test first)
+hint: `mutastic next --format=agent shop` (the 2 missed mutants one at a time, the one most worth a test first)
 "
 test "agent" { assert agent_said() == AGENT }
 
@@ -393,7 +393,7 @@ const PERSON: str = "
  Not covered (no test reaches these lines)
    ○ shop.blood:8 unused() (2 mutants)
 
- hint: mutastic next shop   (the 4 uncaught mutants one at a time, the one most worth a test first)
+ hint: mutastic next shop   (the 2 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 1 with misses
    Mutants  ✓ 3 caught · ✗ 2 missed · 1 timed out · 2 not covered · 1 skipped (1 ignored) (9)
@@ -485,7 +485,7 @@ const COLOURED: str = "
 ^[33m^[1m Not covered ^[0m^[0m^[2m(no test reaches these lines)^[0m
    ^[33m○^[0m ^]8;;file:///work/shop/shop.blood^\\shop.blood:8^]8;;^\\ unused() ^[2m(2 mutants)^[0m
 
-^[2m hint: mutastic next shop   (the 4 uncaught mutants one at a time, the one most worth a test first)^[0m
+^[2m hint: mutastic next shop   (the 2 survived mutants one at a time, the one most worth a test first)^[0m
 
  ^[2m    Files^[0m  ^[32m^[1m0 clean^[0m^[0m^[2m | ^[0m^[1;31m^[1m1 with survivors^[0m^[0m
  ^[2m  Mutants^[0m  ^[32m✓ ^[1m3 killed^[0m^[0m^[2m · ^[0m^[1;31m✗ ^[1m2 survived^[0m^[0m^[2m · ^[0m1 timed out^[2m · ^[0m^[33m2 no coverage^[0m^[2m · ^[0m^[2m1 skipped (1 ignored)^[0m^[2m (9)^[0m
@@ -565,7 +565,7 @@ const EVENTS: str = "{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"m98faebe9\",\"applied\":{\"level\":\"source\",\"text\":\"total >= 100 && member -> total >= 100 || member\",\"original\":\"total >= 100 && member\",\"replacement\":\"total >= 100 || member\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/logical-connector\",\"description\":\"`&&` becomes `||`, and the reverse. A miss means no test has one side true and the other false.\"},\"fingerprint\":\"98faebe9a56cc57e\",\"idDescription\":\"m98faebe9: `m` and the first 8 hex digits of its fingerprint, 98faebe9a56cc57e, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":1,\"method\":\"shop.discount\",\"description\":\"`total >= 100 && member` in shop.discount, line 4, column 21\"},\"lastRun\":{\"status\":\"Survived\",\"description\":\"missed: every covering test still passed\"}}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-item\",\"id\":\"m2d5c860e\",\"fingerprint\":\"2d5c860eee100aca\",\"status\":\"Survived\",\"operator\":\"mutastic/boundary\",\"location\":{\"file\":\"shop.blood\",\"line\":4,\"column\":14,\"class\":\"shop\",\"method\":\"discount\"},\"mutation\":{\"original\":\">=\",\"replacement\":\">\",\"description\":\"`>=` becomes `>`\",\"applied\":{\"level\":\"source\",\"text\":\"total >= 100 -> total > 100\"}},\"coveredBy\":[\"shop.tests.small orders pay full price\",\"shop.tests.big orders pay less\"],\"inputs\":{\"total\":[40,250]},\"suggestedTest\":{\"testClass\":\"shop.tests\",\"name\":\"discount at the edge, total 100\",\"code\":\"test \\\"discount at the edge, total 100\\\" {\\n    assert shop.discount(100, true) == 10 // today 10 · with this mutant 0\\n}\",\"call\":\"shop.discount(100, true)\",\"today\":\"10\",\"withMutant\":\"0\"},\"suggestion\":{\"call\":\"shop.discount(100, true)\",\"parameters\":[\"total\"],\"arguments\":[100],\"receiver\":[],\"today\":\"10\",\"withMutant\":\"0\"},\"testsRun\":2,\"durationMs\":7,\"doneWhen\":\"mutastic verify m2d5c860e shop passes\",\"reproduce\":\"mutastic run --only=m2d5c860e shop\",\"ignore\":\"mutastic ignore m2d5c860e --reason=\\\"<why>\\\" shop\",\"propose\":\"mutastic ignore m2d5c860e --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" shop\",\"rendered\":\"missed m2d5c860e: no test checks `discount()` at `total == 100`\\n   at shop.blood:4\\n   - if total >= 100 && member { return total / 10 }\\n   + if total > 100 && member { return total / 10 }\\n   operator: mutastic/boundary\\n   covered by: shop.tests.small orders pay full price, shop.tests.big orders pay less; all still pass with the change\\n   evidence: every test calls `discount()` away from the boundary\\n   evidence: inputs seen: 40, 250 (none is 100)\\n   fix: test `discount()` with `total = 100` and assert the result\\n   test to add in shop_tests.blood:\\n     test \\\"discount at the edge, total 100\\\" {\\n         assert shop.discount(100, true) == 10 // today 10 · with this mutant 0\\n     }\\n     // check today's value is the one you intend: the test pins what the code does now\\n   done when: mutastic verify m2d5c860e shop passes\\n   reproduce: mutastic run --only=m2d5c860e shop\\n   or propose: mutastic ignore m2d5c860e --propose --as=<equivalent|unreachable|…> --reason=\\\"Differs only when <case>. That can't happen because <why>.\\\" shop\\n\",\"ids\":[\"m2d5c860e\",\"m98faebe9\"],\"rank\":{\"position\":1,\"order\":\"run-1\",\"factors\":[{\"signal\":\"operator\",\"value\":\"condition-or-removal\",\"why\":\"a condition or a removal: it changes what the code decides or does\"},{\"signal\":\"coveringTests\",\"value\":2,\"why\":\"2 tests run it, and none checks it\"}]}}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"next-finished\",\"queued\":1,\"mutants\":2,\"shown\":1,\"legacy\":0,\"waiting\":2}
-{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":9,\"killed\":3,\"survived\":2,\"timeout\":1,\"noCoverage\":2,\"ignored\":1,\"runtimeError\":0,\"notReached\":0,\"score\":50.0,\"threshold\":80,\"passed\":false,\"coveredScore\":66.7,\"tests\":2,\"workers\":2,\"workersStarted\":2,\"coverageMs\":300,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[{\"test\":\"shop.tests.old\",\"reason\":\"until it lands\",\"matched\":true,\"maybe\":null},{\"test\":\"shop.tests.bgi orders\",\"reason\":null,\"matched\":false,\"maybe\":\"shop.tests.big orders pay less\"}],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"shop/mutation.json\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic next shop\",\"why\":\"the 4 uncaught mutants one at a time, the one most worth a test first\"}],\"durationMs\":4700}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":9,\"killed\":3,\"survived\":2,\"timeout\":1,\"noCoverage\":2,\"ignored\":1,\"runtimeError\":0,\"notReached\":0,\"score\":50.0,\"threshold\":80,\"passed\":false,\"coveredScore\":66.7,\"tests\":2,\"workers\":2,\"workersStarted\":2,\"coverageMs\":300,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[{\"test\":\"shop.tests.old\",\"reason\":\"until it lands\",\"matched\":true,\"maybe\":null},{\"test\":\"shop.tests.bgi orders\",\"reason\":null,\"matched\":false,\"maybe\":\"shop.tests.big orders pay less\"}],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"shop/mutation.json\"],\"staleIgnores\":[],\"hints\":[{\"command\":\"mutastic next shop\",\"why\":\"the 2 missed mutants one at a time, the one most worth a test first\"}],\"durationMs\":4700,\"sleptMs\":0}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-failed\",\"code\":\"no-tests\",\"message\":\"no test ran\",\"where\":{\"directory\":\"shop\",\"path\":null},\"help\":[],\"exitCode\":2,\"rendered\":\"mutastic: no test ran\\n\"}
 "
 test "events" { assert events_said() == EVENTS }

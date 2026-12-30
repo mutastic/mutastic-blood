@@ -40,7 +40,7 @@ test "a skipped mutant costs nothing" {
 test "a record of other code or operators gives no estimate" {
     let all = found_by("stronger")
     let t = recorded()
-    assert t.against(all, "mutastic/math") == "no estimate: the run of 22 Nov 2026 14:03 UTC was under defaults, not this project's 1 operators"
+    assert t.against(all, "mutastic/math") == "no estimate: the run of 22 Nov 2026 14:03 UTC was under defaults, not this project's 1 operator"
     t.code = "other"
     assert t.against(all, ids_of_set("defaults")) == "no estimate: the code has changed since the run of 22 Nov 2026 14:03 UTC"
 }

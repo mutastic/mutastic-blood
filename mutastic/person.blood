@@ -358,6 +358,7 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
     let coverage = std.num.min(run.coverage_ms, run.took_ms)
     let setup = if run.setup_ms > coverage { run.setup_ms - coverage } else { 0 }
     out.push(("Duration", "${lasted(run.took_ms)} ${s.dim("(setup ${lasted(setup)}, coverage ${lasted(coverage)}, mutants ${lasted(run.took_ms - std.num.min(run.took_ms, setup + coverage))})")}"))
+    if run.slept_ms > 0 { out.push(("", s.dim("The machine slept for ${lasted(run.slept_ms)} during the run, which Duration leaves out."))) }
     out.push(("Tests", "${run.tests.len()} on blood ${run.toolchain}$dot${run.workers} worker${s_of(run.workers)}"))
     if reports != "" {
         let files_at = reports.split(" · ").map { r => s.link(r, r) }
@@ -368,6 +369,9 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
         let none = if l.matched { "" } else { " (no such test${if l.maybe == "" { "" } else { ": did you mean ${l.maybe}?" }})" }
         out.push((if i == 0 { "Left out" } else { "" }.clone(), "${safe(l.name)}${if l.reason == "" { s.dim(" (--exclude-tests)") } else { ": ${safe(l.reason)}" }}${s.amber(safe(none))}"))
     }
+    for l in [unsafe_said(run.found), const_said(run.found)] { for line in l {
+        out.push((if out.any({ r => r.0 == "Left out" }) { "" } else { "Left out" }.clone(), s.dim(line)))
+    } }
     out
 }
 
@@ -375,7 +379,9 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
 pub fn person_run(run: Run, v: Verdict, shown: Shown, reports: str, detail: Detail, part: bool) -> str {
     let s = shown.style
     let out = "${missed_said(run, shown, detail)}${unreached_said(run, s)}${failing_cards(run, shown)}${warnings(run, s)}\n"
-    if !part && hint_of(run, shown) is .Some(hint) { out.push("${s.dim(" hint: ${hint.command}   (${hint.why})")}\n\n") }
+    let hints = hints_of(run, shown)
+    for h in hints { out.push("${s.dim(" hint: ${h.command()}   (${h.why})")}\n") }
+    if hints.len() > 0 { out.push("\n") }
     let rows = rows_said(run, s, reports)
     if !part { rows.push(("Score", score_said(run, v, s))) }
     let wide: u64 = 0
@@ -419,7 +425,7 @@ priv fn fate(run: Run, r: Result_, shown: Shown) -> str {
     let s = shown.style
     let id = run.found.mutants[r.mutant].id.clone()
     match r.status {
-        .Killed => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()} by ${safe(r.killed_by)}")}"
+        .Killed => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()} by ${safe(r.killed_by)}${r.caught_with()}")}"
         .Timeout => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()}: the tests didn't finish in time")}"
         .Survived => "${s.label(std.text.upper(s.missed()), false)} ${s.red("$id is still ${s.missed()} · done when mutastic verify $id ${shown.dir} passes")}"
         .NoCoverage => "${s.label(std.text.upper(s.uncovered()), false)} ${s.red(if r.only_failing.len() > 0 { "$id isn't covered: ${fails_without(r.only_failing)}" } else if r.reason.starts_with("only ") { "$id isn't covered: ${r.reason}" } else { "$id: no test reaches its line" })}"

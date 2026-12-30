@@ -29,7 +29,7 @@ pub const WIDER_RETURNS: str = "mutastic/return-value(extended)"
 
 /// What the walk of one function has found so far.
 struct Walk {
-    sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: u64 = 0
+    sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: Vec<str> = []
     /// Each value the function returns: return-value's, which the operators on values leave alone.
     returned: Vec<Span> = []
     /// The names in the function whose type is written as an `Option`.
@@ -584,7 +584,7 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             if layers.contains("Unsafe") {
                 let inside = Walk { places: [] }
                 walk_children(c, mut inside, At { guard: true }, e)
-                w.in_unsafe += inside.sites.len()
+                for s in inside.sites { if s.skipped is .None { w.in_unsafe.push(s.operator.clone()) } }
             } else { walk_children(c, mut w, at, e) }
         }
         .Block { .. } => {
@@ -780,7 +780,7 @@ priv fn add_function(mut found: Found, c: Code, item: blood.SurfaceItem, ns: str
     walk(c, mut walked, At { used: returns != "" }, body)
     skip_arid(c, mut walked, params, body)
     skip_equal(c, mut walked, Names { params: params.clone(), body, ns: ns.clone() })
-    found.in_unsafe += walked.in_unsafe
+    found.in_unsafe += walked.in_unsafe.filter({ o => has(operators, o) }).len()
     places = std.mem.take(mut walked.places)
     let sites = std.mem.take(mut walked.sites).filter { s => has(operators, s.operator) }
     if sites.len() == 0 { return }
@@ -921,6 +921,17 @@ pub fn find(files: Vec<(str, str)>, operators: [str], output_calls: Vec<str> = [
                     if last_part(c.type_said(trait_ty)) == "Hash" {
                         for i in first..found.mutants.len() { if found.mutants[i].skipped is .None { found.mutants[i].skipped = .Some(HASH) } }
                     }
+                }
+                .Layer { members, .. } | .Trait { members, .. } | .Service { members, .. } => {
+                    let from = found.functions.len()
+                    let owner = c.of(span_of(item.name_span))
+                    for m in members { add_function(mut found, c, c.tree.members[m.index()], item.ns, file, owner, mut places, operators) }
+                    // Called through its service, or on a value of the type that has the trait.
+                    for i in from..found.functions.len() { found.functions[i].plain = false }
+                }
+                .Const { value, .. } => add_const(mut found, c, "${item.ns}.${c.of(span_of(item.name_span))}", value, operators)
+                .Struct { fields } => for f in fields {
+                    if f.default is .Some(value) { add_const(mut found, c, "${item.ns}.${c.of(span_of(item.name_span))}.${f.name}", value, operators) }
                 }
                 _ => ()
             }

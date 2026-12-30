@@ -61,8 +61,8 @@ test "a copy has the packages needed, and a workspace of those alone" {
 test "a directory that isn't a package is refused, with what to type" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
-        assert says(["mutants", "/nowhere"])?.starts_with("no-directory: there's no directory /nowhere in ")
-        assert says(["mutants", "/w"])? == "build-root: /w is a workspace's root, and mutastic tests one package at a time.\nIt has 3 packages. To test one:\n  mutastic run /w/apps/other\n  mutastic run /w/apps/shop\n  mutastic run /w/core"
+        assert says(["mutants", "/nowhere"])? == "no-directory: there's no directory /nowhere.\nName a directory that holds a project:\n  mutastic mutants <project directory>"
+        assert says(["mutants", "/w"])? == "build-root: /w is a workspace's root, and mutastic tests one package at a time.\nIt has 3 packages. To test one:\n  mutastic mutants /w/apps/other\n  mutastic mutants /w/apps/shop\n  mutastic mutants /w/core"
         std.sys.Fs.make_dir_all("/empty")?
         assert says(["mutants", "/empty"])?.starts_with("no-project: ")
     }
@@ -149,7 +149,9 @@ test "a command that can't run says why on stderr, and as an event where one is 
         assert person.1.starts_with("mutastic: /w is a workspace's root")
         for how in ["run --format=jsonl /w", "run --format agent /w"] {
             let tool = attempted(how.split(" "))?
-            assert tool.1 == person.1 && tool.2 == 2
+            // The commands it offers have the format as it was typed.
+            let format = if how.contains("jsonl") { "=jsonl" } else { "=agent" }
+            assert tool.1 == person.1.replace("=full", format) && tool.2 == 2
             assert tool.0.starts_with("{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-failed\"")
             assert tool.0.contains("\"code\":\"build-root\"") && tool.0.lines().len() == 1
         }

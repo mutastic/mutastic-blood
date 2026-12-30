@@ -88,6 +88,7 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     if r.only_failing.len() > 0 { o.push("coveredOnlyBy", words_of(r.only_failing)) }
     if r.killed_by != "" {
         o.push("caughtBy", told(r.killed_by))
+        if r.killed_input != "" { o.push("caughtInput", told(r.killed_input)) }
         if r.killed_by_all.len() > 0 { o.push("caughtByAll", words_of(r.killed_by_all)) }
         o.push("caughtWith", told(r.reason))
         o.push("failureOrigin", told(if r.by_assertion { "assertion" } else { "unknown" }))
@@ -216,7 +217,7 @@ priv fn alone(run: Run, result: u64) -> Finding {
 }
 
 /// What only a kind of run says of itself: `--only`'s mutant, `--at`'s lines, `--fail-on-new`.
-pub struct Told { pub only: str = "", pub at: str = "", pub reports: Vec<str> = [], pub hint: Option<Hint> = .None }
+pub struct Told { pub only: str = "", pub at: str = "", pub reports: Vec<str> = [], pub hints: Vec<Hint> = [] }
 
 /// The last event of a run: the counts, the score and the verdict.
 pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
@@ -230,6 +231,7 @@ pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
         o.push(s.0, count(run.count(s.1)))
     }
     o.push("notReached", count(0))
+    if not_mutated(run.found) is .Some(left) { o.push("notMutated", left) }
     let caught = run.count(.Killed) + run.count(.Timeout)
     let reached = caught + run.count(.Survived)
     let all = reached + run.count(.NoCoverage)
@@ -293,14 +295,15 @@ pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
     o.push("reports", words_of(more.reports))
     o.push("staleIgnores", words_of(run.stale))
     let hints: Vec<std.json.Value> = []
-    if more.hint is .Some(next) {
+    for next in more.hints {
         let h = std.json.object()
-        h.push("command", told(next.command))
+        h.push("command", told(next.command()))
         h.push("why", told(next.why))
         hints.push(h.finish())
     }
     o.push("hints", array(hints))
     o.push("durationMs", count(run.took_ms))
+    o.push("sleptMs", count(run.slept_ms))
     o.finish().encode()
 }
 

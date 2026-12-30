@@ -18,7 +18,7 @@ pub fn command(args: Vec<str>) -> u8
     }
     check_environment(line)?
     let _ = given_args(line)?
-    held_for(line)?
+    held_for(located(line)?)?
 }
 
 /// Runs a command, one at a time in a package: two at once would write each other's copies, stores
@@ -103,14 +103,36 @@ priv fn dispatch(line: Line) -> u8
     }
 }
 
+/// Runs a command, with a file that couldn't be read or written told as any other failure is.
+priv fn said_why(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { Failed } {
+    try { command(args)? } catch {
+        std.sys.IoError { kind, path } => fail Failed { code: "disk", why: "couldn't read or write ${if path == "" { "a file" } else { path }}: ${io_said(kind)}" }
+        std.Malformed { at } => fail Failed { code: "other", why: "a file mutastic read isn't UTF-8 text, from byte $at of it" }
+        _ => ?
+    }
+}
+
+/// Why a file couldn't be read or written, and what to do about it.
+pub fn io_said(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "it isn't there"
+        .Denied | .NotPermitted => "permission denied. mutastic keeps its work in the package's .blood/mutastic, and its decisions in .mutastic: both need to be writable"
+        .Exists | .NotDir => "there's a file where a directory goes. Move it, or delete it, and run mutastic again"
+        .IsDir => "there's a directory where a file goes. Move it, or delete it, and run mutastic again"
+        .Other { code } => if code == 28 { "the disk is full. Free some space, and run mutastic again" } else if code == 30 { "the file system is read-only. mutastic keeps its work in the package's .blood/mutastic: it needs to be writable" } else { "the system says error $code" }
+        _ => "the system refused it"
+    }
+}
+
 /// Runs a line of words, and says why when it can't: on stderr for a person, and on stdout, as an
 /// event, for a coding agent or a tool.
 pub fn attempt(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed } {
-    try { command(args)? } catch {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError } {
+    try { said_why(args)? } catch {
         Failed { code, why: bare_why, .. } => {
             let why = with_ending(bare_why, line_ending(args))
-            let status: u8 = if code == "red-baseline" { 3 } else { 2 }
+            let status: u8 = if has(["red-baseline", "tests-stopped", "tests-timed-out"], code) { 3 } else { 2 }
             std.sys.Stdio.eprintln("mutastic: $why")
             let given: Option<str> = .None
             for i in 0..args.len() {
@@ -126,7 +148,6 @@ pub fn attempt(args: Vec<str>) -> u8
             std.sys.Stdio.write_out("${run_failed(code, why, dir, path, status)}\n")?
             status
         }
-        _ => ?
     }
 }
 
@@ -184,6 +205,8 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
         workers: line.number("--workers", if line.has("--workers") { 1 } else { usual_workers() }, 1, 64)?,
+        scope: line.command == "run" && !["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) && std.sys.Env.var("MUTASTIC_HINTS") != .Some("0")
+        operators_typed: operators_typed(line)
         tests_always: line.has("--force-coverage"), confirm: line.has("--confirm-catches"), matrix: line.has("--kill-matrix"),
     }
     out.past.watched = watched_in(work_dir(p))
@@ -248,42 +271,53 @@ pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, 
 
 pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
     let typed = ""
-    for o in ["--since", "--operators"] {
-        if line.given(o) is .Some(value) && value != "" { typed.push(" $o=${shell(value)}") } else if line.has(o) { typed.push(" $o") }
-    }
-    Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0" }
+    if line.given("--since") is .Some(value) && value != "" { typed.push(" --since=${shell(value)}") } else if line.has("--since") { typed.push(" --since") }
+    typed.push(operators_typed(line))
+    Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0", part: line.has("--only") || line.has("--at") }
+}
+
+/// Less to run next time, after a slow run of every mutant.
+priv fn cheaper(line: Line, run: Run, shown: Shown) -> Option<Hint> needs { std.sys.Process } {
+    if !shown.hints || !is_long(run.took_ms) || ["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) { return .None }
+    match scope_of(run.project.dir()) { .Some(s) => s.hint(run, operators_typed(line), shown.dir), .None => .None }
 }
 
 /// A mark no text in the code can have foreseen.
 pub fn fence_of() -> str needs { std.sys.Clock } { fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
 
-/// The reports asked for, each by its kind.
-priv fn report_kinds(line: Line) -> Vec<str> fails { Failed } {
-    let kinds = (line.given("--report") ?? "json,html").split(",")
-    for k in kinds { if !(k == "json" || k == "html" || k == "sarif" || k == "none") { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $k" } } }
-    kinds
+/// The reports asked for, each its kind and the file named for it, if any.
+priv fn report_kinds(line: Line) -> Vec<(str, str)> fails { Failed } {
+    let out: Vec<(str, str)> = []
+    for word in (line.given("--report") ?? "json,html").split(",") {
+        let at = word.find(":") ?? word.len()
+        let (kind, path) = (word[..at].clone(), if at < word.len() { word[at + 1..].clone() } else { "" })
+        if !has(["json", "html", "sarif", "none"], kind) { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $kind" } }
+        if kind != "none" { out.push((kind, path)) }
+    }
+    out
 }
 
 /// Writes the reports asked for, and says where they are.
 priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
-    let kinds = report_kinds(line)?
     let json = json_of(run, found)
     let folder = match run.share { .Some(s) => "/${s.folder()}", .None => "" }
     let work = "${work_dir(run.project)}$folder"
     let base = "${if line.dir == "." { ".blood/mutastic" } else { std.path.join(line.dir, ".blood/mutastic") }}$folder"
     let out: Vec<str> = []
     std.sys.Fs.make_dir_all(work)?
-    if kinds.contains("json") {
-        write_text("$work/mutation.json", std.json.format_pretty(json.encode()) ?? "")?
-        out.push("$base/mutation.json")
-    }
-    if kinds.contains("html") {
-        write_text("$work/mutation.html", html_of(json))?
-        out.push("$base/mutation.html")
-    }
-    if kinds.contains("sarif") {
-        write_text("$work/mutation.sarif", std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? "")?
-        out.push("$base/mutation.sarif")
+    for r in report_kinds(line)? {
+        let text = match r.0 {
+            "html" => html_of(json)
+            "sarif" => std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? ""
+            _ => std.json.format_pretty(json.encode()) ?? ""
+        }
+        let to = if r.1 == "" { "$work/mutation.${r.0}" } else { r.1.clone() }
+        if r.1 != "" {
+            let up: Option<str> = try std.path.parent(to)
+            if up is .Some(dir) && dir != "" && dir != "." { std.sys.Fs.make_dir_all(dir)? }
+        }
+        write_text(to, text)?
+        out.push(if r.1 == "" { "$base/mutation.${r.0}" } else { to })
     }
     std.text.join(out, " · ")
 }
@@ -377,25 +411,36 @@ priv fn run_command(line: Line) -> u8
         let verdict = if part { Verdict { passed: settled(went) } } else { judge(went, baseline, floor) }
         let reports = if part { "" } else { write_reports(line, went, found)? }
         let with = shown(line, move found)
+        with.cheaper = cheaper(line, went, with)
         for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
         if shares is .None { std.sys.Stdio.write_out("${phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
-        let told_of = Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hint: hint_of(went, with) }
+        let told_of = Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hints: hints_of(went, with) }
         std.sys.Stdio.write_out("${run_finished(went, verdict, told_of)}\n")?
+        no_reports(line, part)?
         return exit_of(went, verdict.passed)
     }
     if part {
         let with = shown(line, move found)
         with.style = style
         std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => agent_part(went, with) })?
+        no_reports(line, part)?
         return exit_of(went, settled(went))
     }
     let verdict = judge(went, baseline, floor)
     let reports = write_reports(line, went, found)?
     let with = shown(line, move found)
     with.style = style
+    with.cheaper = cheaper(line, went, with)
     std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => agent_run(went, verdict, with, reports, 10) })?
     tell_github(went, verdict)?
     exit_of(went, verdict.passed)
+}
+
+/// Says that a run of some mutants wrote none of the reports asked for.
+priv fn no_reports(line: Line, part: bool) needs { std.sys.Stdio } fails { Failed } {
+    if !part || !line.has("--report") || report_kinds(line)?.len() == 0 { return }
+    let chose = if line.has("--only") { "--only" } else { "--at" }
+    std.sys.Stdio.eprintln("note: --report is left out with $chose: a run of some mutants writes no reports, as it says nothing about the rest; run without $chose to write them")
 }
 
 priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
@@ -575,7 +620,11 @@ priv fn mutants_command(line: Line) -> u8
     let listed: u64 = 0
     let at: Option<Vec<Lines>> = if line.given("--at") is .Some(given) { .Some(lines_at(p, given)?) } else { .None }
     let out = ""
-    for i in 0..found.mutants.len() {
+    let order: Vec<(str, u64, u64, u64)> = []
+    for i in 0..found.mutants.len() { order.push((found.file_of(i).path.clone(), found.mutants[i].line, found.mutants[i].column, i)) }
+    order.sort()
+    for o in order {
+        let i = o.3
         let m = found.mutants[i]
         if at is .Some(lines) && !on(lines, found, i) { continue }
         listed += 1
@@ -584,6 +633,8 @@ priv fn mutants_command(line: Line) -> u8
     }
     for e in estimates { out.push("$e\n") }
     std.sys.Stdio.write_out("$out$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
+    // Counted over the package, not over the lines `--at` asked for.
+    if at is .None { for l in [unsafe_said(found), const_said(found)] { for left in l { std.sys.Stdio.write_out("$left\n")? } } }
     for f in found.refused { std.sys.Stdio.eprintln("mutastic: $f has none: Blood's parser refuses it") }
     0
 }

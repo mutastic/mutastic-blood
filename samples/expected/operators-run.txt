@@ -377,7 +377,7 @@ $ mutastic run --progress=none --operators=all --no-suggestions --threshold=0 --
    ○ operators.blood:59 newest() (1 mutant)
    ○ operators.blood:64-66 ages() (16 mutants)
 
- hint: mutastic next --operators=all .   (the 354 uncaught mutants one at a time, the one most worth a test first)
+ hint: mutastic next --operators=all .   (the 330 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 1 with misses
    Mutants  ✓ 23 caught · ✗ 330 missed · 24 not covered · 33 skipped (30 twin, 2 don't compile, 1 arid) (410)
@@ -386,5 +386,6 @@ $ mutastic run --progress=none --operators=all --no-suggestions --threshold=0 --
   Duration N
      Tests  1 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
+  Left out  not mutated: const (4), in `operators.Settings.volume` (4); a constant's value and a field's default are in no function, so a run can't tell which tests reach them
      Score  6.1%  [PASS] 330 missed, 24 not covered, with no threshold to reach.  · 6.5% where tests reach
 exit 0

@@ -12,7 +12,11 @@ pub struct Line {
 }
 pub fn Line.given(line: Line, name: str) -> Option<str> {
     let out: Option<str> = .None
-    for o in line.options { if o.0 == name { out = .Some(o.1.clone()) } }
+    for o in line.options {
+        if o.0 != name { continue }
+        // These may be given again, for more of the same.
+        out = match out { .Some(before) => .Some(if has(["--operators", "--at", "--report"], name) { "$before,${o.1}" } else { o.1.clone() }), .None => .Some(o.1.clone()) }
+    }
     out
 }
 /// The first mutant `--only` names.
@@ -43,7 +47,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--no-suggestions", takes: .Nothing, shows: "", says: "Don't look for a test that catches each missed mutant" }
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, extended, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
-        Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
+        Choice { name: "--report", takes: .Value, shows: "=KIND[:PATH]", says: "A report a full run writes, in .blood/mutastic unless a path is given: json, html or sarif, several split by commas or given again, or none; json and html unless set" }
         Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
         Choice { name: "--each-mutant", takes: .Nothing, shows: "", says: "A card for every missed mutant, not one for the mutants of each line" }
         Choice { name: "--vocabulary", takes: .Value, shows: "=WORDS", says: "plain says caught and missed; classic says killed and survived. Also: MUTASTIC_VOCABULARY" }
