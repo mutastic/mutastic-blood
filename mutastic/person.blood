@@ -99,7 +99,7 @@ priv fn frame(run: Run, r: Result_, brief: bool, s: Style) -> (str, u64) {
     let bar = s.dim("│")
     let out = "$gap${s.dim("┌─")} ${s.link(source.path, "${safe(source.path)}:${m.line}")}\n$gap$bar\n"
     for n in std.num.max(m.line, around + 1) - around..last + 1 {
-        out.push(" ${s.dim("${spaces(wide - "$n".len())}$n")} $bar ${safe(lines[n - 1])}\n")
+        out.push(" ${s.dim("${spaces(wide - "$n".len())}$n")} $bar ${safe(cut(lines[n - 1]))}\n")
         if n != m.line { continue }
         let (end_line, end) = line_column(source.text, m.site.caret.hi)
         let marks = ""

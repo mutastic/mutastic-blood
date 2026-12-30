@@ -165,6 +165,7 @@ pub fn commands() -> Vec<Command> {
 
 /// A word as a shell takes it, for a line to copy.
 pub fn shell(word: str) -> str {
+    if safe(word) != word { return "'${safe(word).replace("'", "'\\''")}'" }
     for i in 0..word.len() {
         let b = word.byte(i)
         if !(blood.lex_word_byte(b) || b == '-' || b == '.' || b == '/' || b == '=' || b == ',' || b == ':' || b == '@') { return "'${word.replace("'", "'\\''")}'" }

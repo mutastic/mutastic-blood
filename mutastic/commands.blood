@@ -131,7 +131,7 @@ pub fn attempt(args: Vec<str>) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError } {
     try { said_why(args)? } catch {
         Failed { code, why: bare_why, .. } => {
-            let why = with_ending(bare_why, line_ending(args))
+            let why = safe(with_ending(bare_why, line_ending(args)))
             let status: u8 = if has(["red-baseline", "tests-stopped", "tests-timed-out"], code) { 3 } else { 2 }
             std.sys.Stdio.eprintln("mutastic: $why")
             let given: Option<str> = .None
@@ -422,7 +422,7 @@ priv fn run_command(line: Line) -> u8
     if part {
         let with = shown(line, move found)
         with.style = style
-        std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => agent_part(went, with) })?
+        std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => safe(agent_part(went, with)) })?
         no_reports(line, part)?
         return exit_of(went, settled(went))
     }
@@ -431,7 +431,7 @@ priv fn run_command(line: Line) -> u8
     let with = shown(line, move found)
     with.style = style
     with.cheaper = cheaper(line, went, with)
-    std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => agent_run(went, verdict, with, reports, 10) })?
+    std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => safe(agent_run(went, verdict, with, reports, 10)) })?
     tell_github(went, verdict)?
     exit_of(went, verdict.passed)
 }
@@ -455,7 +455,7 @@ priv fn verify_command(line: Line) -> u8
     let went = run(by_id(line, project(line.dir)?)?)?
     let (watch, watched) = watch_after(went, watched_in(work_dir(went.project)), true)
     went.trust.watched = watched
-    std.sys.Stdio.write_out("${fates(went)}${tests_lines(went, true)}${tests_lines(went, false)}")?
+    std.sys.Stdio.write_out(safe("${fates(went)}${tests_lines(went, true)}${tests_lines(went, false)}"))?
     exit_of(went, settled(went))
 }
 
@@ -497,7 +497,7 @@ priv fn next_command(line: Line) -> u8
     let with = shown(line, move found)
     with.style = style
     if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
-    else { std.sys.Stdio.write_out(next_said(went, all, top, baseline, waiting, with, format is .Agent))? }
+    else { let said = next_said(went, all, top, baseline, waiting, with, format is .Agent); std.sys.Stdio.write_out(if format is .Agent { safe(said) } else { said })? }
     if all.len() == 0 { 0 } else { 1 }
 }
 
@@ -632,9 +632,9 @@ priv fn mutants_command(line: Line) -> u8
         out.push("${m.id} ${found.file_of(i).path}:${m.line}:${m.column} ${m.site.operator} ${advise(m, found.function_of(i), []).change.replace("`", "")} in ${found.function_of(i).path}$skipped\n")
     }
     for e in estimates { out.push("$e\n") }
-    std.sys.Stdio.write_out("$out$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
+    std.sys.Stdio.write_out("${safe(out)}$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
     // Counted over the package, not over the lines `--at` asked for.
     if at is .None { for l in [unsafe_said(found), const_said(found)] { for left in l { std.sys.Stdio.write_out("$left\n")? } } }
-    for f in found.refused { std.sys.Stdio.eprintln("mutastic: $f has none: Blood's parser refuses it") }
+    for f in found.refused { std.sys.Stdio.eprintln("mutastic: ${safe(f)} has none: Blood's parser refuses it") }
     0
 }
