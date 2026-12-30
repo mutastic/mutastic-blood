@@ -35,8 +35,9 @@ lint:
 # Runs the edition's own tests, then each command on samples/pricing
 [group('check')]
 test: build
-    blood test mutastic
+    blood test mutation mutastic
     sh scripts/samples.sh
+    sh scripts/renamed.sh
 
 # Checks docs/ against the command: `just docs --write` writes what it says there
 [group('check')]

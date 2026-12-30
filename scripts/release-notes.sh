@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:?"usage: scripts/release-notes.sh X.Y.Z"}
-built=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' mutastic/report.blood)
+built=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' mutation/report.blood)
 [ "$built" = "$version" ] || { echo "release-notes: this is $built, not $version" >&2; exit 1; }
 grep -q "^## $version (20[0-9-]*)$" CHANGELOG.md || { echo "release-notes: CHANGELOG.md has no section for $version" >&2; exit 1; }
 [ -s "release-notes/$version.md" ] || { echo "release-notes: there's no release-notes/$version.md" >&2; exit 1; }

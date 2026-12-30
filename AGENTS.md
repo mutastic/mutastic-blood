@@ -15,7 +15,7 @@ just test      # the edition's tests, then each command on samples/pricing
 
 ## Conventions
 
-1. Any lint in `mutastic/` fails the build.
+1. Any lint in `brand/`, `mutation/`, `mutastic/` or `samples/library/` fails the build.
 2. Never write to the project under test, except `.blood/mutastic/` and `.mutastic/`, and the file
    `init --write` is given.
 3. Never fail on a user's source: a file the parser refuses is named and left out.
@@ -29,5 +29,7 @@ just test      # the edition's tests, then each command on samples/pricing
    `pkg/verify` included. Its documentation is fine.
 9. Text from the project is shown through `safe` and `cut` (`untrusted.blood`), and fenced for an agent.
    Events keep it as it is.
-10. A change someone using mutastic would notice is an entry in [`changes/`](changes/README.md), never
+10. Text that names the tool, its command, its files or its site takes the name from `brand/`:
+    `scripts/renamed.sh` fails on any that has mutastic's written in it.
+11. A change someone using mutastic would notice is an entry in [`changes/`](changes/README.md), never
     an edit to CHANGELOG.md.

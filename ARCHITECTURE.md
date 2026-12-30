@@ -32,29 +32,35 @@ edit reaches.
 
 ## Where things are
 
-- `mutastic/find.blood`: the mutants of a file, from Blood's own parser. `model.blood`: their types.
-- `mutastic/arid.blood`, `equal.blood`: which mutants are skipped, as not worth a test or as
+There are three packages: `brand`, the name and all that carries it; `mutation`, the engine; and
+`mutastic`, the command over it. The engine knows nothing of the command line.
+[LIBRARY.md](LIBRARY.md) says how to build on it, and how to give it another name.
+
+- `brand/brand.blood`: the name, the command, the files' names, the addresses, the report's mark.
+- `mutation/find.blood`: the mutants of a file, from Blood's own parser. `model.blood`: their types.
+- `mutation/arid.blood`, `equal.blood`: which mutants are skipped, as not worth a test or as
   equivalent. `last.blood`, `trust.blood`: a run against the last, and tests that can't be trusted.
-- `mutastic/unmutated.blood`: the code a run says it left, such as constants, and why.
-- `mutastic/project.blood`: the package, its workspace, and the copies a run is made in. `locate.blood`:
-  the package a wrong directory likely meant.
-- `mutastic/run.blood`: what each test reaches, then a run of each mutant.
-- `mutastic/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.
-- `mutastic/person.blood`: a run as a person reads it, its four formats, colour and links.
-- `mutastic/untrusted.blood`: the project's text as it's shown: escaped, cut and fenced.
-- `mutastic/hints.blood`: what to run next, after a run.
-- `mutastic/shares.blood`: a run split with `--shard`, and put back with `--from-shards`.
-- `mutastic/times.blood`: what the tests take at each mutant, for `mutants --estimate`.
-- `mutastic/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
+- `mutation/unmutated.blood`: the code a run says it left, such as constants, and why.
+- `mutation/project.blood`: the package, its workspace, and the copies a run is made in.
+- `mutastic/locate.blood`: the package a wrong directory likely meant. `typed.blood`: what a command line
+  asks of a run.
+- `mutation/run.blood`: what each test reaches, then a run of each mutant.
+- `mutation/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.
+- `mutation/person.blood`: a run as a person reads it, its four formats, colour and links.
+- `mutation/untrusted.blood`: the project's text as it's shown: escaped, cut and fenced.
+- `mutation/hints.blood`: what to run next, after a run.
+- `mutation/shares.blood`: a run split with `--shard`, and put back with `--from-shards`.
+- `mutation/times.blood`: what the tests take at each mutant, for `mutants --estimate`.
+- `mutation/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command. `help.blood`: what
   `--help` says. `environment.blood`: the variables it reads.
-- `mutastic/progress.blood`: what a run says on stderr as it goes, and the live block.
-- `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
+- `mutation/progress.blood`: what a run says on stderr as it goes, and the live block.
+- `mutation/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
 - `mutastic/gate.blood`: a coding agent's task, held to the lines it changed.
 - `mutastic/init.blood`: the notes `init --agents` gives, the same words as every edition's.
-- `mutastic/config.blood`: `mutastic.yaml`. `callrules.blood`: the rules files it lists. `build.blood`: what
+- `mutation/config.blood`: `mutastic.yaml`. `callrules.blood`: the rules files it lists. `build.blood`: what
   `blood` is given, after `--` or from the file. `ci.blood`: SARIF, and what GitHub Actions is told.
-- `mutastic/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
+- `mutation/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
 - `vendor/syntax`: Blood's parser, copied, with its `priv` fields made `pub`. Don't edit it
   otherwise: copy a newer one.
 - `samples/expected`: what each command says. `sh scripts/samples.sh --update` writes it again;

@@ -1,0 +1,92 @@
+namespace mutation.times_tests
+
+// What an estimate says, from a record of what the tests take; and the calls an `output:` rule skips.
+
+const CODE: str = "namespace shop\n\npub fn price(n: u64) -> u64 {\n    audit.record(n + 1)\n    if n >= 10 { return n - 1 }\n    n\n}\n"
+
+priv fn ids(set: str) -> Vec<str> {
+    let none: Vec<str> = []
+    try { mutation.operators_of(set)? } catch { mutation.Failed { .. } => none }
+}
+priv fn found_by(operators: str) -> mutation.Found {
+    mutation.find([("shop.blood", CODE.clone())], ids(operators))
+}
+priv fn ids_of_set(set: str) -> str { mutation.ids_joined(ids(set)) }
+
+priv fn recorded() -> mutation.TestTimes {
+    let base: Set<str> = Set.new()
+    let costs: Map<str, u64> = Map.new()
+    for m in found_by("defaults").mutants { let _ = base.insert(m.id.clone()) }
+    for m in found_by("all").mutants { costs.insert(m.id.clone(), 700) }
+    mutation.TestTimes { kind: "run", at: "2026-11-22T14:03:00Z", operators: ids_of_set("defaults"), code: mutation.code_hash(found_by("all")), base, costs }
+}
+
+test "an estimate is of the mutants a set adds" {
+    let (few, all) = (found_by("defaults"), found_by("stronger"))
+    let more = all.mutants.len() - few.mutants.len()
+    assert more > 1
+    let t = recorded()
+    assert t.against(few, ids_of_set("defaults")) == "estimate: no more mutants than defaults, from the run of 22 Nov 2026 14:03 UTC"
+    assert t.against(all, ids_of_set("defaults")) == "estimate: $more more mutants than defaults, up to ${mutation.lasted(more * 700)} more of tests, from the run of 22 Nov 2026 14:03 UTC"
+    assert t.whole_set("all", all) == "estimate: all, ${all.mutants.len()} mutants, up to ${mutation.lasted(all.mutants.len() * 700)} of tests, from the run of 22 Nov 2026 14:03 UTC"
+}
+
+test "a skipped mutant costs nothing" {
+    let few = found_by("defaults")
+    for m in mut few.mutants { m.skipped = .Some("user: old") }
+    assert recorded().whole_set("defaults", few).contains("up to 0ms of tests")
+}
+
+test "a record of other code or operators gives no estimate" {
+    let all = found_by("stronger")
+    let t = recorded()
+    assert t.against(all, "mutastic/math") == "no estimate: the run of 22 Nov 2026 14:03 UTC was under defaults, not this project's 1 operator"
+    t.code = "other"
+    assert t.against(all, ids_of_set("defaults")) == "no estimate: the code has changed since the run of 22 Nov 2026 14:03 UTC"
+}
+
+test "a record is read back as it was written" {
+    let t = recorded()
+    let .Some(back) = mutation.times_in(t.lines()) else { assert false; return }
+    assert back.lines() == t.lines()
+    assert back.costs.len() == t.costs.len() && back.base.len() == t.base.len() && back.kind == "run"
+    assert mutation.times_in("") is .None
+    assert mutation.times_in(t.lines().replace("\t700", "\tx")) is .None
+    assert mutation.times_in(t.lines().replace("2026-11", "2026-13")) is .None
+}
+
+test "times are said as a person reads them" {
+    assert mutation.lasted(999) == "999ms"
+    assert mutation.lasted(1000) == "1.0s"
+    assert mutation.lasted(59_999) == "59.9s"
+    assert mutation.lasted(60_000) == "1m00s"
+    assert mutation.lasted(124_000) == "2m04s"
+}
+
+priv fn skipped_with(rules: str) -> Vec<str> {
+    let found = found_by("defaults")
+    let config = try { mutation.config_of(rules, "mutastic.yaml")? } catch { mutation.Failed { why, .. } => { return [why] } }
+    config.apply(mut found)
+    let out: Vec<str> = []
+    for m in found.mutants { if m.skipped is .Some(why) { out.push("${m.line} $why") } }
+    out
+}
+
+test "an output rule skips its calls and what's worked out in them" {
+    let said = skipped_with("rules:\n  - output: shop.audit.record\n    reason: the audit trail\n")
+    assert said.len() == 2
+    for s in said { assert s == "4 arid: only calls audit.record (the audit trail)" }
+    assert skipped_with("rules:\n  - output: shop.audit.*\n    reason: the audit trail\n").len() == 2
+    assert skipped_with("rules:\n  - output: shop.other.record\n    reason: x\n").len() == 0
+    assert skipped_with("rules:\n  - mutate: shop.price\n    arid: [mutastic:output]\n    reason: x\n  - output: audit.record\n    reason: y\n").len() == 0
+    assert skipped_with("rules:\n  - mutate: shop.price\n    arid: [mutastic:capacity]\n    reason: x\n  - output: audit.record\n    reason: y\n").len() == 2
+}
+
+test "an output rule names a call by its path or its end" {
+    assert mutation.names_output("shop.audit.record", "shop.audit.record")
+    assert mutation.names_output("shop.audit.record", "record")
+    assert !mutation.names_output("shop.audit.record", "audit.recorded")
+    assert !mutation.names_output("shop.audit.record", "log.record")
+    assert mutation.names_output("shop.audit.**", "audit.record")
+    assert !mutation.names_output("shop.audit.*", "price")
+}

@@ -1,0 +1,50 @@
+namespace mutation
+
+// Which operators a word chooses.
+
+/// Every set, as `--operators` names it.
+pub const SETS: [str; 4] = ["defaults", "stronger", "extended", "all"]
+
+priv fn set(name: str, rules: Vec<CallRule>) -> Vec<str> {
+    let out = DEFAULTS.to_vec()
+    if name != "defaults" { for o in STRONGER { out.push(o.clone()) } }
+    if name == "extended" || name == "all" { for o in EXTENDED { out.push(o.clone()) }; out.push(WIDER_RETURNS.clone()) }
+    for r in rules { if (r.tier == "defaults" || (r.tier == "stronger" && name != "defaults") || name == "extended" || name == "all") && !has(out, r.id) { out.push(r.id.clone()) } }
+    out
+}
+
+/// The operators `--operators` chooses: a set, a namespace or an id each, with `-` to leave one out.
+/// A list that only leaves some out leaves them out of the defaults.
+pub fn operators_of(given: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } { operators_from(given, "--operators", rules)? }
+
+/// The same, from a place an error can say.
+pub fn operators_from(given: str, from: str, rules: Vec<CallRule> = []) -> Vec<str> fails { Failed } {
+    let every = set("all", rules)
+    let words = given.split(",").map { x => x.trim().clone() }
+    let out: Vec<str> = if (words.all { x => x.starts_with("-") }) { set("defaults", rules) } else { [] }
+    for word in words {
+        let leaves = word.starts_with("-")
+        let name = if leaves { word[1..].clone() } else { word.clone() }
+        let meant = if has(SETS, name) { set(name, rules) } else { every.filter { o => brand.operator(o) == name || (!name.contains("/") && brand.operator(o).starts_with("$name/")) } }
+        if meant.len() == 0 { fail Failed { code: "config", why: no_operator(from, if name == "" { "\"\"" } else { name }, rules) } }
+        if leaves { out = out.filter { o => !has(meant, o) } }
+        else { for m in meant { if !has(out, m) { out.push(m.clone()) } } }
+    }
+    out
+}
+
+/// What takes an operator, for a word that names none.
+priv fn no_operator(from: str, name: str, rules: Vec<CallRule>) -> str {
+    let ids = set("all", rules).filter({ o => o != WIDER_RETURNS }).map { o => brand.operator(o) }
+    let spaces: Vec<str> = []
+    for o in ids { let s = o.split("/")[0].clone(); if !has(spaces, s) { spaces.push(s) } }
+    spaces.sort()
+    let names = SETS.to_vec()
+    for s in spaces { names.push(s.clone()) }
+    for o in ids { names.push(o.clone()) }
+    let near = match closest(name, names) { .Some(x) => " There's one called $x.", .None => "" }
+    "$from: $name isn't an operator ${brand.NAME} has.$near\nIt takes a set (${either(SETS)}), a namespace (${either(spaces)}) or an operator's id. To see each id:\n  ${brand.COMMAND} mutants --operators=all"
+}
+
+/// `full, agent or jsonl`.
+pub fn either(of: [str]) -> str { "${std.text.join(of[..of.len() - 1].to_vec(), ", ")} or ${of[of.len() - 1]}" }

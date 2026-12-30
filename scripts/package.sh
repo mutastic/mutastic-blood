@@ -4,7 +4,7 @@
 # the binary, Blood's from the release of it on the PATH. Build it first: just build.
 set -eu
 cd "$(dirname "$0")/.."
-version=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' mutastic/report.blood)
+version=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' mutation/report.blood)
 case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) system=linux-x86_64 ;;
     Darwin-arm64) system=macos-arm64 ;;

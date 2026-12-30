@@ -335,7 +335,7 @@ priv fn answer(program: str, args: Vec<str>, dir: str) -> Option<str> needs { st
     if verb == "load" { return .Some("ok: load\n") }
     let m = Machine {}
     for at in members(dir)? {
-        let (code, tests) = mutastic.sources("$dir/$at")?
+        let (code, tests) = mutation.sources("$dir/$at")?
         for paths in [code, tests] { for path in paths { m.read("$at$path", std.sys.Fs.read_text("$dir/$at$path")?) } }
     }
     if verb == "test" { return .Some(m.test_run(args, dir)?) }

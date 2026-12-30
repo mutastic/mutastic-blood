@@ -1,0 +1,341 @@
+namespace mutation
+
+/// One of mutastic's own rules for code a test could check but shouldn't have to: its id, as the
+/// editions' contract has it, what it judges and skips, the reasons a mutant it skips shows, and a
+/// line of Blood it skips a mutant of. An id never changes once shipped.
+@derive(Eq, std.Show)
+pub struct AridRule { id: str, scope: str, description: str, reasons: Vec<str>, example: str }
+
+const HASH: str = "arid: `Hash.hash` may give any value consistent with `Eq`"
+const CAPACITY: str = "arid: only sizes a collection's first allocation"
+pub const OUTPUT: str = "arid: only writes output"
+const FEEDS_LOG: str = "arid: only feeds a log line"
+const GUARDS_OUTPUT: str = "arid: only decides whether output is written"
+const CALLS_OUTPUT: str = "arid: only calls a function that only writes output"
+const FEEDS_OUTPUT: str = "arid: only feeds a function that only writes output"
+const WAIT_TIME: str = "arid: only sets how long to wait"
+const ONLY_WAITS: str = "arid: only waits"
+const MESSAGE: str = "arid: only an error's message"
+
+/// The rules this edition has. `docs/arid.md` says why it lacks the others'.
+pub fn arid_rules() -> Vec<AridRule> {
+    [
+        AridRule {
+            id: "${brand.OPERATORS}:debug-representations", scope: "method", reasons: [HASH],
+            description: "An `impl std.Hash`. A `std.Show` stays counted: its text is for people, and `\"$$x\"` writes it.",
+            example: "impl std.Hash for Order { fn hash(v: Order) -> u64 { v.id * 31 } }",
+        },
+        AridRule {
+            id: "${brand.OPERATORS}:output", scope: "site",
+            reasons: [OUTPUT, FEEDS_LOG, GUARDS_OUTPUT, "arid: only calls <call> (<reason>)", CALLS_OUTPUT, FEEDS_OUTPUT],
+            description: "Code that only writes output: a log line, or text printed to the console, and a value worked out for nothing else.",
+            example: "std.Log.info(\"saved $$id\")",
+        },
+        AridRule {
+            id: "${brand.OPERATORS}:messages", scope: "site", reasons: [MESSAGE],
+            description: "The text of an error's message.",
+            example: "if id == 0 { fail Refused { why: \"no such order\" } }",
+        },
+        AridRule {
+            id: "${brand.OPERATORS}:capacity", scope: "site", reasons: [CAPACITY],
+            description: "The room a collection or a buffer starts with or makes.",
+            example: "let names = Vec.with_capacity<str>(id * 2)",
+        },
+        AridRule {
+            id: "${brand.OPERATORS}:wait-times", scope: "site", reasons: [WAIT_TIME],
+            description: "How long a sleep waits, where the time goes only into the sleep. A timeout's, a deadline's or a backoff's stays counted.",
+            example: "std.sys.Clock.sleep(std.time.Duration.from_millis(id * 100))",
+        },
+        AridRule {
+            id: "${brand.OPERATORS}:waits", scope: "site", reasons: [ONLY_WAITS],
+            description: "A sleep removed: `std.sys.Clock.sleep`.",
+            example: "std.sys.Clock.sleep(pause)",
+        },
+    ]
+}
+
+/// `mutastic:output`'s own name, its section on the page of every rule.
+pub fn AridRule.anchor(r: AridRule) -> str { r.id[brand.OPERATORS.len() + 1..].clone() }
+pub fn AridRule.url(r: AridRule) -> str { "${brand.SITE}/reference/arid/#${r.anchor()}" }
+
+/// What `mutastic.yaml` needs for the rule's mutants to run in one function.
+pub fn AridRule.bring_back(r: AridRule, path: str) -> str {
+    "rules:\n  - mutate: $path\n    arid: [${r.id}]\n    reason: <why a test should check it>\n"
+}
+
+/// The rule that gives a reason, if one of mutastic's own does.
+pub fn arid_rule(reason: str) -> Option<AridRule> {
+    if !reason.starts_with("arid: ") { return .None }
+    let called = reason.starts_with("arid: only calls ") && reason.ends_with(")") && reason.contains(" (")
+    for r in arid_rules() {
+        if r.reasons.contains(reason) || (called && r.id == "${brand.OPERATORS}:output") { return .Some(r.clone()) }
+    }
+    .None
+}
+
+/// Whether a call by this name only tells someone something. What `std.sys.Stdio.write_out` writes is
+/// a program's result, which a test reads with a `Stdio` of its own, so it stays counted.
+priv fn writes_output(callee: str) -> bool {
+    if callee == "dbg" || callee == "std.dbg" || callee.starts_with("log.") { return true }
+    if callee.starts_with("std.Log.") { return !has(["std.Log.enabled", "std.Log.span", "std.Log.span_at", "std.Log.begin_span"], callee) }
+    has(["std.sys.Stdio.eprintln", "Stdio.eprintln", "std.os.print", "std.os.eprint"], callee)
+}
+
+priv fn waits(callee: str) -> bool { callee == "sleep" || callee == "Clock.sleep" || callee.ends_with(".Clock.sleep") }
+
+/// The call as written before its `(`, when it's a plain path: `std.Log.info`, `order.note`.
+priv fn called(c: Code, e: blood.SurfaceExprId) -> str {
+    let Some(name) = name_of(c, e) else { return "" }
+    let said = c.text[c.span(e).lo..name.hi]
+    for i in 0..said.len() { if !blood.lex_word_byte(said.byte(i)) && said.byte(i) != '.' { return "" } }
+    said.clone()
+}
+
+/// A call's own arguments: what it's called on, `order` in `order.note()`, is in its path.
+priv fn arguments(c: Code, e: blood.SurfaceExprId) -> Vec<blood.SurfaceExprId> {
+    match c.kind(e) {
+        .Call { args, .. } | .DotCall { args, .. } => [a.value for a in args]
+        _ => []
+    }
+}
+
+/// Methods of std's that only work out a value.
+priv fn reads(method: str) -> bool {
+    for start in ["to_", "as_", "saturating_", "wrapping_", "is_", "from_"] { if method.starts_with(start) { return true } }
+    has(["abs", "pow", "min", "max", "clamp", "len", "clone", "count", "round", "floor", "ceil", "sqrt", "trim"], method)
+}
+
+/// Whether working a value out does nothing else: no call but std's that only read, and no write.
+priv fn pure(c: Code, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Lit { .. } | .Path { .. } | .ImplicitVariant { .. } => true
+        .Field { base, .. } => pure(c, base)
+        .Unary { operand, .. } => pure(c, operand)
+        .Binary { .. } | .List { .. } | .Tuple { .. } | .Construct { .. } => children(c, e).all { x => pure(c, x) }
+        .Format { parts, .. } => parts.all { p => match p { .Hole { expr } => pure(c, expr), .Text { .. } => true } }
+        .DotCall { member, recv, args, .. } => {
+            if !(args.all { a => pure(c, a.value) }) { return false }
+            let said = called(c, e)
+            if said.starts_with("std.log.Field.") || said.starts_with("std.time.Duration.") { return true }
+            reads(member) && c.facts.functions.lookup(member) is .None && pure(c, recv)
+        }
+        .Call { callee, args, .. } => {
+            if !(args.all { a => pure(c, a.value) }) { return false }
+            // A log field: `.Uint("id", id)`.
+            if c.kind(callee) is .ImplicitVariant { .. } { return true }
+            let said = called(c, e)
+            said.starts_with("std.log.Field.") || said.starts_with("std.time.Duration.")
+        }
+        _ => false
+    }
+}
+
+/// The function a call is in: its first parameter, and that one's type.
+struct Within { first: str = "", ty: str = "" }
+
+priv fn within(c: Code, params: Vec<blood.SurfaceParam>) -> Within {
+    if params.len() == 0 { return Within {} }
+    Within { first: params[0].name.clone(), ty: c.type_said(params[0].ty) }
+}
+
+/// Whether it's a call that only writes output, with values that do nothing else: a logger's, a
+/// print, one `mutastic.yaml`'s `output:` names, or one of the package's own functions like that.
+priv fn only_output(c: Code, at: Within, e: blood.SurfaceExprId) -> bool {
+    let said = called(c, e)
+    if said == "" || !(arguments(c, e).all { x => pure(c, x) }) { return false }
+    writes_output(said) || (c.facts.output_calls.any { t => names_output(t, said) }) || calls_output(c, at, said)
+}
+
+/// Whether a path names functions of the package's that all only write output: any of that name
+/// might be the one it calls.
+priv fn calls_output(c: Code, at: Within, said: str) -> bool {
+    let parts = said.split(".")
+    let last = parts[parts.len() - 1]
+    if parts.len() == 2 && parts[0] == at.first { return c.facts.output.contains("${at.ty}.$last") && c.facts.output.contains(last) }
+    // `Order.note(order)`, written on a type, whose name starts with a capital.
+    if parts.len() == 2 && parts[0].len() > 0 && parts[0].byte(0) >= 'A' && parts[0].byte(0) <= 'Z' { return c.facts.output.contains(said) && c.facts.output.contains(last) }
+    if parts.len() > 1 && !c.facts.roots.contains(parts[0]) { return false }
+    c.facts.output.contains(last)
+}
+
+/// Whether each statement of a block only writes output, or works out a value for it, and one writes.
+priv fn block_only_output(c: Code, at: Within, block: blood.SurfaceExprId) -> bool {
+    let writes = false
+    for s in statements(c, block) {
+        let e = past_propagate(c, s.node)
+        if s.binds {
+            let .Let { value, .. } = c.kind(e) else { return false }
+            if !pure(c, value) { return false }
+            continue
+        }
+        let fine = match c.kind(e) {
+            .If { cond, then_branch, else_branch } => pure(c, cond) && block_only_output(c, at, then_branch) && (match else_branch {
+                .Some(x) => if c.kind(x) is .Block { .. } { block_only_output(c, at, x) } else { false }
+                .None => true
+            })
+            _ => only_output(c, at, e)
+        }
+        if !fine { return false }
+        writes = true
+    }
+    writes
+}
+
+priv fn past_propagate(c: Code, e: blood.SurfaceExprId) -> blood.SurfaceExprId {
+    let x = e
+    while c.kind(x) is .Propagate { operand } { x = operand }
+    x
+}
+
+/// Finds the package's functions that only write output, by the last part of their names, and with
+/// their type for one written on a type. Each time round finds those that call the ones before.
+priv fn find_output(codes: Vec<(str, Code)>, mut facts: Facts) {
+    // A trait's or a service's own: a call may go to any of them.
+    let elsewhere: Set<str> = Set.new()
+    for each in codes {
+        let c = each.1
+        for m in c.tree.members { let _ = elsewhere.insert(last_part(c.of(span_of(m.name_span)))) }
+    }
+    loop {
+        let (yes, no): (Set<str>, Set<str>) = (Set.new(), Set.new())
+        for each in codes {
+            let c = Code { facts: facts.clone(), ..each.1.clone() }
+            for item in c.tree.items {
+                let .Fn { params, ret, fails_row, body, .. } = item.kind else { continue }
+                let name = c.of(span_of(item.name_span))
+                let plainly = ret is .None && fails_row is .None && !(params.any { p => p.binder is blood.Binder.Mut { .. } })
+                if plainly && !elsewhere.contains(last_part(name)) && block_only_output(c, within(c, params), body) {
+                    let _ = yes.insert(name.clone())
+                    let _ = yes.insert(last_part(name))
+                } else { let _ = no.insert(last_part(name)) }
+            }
+        }
+        let now: Set<str> = Set.new()
+        for x in yes.items_view() { if !no.contains(last_part(x)) { let _ = now.insert(x.clone()) } }
+        let grew = now.len() > facts.output.len()
+        facts.output = now
+        if !grew { return }
+    }
+}
+
+priv fn last_part(name: str) -> str { let parts = name.split("."); parts[parts.len() - 1].clone() }
+
+/// The operators that change a value worked out, or given.
+const ON_VALUES: [str; 8] = [
+    "mutastic/math", "mutastic/other-arithmetic", "mutastic/arithmetic-replacement", "mutastic/keep-operand",
+    "mutastic/remove-negation", "mutastic/bitwise", "mutastic/constant-value", "mutastic/string-constant",
+]
+
+/// Marks what's in `over` as skipped, unless it already is.
+fn Walk.skip(mut w: Walk, over: Span, why: str, operators: [str] = []) {
+    for i in 0..w.sites.len() {
+        let at = w.sites[i].range
+        if w.sites[i].skipped is .Some(_) || at.lo < over.lo || at.hi > over.hi { continue }
+        if operators.len() == 0 || has(operators, w.sites[i].operator) { w.sites[i].skipped = .Some(why.clone()) }
+    }
+}
+
+/// Skips the mutants of one function that only change what's written for people, or how long it waits.
+priv fn skip_arid(c: Code, mut w: Walk, params: Vec<blood.SurfaceParam>, body: blood.SurfaceExprId) {
+    if w.sites.len() == 0 { return }
+    let at = within(c, params)
+    // Emptying a function that only writes output does what removing each of its statements does.
+    if w.returns == "" && block_only_output(c, at, body) { w.skip(c.span(body), OUTPUT, ["mutastic/replace-body", "mutastic/null-parameter", "mutastic/default-parameter"]) }
+    // Where a value given to a name may be read and still only feed output.
+    let printed: Vec<Span> = []
+    arid_under(c, mut w, at, body, false, mut printed)
+    if printed.len() > 0 { feeds_skipped(c, mut w, body, body, printed) }
+}
+
+priv fn arid_under(c: Code, mut w: Walk, at: Within, e: blood.SurfaceExprId, in_closure: bool, mut printed: Vec<Span>) {
+    if c.kind(e) is .Block { .. } {
+        for s in statements(c, e) { if !s.binds { arid_statement(c, mut w, at, s, in_closure, mut printed) } }
+    }
+    if c.kind(e) is .If { cond, then_branch, else_branch } && else_branch is .None {
+        let check = c.said(cond)
+        let level = check.starts_with("std.Log.enabled(") || check.starts_with("!std.Log.enabled(")
+        if level && block_only_output(c, at, then_branch) { w.skip(c.span(cond), GUARDS_OUTPUT) }
+    }
+    for x in children(c, e) { arid_under(c, mut w, at, x, in_closure || c.kind(e) is .Closure { .. }, mut printed) }
+}
+
+priv fn arid_statement(c: Code, mut w: Walk, at: Within, s: Statement, in_closure: bool, mut printed: Vec<Span>) {
+    let e = past_propagate(c, s.node)
+    if c.kind(e) is .LetPat { value, .. } { e = past_propagate(c, value) }
+    let said = called(c, e)
+    if said == "" { return }
+    if !only_output(c, at, e) { return }
+    if calls_output(c, at, said) {
+        for x in arguments(c, e) { w.skip(c.span(x), FEEDS_OUTPUT) }
+        w.skip(s.span, CALLS_OUTPUT)
+    }
+    if !in_closure { printed.push(s.span) }
+}
+
+/// Skips changes to a value a `let` gives a name that only output reads.
+priv fn feeds_skipped(c: Code, mut w: Walk, whole: blood.SurfaceExprId, e: blood.SurfaceExprId, printed: Vec<Span>) {
+    if c.kind(e) is .Let { name, value, .. } && !name.contains("#") && pure(c, value) {
+        let (all, own) = (c.span(whole), c.span(e).lo)
+        let reads: u64 = 0
+        let only = true
+        for i in all.lo..all.hi - name.len() {
+            if !c.text.is_char_boundary(i) || !c.text[i..].starts_with(name) || blood.lex_word_byte(c.text.byte(i + name.len())) || (i > 0 && blood.lex_word_byte(c.text.byte(i - 1))) { continue }
+            if i > own && i < c.span(value).lo && reads == 0 && !(printed.any { p => p.lo <= i && i < p.hi }) { continue }
+            if (printed.any { p => p.lo <= i && i < p.hi }) { reads += 1 } else { only = false }
+        }
+        if only && reads > 0 { w.skip(c.span(value), FEEDS_LOG, ON_VALUES) }
+    }
+    for x in children(c, e) { feeds_skipped(c, mut w, whole, x, printed) }
+}
+
+/// How the mutants the arid rules skip fared when run anyway. One an assertion catches means a test
+/// checks what the code does, so a rule may hide a contract; one a trap catches only means it's used.
+@derive(Eq, std.Show)
+pub struct Audit {
+    ran: u64, caught: u64 = 0, by_assertion: u64 = 0, missed: u64 = 0, uncovered: u64 = 0
+    /// The functions of the catches by an assertion, and the rule that runs each one's mutants.
+    checked_in: Vec<str> = [], back: Vec<str> = []
+}
+
+pub fn audit_of(run: Run) -> Option<Audit> {
+    if run.audited.len() == 0 { return .None }
+    let out = Audit { ran: run.audited.len() }
+    for r in run.audited {
+        if r.status is .Survived { out.missed += 1 }
+        if r.status is .NoCoverage { out.uncovered += 1 }
+        if !r.status.detected() { continue }
+        out.caught += 1
+        if !r.by_assertion { continue }
+        out.by_assertion += 1
+        let path = run.found.function_of(r.mutant).path.clone()
+        if !out.checked_in.contains("$path()") { out.checked_in.push("$path()") }
+        let .Some(rule) = arid_rule(run.found.mutants[r.mutant].skipped ?? "") else { continue }
+        let text = rule.bring_back(path)[7..].clone()
+        if !out.back.contains(text) { out.back.push(text) }
+    }
+    .Some(out)
+}
+
+/// What to put in `mutastic.yaml` to run those a test checks, in the first three functions.
+pub fn Audit.rules(a: Audit) -> Vec<str> {
+    if a.back.len() == 0 { return [] }
+    let out = ["rules:"]
+    for i in 0..std.num.min(3, a.back.len()) { for line in a.back[i].lines() { out.push(line.clone()) } }
+    out
+}
+
+pub fn Audit.summary(a: Audit) -> str {
+    let counts = "${a.ran} ran anyway: ${a.caught} caught (${a.by_assertion} by an assertion), ${a.missed} missed, ${a.uncovered} not covered"
+    let n = a.checked_in.len()
+    if n == 0 { return counts }
+    "$counts; checked in ${std.text.join(a.checked_in.slice(0, std.num.min(3, n)), ", ")}${if n > 3 { " and ${n - 3} more" } else { "" }}"
+}
+
+pub fn Audit.event(a: Audit) -> std.json.Value {
+    let o = std.json.object()
+    for each in [("ran", a.ran), ("caught", a.caught), ("caughtByAssertion", a.by_assertion), ("missed", a.missed), ("notCovered", a.uncovered)] { o.push(each.0, count(each.1)) }
+    o.push("checkedIn", words_of(a.checked_in))
+    let rules = a.rules()
+    if rules.len() > 0 { o.push("bringBack", told("${std.text.join(rules, "\n")}\n")) }
+    o.finish()
+}

@@ -3,13 +3,13 @@ namespace mutastic.gate_tests
 // What the gate says of a task, from its state alone. The commands, with git and the tests run, are
 // in scripts/samples.sh.
 
-priv fn written(name: str, body: str) -> mutastic.Written { mutastic.Written { name: name.clone(), body: body.clone(), skipped: false } }
+priv fn written(name: str, body: str) -> mutation.Written { mutation.Written { name: name.clone(), body: body.clone(), skipped: false } }
 priv fn started() -> mutastic.Task {
     mutastic.Task { base: "0123abcd", ignored: ["m0000000a"], baselined: ["m0000000b"], excluded: ["shop.tests.slow"], tests: [written("shop.tests.one", "1"), written("shop.tests.two", "2")] }
 }
 
 /// What holds a task whatever its mutants say, or nothing.
-priv fn over(t: mutastic.Task, ignored: [str], baselined: [str], excluded: [str], now: Vec<mutastic.Written>) -> str {
+priv fn over(t: mutastic.Task, ignored: [str], baselined: [str], excluded: [str], now: Vec<mutation.Written>) -> str {
     match mutastic.overstepped(t, ignored, baselined, excluded, now, "0") { .Some(a) => { assert !a.passes; a.text.clone() }, .None => "" }
 }
 
@@ -30,7 +30,7 @@ test "a decision that's a person's holds the task that made it" {
 test "taking a test away, or skipping it, holds the task" {
     let t = started()
     assert over(t, [], [], [], [written("shop.tests.one", "1")]).contains("fewer tests run than when the task started (2, 0 skipped; now 1, 0 skipped)")
-    let skipped = mutastic.Written { name: "shop.tests.two", body: "2", skipped: true }
+    let skipped = mutation.Written { name: "shop.tests.two", body: "2", skipped: true }
     assert over(t, [], [], [], [written("shop.tests.one", "1"), skipped.clone()]).contains("(2, 0 skipped; now 1, 1 skipped)")
     // One more running doesn't make up for one skipped.
     assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.three", "3"), skipped]).contains("(2, 0 skipped; now 2, 1 skipped)")
@@ -102,21 +102,21 @@ test "a test there when the task started is told from a new one" {
 }
 
 test "a test is read with its body, whatever its layout" {
-    let a = mutastic.tests_in("namespace shop.tests\n\n@skip(\"slow\")\ntest \"one, two\" { assert 1 == 1 }\n\nfn helper() { }\ntest \"seeded\" (seed: u64) { assert seed < 8 }\n") ?? []
+    let a = mutation.tests_in("namespace shop.tests\n\n@skip(\"slow\")\ntest \"one, two\" { assert 1 == 1 }\n\nfn helper() { }\ntest \"seeded\" (seed: u64) { assert seed < 8 }\n") ?? []
     assert a.map { t => t.name.clone() } == ["shop.tests.one, two", "shop.tests.seeded"]
     assert a.map { t => t.skipped } == [true, false]
-    let b = mutastic.tests_in("namespace shop.tests\ntest \"other\" {\n    assert 1 == 1\n}\ntest \"changed\" { assert 1 == 2 }\n") ?? []
+    let b = mutation.tests_in("namespace shop.tests\ntest \"other\" {\n    assert 1 == 1\n}\ntest \"changed\" { assert 1 == 2 }\n") ?? []
     assert b[0].body == a[0].body && b[1].body != a[0].body
-    assert mutastic.tests_in("test {{{") is .None
+    assert mutation.tests_in("test {{{") is .None
 }
 
 test "the gate has operators of its own in mutastic.yaml" {
-    let c = mutastic.config_of("operators:\n  - defaults\ngate:\n  operators:\n    - stronger\n    - -boundary\n", "mutastic.yaml")?
+    let c = mutation.config_of("operators:\n  - defaults\ngate:\n  operators:\n    - stronger\n    - -boundary\n", "mutastic.yaml")?
     assert c.operators == ["defaults"] && c.gate_operators == ["stronger", "-boundary"]
     assert c.gate_operators_from == ["mutastic.yaml line 5", "mutastic.yaml line 6"]
-    assert mutastic.Config {}.over(c).gate_operators == c.gate_operators
+    assert mutation.Config {}.over(c).gate_operators == c.gate_operators
     for bad in ["gate:\n  - stronger\n", "gate:\n  tries: 3\n", "gate:\n  operators:\n  operators:\n"] {
-        let why = try { let _ = mutastic.config_of(bad, "mutastic.yaml")?; "" } catch { mutastic.Failed { why, .. } => why }
+        let why = try { let _ = mutation.config_of(bad, "mutastic.yaml")?; "" } catch { mutation.Failed { why, .. } => why }
         assert why.contains("gate: takes operators:, a list under it")
     }
 }
@@ -125,7 +125,7 @@ test "gate is two words" {
     assert mutastic.read_line(["gate", "check", "shop", "--tries=2"])?.command == "gate check"
     assert mutastic.read_line(["gate", "check", "shop", "--tries=2"])?.dir == "shop"
     for wrong in [("gate", "unknown-command"), ("gate opn", "unknown-command"), ("gate --hook=claude", "unknown-command"), ("gate open --since=main", "option-not-taken"), ("gate close --tries=2", "option-not-taken")] {
-        let code = try { let _ = mutastic.read_line(wrong.0.split(" "))?; "" } catch { mutastic.Failed { code, .. } => code }
+        let code = try { let _ = mutastic.read_line(wrong.0.split(" "))?; "" } catch { mutation.Failed { code, .. } => code }
         assert code == wrong.1
     }
 }

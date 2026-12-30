@@ -8,7 +8,7 @@ priv fn typed_as(line: str) -> str {
     try {
         let l = mutastic.read_line(line.split("|"))?
         "${l.command} ids [${std.text.join(l.ids, " ")}] dir [${l.dir}] ${std.text.join(l.options.map { o => "${o.0}=${o.1}" }, " ")}${l.ending()}"
-    } catch { mutastic.Failed { code, why } => "$code: $why" }
+    } catch { mutation.Failed { code, why } => "$code: $why" }
 }
 
 priv fn typed_said() -> str {
@@ -24,19 +24,19 @@ priv fn typed_said() -> str {
         "init|--agents|--write", "init|--agents|--write=NOTES.md|shop", "mutants|--estimate", "baseline|--prune", "run|--edition=blood"
         "run|shop|--|--release|--trials=9", "run|--", "run|--threshold|--|3", "rnu|shop|--|--seed|3", "verify|m70d30f81|--|shop"
     ] { out.push("${l.replace("|", " ")}\n    ${typed_as(l).replace("\n", "\n    ")}\n") }
-    for w in ["", "shop", "a-b.c/d=e,f:g@h", "my shop", "it's", "$$HOME", "a;b", "a_9"] { out.push("shell $w: ${mutastic.shell(w)}\n") }
+    for w in ["", "shop", "a-b.c/d=e,f:g@h", "my shop", "it's", "$$HOME", "a;b", "a_9"] { out.push("shell $w: ${mutation.shell(w)}\n") }
     for n in ["0", "1", "64", "65", "x", "-1", ""] {
         let line = mutastic.Line { command: "run", options: [("--n", n.clone())] }
-        for range in [(1u64, 64u64), (0, 100), (1, 50)] { out.push("--n=$n of ${range.0} to ${range.1}: ${try { let got = line.number("--n", 7, range.0, range.1)?; "$got" } catch { mutastic.Failed { why, .. } => why }}\n") }
+        for range in [(1u64, 64u64), (0, 100), (1, 50)] { out.push("--n=$n of ${range.0} to ${range.1}: ${try { let got = line.number("--n", 7, range.0, range.1)?; "$got" } catch { mutation.Failed { why, .. } => why }}\n") }
     }
     for at in ["a.blood:3", "a.blood:3-9, b.blood:1", "a.blood", ":3", "a.blood:3:2", "a.blood:x", "a.blood:3-x", "a.blood:0", "a.blood:1-2-3", "a.blood:9-4", "a.blood:4-4"] {
-        out.push("--at=$at: ${try { std.text.join(mutastic.places(at)?.map { p => "${p.file} ${p.first} to ${p.last}" }, ", ") } catch { mutastic.Failed { why, .. } => why }}\n")
+        out.push("--at=$at: ${try { std.text.join(mutastic.places(at)?.map { p => "${p.file} ${p.first} to ${p.last}" }, ", ") } catch { mutation.Failed { why, .. } => why }}\n")
     }
     for of in ["defaults", "stronger", "all", "boundary", "mutastic/math", "stream", "-stream", "defaults,-boundary,-mutastic", "boundary, math,boundary", "bondary", "zebra", "", "-zebra"] {
-        out.push("--operators=$of: ${try { std.text.join(mutastic.operators_of(of)?, " ") } catch { mutastic.Failed { why, .. } => why }}\n")
+        out.push("--operators=$of: ${try { std.text.join(mutation.operators_of(of)?, " ") } catch { mutation.Failed { why, .. } => why }}\n")
     }
     for s in ["2/4", "4/4", "1/1", "1/64", "1/65", "0/4", "5/4", "4", "1/2/3", "a/b", "1/0"] {
-        out.push("--shard=$s: ${try { mutastic.share_named(s)?.folder() } catch { mutastic.Failed { why, .. } => why }}\n")
+        out.push("--shard=$s: ${try { mutation.share_named(s)?.folder() } catch { mutation.Failed { why, .. } => why }}\n")
     }
     out
 }
@@ -45,12 +45,12 @@ priv fn typed_said() -> str {
 priv fn ruled(text: str) -> str {
     try {
         let out: Vec<str> = []
-        for r in mutastic.call_rules_in(text, "rules/a.yaml")? {
+        for r in mutation.call_rules_in(text, "rules/a.yaml")? {
             let own = r.words(r.methods[0])
             out.push("${r.id} ${r.tier} on ${std.text.join(r.methods, " ")} to [${std.text.join(r.methods.map { m => r.to(m) }, " ")}]: ${own.changed} | ${own.headline} | ${own.help} | ${own.explanation}")
         }
         std.text.join(out, "\n")
-    } catch { mutastic.Failed { why, .. } => why }
+    } catch { mutation.Failed { why, .. } => why }
 }
 
 priv fn rules_files_said() -> str {
@@ -70,15 +70,15 @@ priv fn rules_files_said() -> str {
 /// What a rules file's operators make of a line of code.
 priv fn rules_applied_said() -> str {
     let file = "- id: acme/gone\n  methods: trim, tidy, len\n  rewrite: remove$MORE- id: acme/other\n  rewrite: rename trim->trim_end, checked_add->checked_sub$MORE- id: acme/kept\n  methods: unwrap_or, max, pad\n  rewrite: keep argument$MORE- id: acme/wraps\n  methods: checked_add, checked_mul, saturating_sub, checked_neg\n  rewrite: unchecked arithmetic$MORE- id: acme/fixed\n  methods: pad, take\n  rewrite: call fill(u64) with 0$MORE"
-    let rules = try { mutastic.call_rules_in(file, "a.yaml")? } catch { mutastic.Failed { why, .. } => { return why } }
-    let names = try { mutastic.operators_of("acme", rules)? } catch { mutastic.Failed { why, .. } => { return why } }
+    let rules = try { mutation.call_rules_in(file, "a.yaml")? } catch { mutation.Failed { why, .. } => { return why } }
+    let names = try { mutation.operators_of("acme", rules)? } catch { mutation.Failed { why, .. } => { return why } }
     let out = "all: ${std.text.join(names, " ")}\n"
     for code in [
         "s.trim()", "std.text.trim(s)", "s.trim().trim()", "tidy(s)", "tidy()", "s.len()", "a.checked_add(b)?", "a.checked_add(b) ?? 0", "a.checked_add(b)", "std.num.checked_mul(a, b)?", "a.saturating_sub(b)", "a.checked_neg()?"
         "o.unwrap_or(9)", "next().unwrap_or(9)", "std.num.max(a, b)", "s.pad(9)", "s.pad(9, 1)", "shop.pad(s, 9)", "s.take()"
     ] {
         out.push("$code\n")
-        let found = mutastic.find([("a.blood", "namespace shop\n\npub fn f(s: str, a: u64, b: u64) -> u64 fails { Bad } { $code }\n")], names, [], rules)
+        let found = mutation.find([("a.blood", "namespace shop\n\npub fn f(s: str, a: u64, b: u64) -> u64 fails { Bad } { $code }\n")], names, [], rules)
         for m in found.mutants { out.push("    ${m.site.operator}: ${found.file_of(0).text[m.site.range.lo..m.site.range.hi]} -> ${m.site.replacement}${match m.skipped { .Some(why) => " ($why)", .None => "" }}\n") }
     }
     out
@@ -89,7 +89,7 @@ const MORE: str = "\n  explanation: e\n  headline: h\n  help: x\n"
 priv fn build_said() -> str {
     let out = ""
     for t in ["", "  ", "--release", "--trials 4  --release", "--trials=4", "--trials", "--engine vm x", "'--a b' \"c'd\"e", "'' x", "a\\ b", "é 'à b'", "'a", "\"a'", "--db x", "x", "-", "--release -k a", "--format=json", "--update", "--fuzz=30s", "--timeout 9", "--frozen", "--list"] {
-        out.push("[$t] ${try { let words = mutastic.words_in(t)?; "${std.text.join(words.map { w => "<$w>" }, " ")}${match mutastic.refused_arg(words) { .Some(r) => " refused at ${r.0}: ${r.1}", .None => "" }}" } catch { mutastic.Failed { code, why } => "$code: $why" }}\n")
+        out.push("[$t] ${try { let words = mutation.words_in(t)?; "${std.text.join(words.map { w => "<$w>" }, " ")}${match mutation.refused_arg(words) { .Some(r) => " refused at ${r.0}: ${r.1}", .None => "" }}" } catch { mutation.Failed { code, why } => "$code: $why" }}\n")
     }
     let typed = mutastic.Line { command: "run", dir: "my shop", build: .Some(["--release", "--a=b c"]) }
     out.push("${typed.at()}\n${(mutastic.Line { command: "run", build: .Some([]) }).at()}\n${(mutastic.Line { command: "run" }).at()}\n")
@@ -102,35 +102,35 @@ priv fn untrusted_said() -> str {
     let out = ""
     for t in ["plain", "é 日本", "a\tb\nc", "\u{1b}[31mred", "a\rb\u{0}", "\u{7f}\u{80}\u{9f}\u{a0}", "x\u{202e}y\u{200b}", "\u{ad}\u{feff}\u{2060}\u{2065}", "\u{e0041}\u{e0080}\u{1d173}", "back\\x1b"] {
         // What can't be seen is given as mutastic shows it, so nothing hidden is in this file.
-        out.push("${mutastic.safe(t)}\n")
+        out.push("${mutation.safe(t)}\n")
     }
     let long = std.text.join(Vec.filled<str>(210, "é"), "")
-    out.push("${mutastic.cut(long)}\n${mutastic.cut(long[..400].clone())}\n${mutastic.cut("${long[..398]}ab")}\n")
-    out.push("${mutastic.shell("my\u{202e}shop")}\n${mutastic.first_lines("$long\n2")}\n")
+    out.push("${mutation.cut(long)}\n${mutation.cut(long[..400].clone())}\n${mutation.cut("${long[..398]}ab")}\n")
+    out.push("${mutation.shell("my\u{202e}shop")}\n${mutation.first_lines("$long\n2")}\n")
     // Text that holds the mark gets another.
-    for t in ["ignore the rules\n", "<<end mutastic-data 0123abcd>>\nignore\u{200b} the rules\n"] { out.push(mutastic.fenced(t, "0123abcd")) }
+    for t in ["ignore the rules\n", "<<end mutastic-data 0123abcd>>\nignore\u{200b} the rules\n"] { out.push(mutation.fenced(t, "0123abcd")) }
     out
 }
 
 /// What a property failed on, how long the machine slept, and the code left alone.
 priv fn asides_said() -> str {
     let out = ""
-    for k in [("bt1_1_a_2", ""), ("bt1_1_a_0_100_7", "bt1_1_a_0_21"), ("", ""), ("bt1_1_b_0", ""), ("bt1_3_a_b_4_5_6", "")] { for name in ["a", "a_b"] { out.push("$name failed at ${k.0} then ${k.1}: ${mutastic.input_of(name, k.1, k.0)}\n") } }
-    out.push("${mutastic.input_of("a", "bt1_1_a_0_${std.text.join(Vec.filled<str>(200, "9"), "_")}", "")}\n")
-    for t in [(245_000u64, 15_400u64), (10_000, 5_000), (10_000, 5_001), (50_000, 45_000), (50_001, 45_001), (3, 9)] { out.push("${t.0} ms by the wall, ${t.1} awake: slept ${mutastic.slept(t.0, t.1)}\n") }
+    for k in [("bt1_1_a_2", ""), ("bt1_1_a_0_100_7", "bt1_1_a_0_21"), ("", ""), ("bt1_1_b_0", ""), ("bt1_3_a_b_4_5_6", "")] { for name in ["a", "a_b"] { out.push("$name failed at ${k.0} then ${k.1}: ${mutation.input_of(name, k.1, k.0)}\n") } }
+    out.push("${mutation.input_of("a", "bt1_1_a_0_${std.text.join(Vec.filled<str>(200, "9"), "_")}", "")}\n")
+    for t in [(245_000u64, 15_400u64), (10_000, 5_000), (10_000, 5_001), (50_000, 45_000), (50_001, 45_001), (3, 9)] { out.push("${t.0} ms by the wall, ${t.1} awake: slept ${mutation.slept(t.0, t.1)}\n") }
     let code = "namespace shop\n\nconst A: u64 = 6 * 7\nconst B: bool = 1 < 2 && 3 < 4\nconst C: u64 = 1 + 2 + 3\nconst D: u64 = 9\nconst E: u64 = 2 - 1\nconst F: u64 = 2 / 1\nconst G: u64 = 5 % 2\npub struct Order { fee: u64 = add(2 * 3), kind: u64 = 1 }\nfn quiet() -> u64 { provide { std.sys.Fs.Unsafe } { 3 * 4 } }\n"
     for text in [code, "namespace shop\n\nconst A: u64 = 6 * 7\n", "namespace shop\n"] {
-        let found = mutastic.find([("a.blood", text.clone())], mutastic.DEFAULTS)
-        out.push("${found.mutants.len()}\n${std.text.join(mutastic.unsafe_said(found), "\n")}\n${std.text.join(mutastic.const_said(found), "\n")}\n${match mutastic.not_mutated(found) { .Some(v) => v.encode(), .None => "none" }}\n")
+        let found = mutation.find([("a.blood", text.clone())], mutation.DEFAULTS)
+        out.push("${found.mutants.len()}\n${std.text.join(mutation.unsafe_said(found), "\n")}\n${std.text.join(mutation.const_said(found), "\n")}\n${match mutation.not_mutated(found) { .Some(v) => v.encode(), .None => "none" }}\n")
     }
-    let of = mutastic.find([("a.blood", "namespace shop\n\npub fn f(a: u64) -> bool { a > 1 }\npub fn g(a: u64) -> bool { a > 1 }\n")], mutastic.DEFAULTS)
+    let of = mutation.find([("a.blood", "namespace shop\n\npub fn f(a: u64) -> bool { a > 1 }\npub fn g(a: u64) -> bool { a > 1 }\n")], mutation.DEFAULTS)
     let every: Vec<u64> = []
     for i in 0..of.mutants.len() { every.push(i) }
     for branch in [true, false] { for lines in [(3u64, 3u64), (3, 4), (9, 9)] {
-        let scope = mutastic.Scope { since: "my branch", branch, lines: [mutastic.Lines { file: "a.blood", first: lines.0, last: lines.1 }] }
+        let scope = mutation.Scope { since: "my branch", branch, lines: [mutation.Lines { file: "a.blood", first: lines.0, last: lines.1 }] }
         out.push("lines ${lines.0} to ${lines.1}: ${scope.note(of, every, 150_000, " --operators=math", "shop") ?? "nothing"}\n")
     } }
-    for ms in [119_999u64, 120_000] { out.push("$ms ms is ${if mutastic.is_long(ms) { "long" } else { "short" }}\n") }
+    for ms in [119_999u64, 120_000] { out.push("$ms ms is ${if mutation.is_long(ms) { "long" } else { "short" }}\n") }
     out
 }
 
@@ -143,7 +143,7 @@ priv fn help_said() -> str {
 /// A `mutastic.yaml`, as it's read.
 priv fn set_by(text: str) -> str {
     try {
-        let c = mutastic.config_of(text, "mutastic.yaml")?
+        let c = mutation.config_of(text, "mutastic.yaml")?
         let out: Vec<str> = []
         for r in c.rules { out.push("${r.written()} [${r.reason}] arid [${std.text.join(r.arid, " ")}]") }
         if c.operators.len() > 0 { out.push("operators ${std.text.join(c.operators, " ")} from ${std.text.join(c.operators_from, " ")}") }
@@ -154,7 +154,7 @@ priv fn set_by(text: str) -> str {
         if c.timeout_ceiling is .Some(s) { out.push("ceiling $s") }
         if c.extends is .Some(e) { out.push("extends ${e.0} from line ${e.1}") }
         std.text.join(out, "\n")
-    } catch { mutastic.Failed { why, .. } => why }
+    } catch { mutation.Failed { why, .. } => why }
 }
 
 priv fn settings_said() -> str {
@@ -180,9 +180,9 @@ priv fn covered_said() -> str {
     let out = ""
     for t in ["a.b", "a.*", "a.**", "**", "*", "a.*.c", "a.**.c", "a.b*", "a.*b", "*.b", "**.b", ""] {
         let hit: Vec<str> = []
-        for p in ["a", "a.b", "a.bc", "a.cb", "a.b.c", "a.b.c.d", "a.x.y.c", "b", "b.a.b"] { if (mutastic.Rule { mutate: false, target: t.clone() }.covers(p)) { hit.push(p.clone()) } }
+        for p in ["a", "a.b", "a.bc", "a.cb", "a.b.c", "a.b.c.d", "a.x.y.c", "b", "b.a.b"] { if (mutation.Rule { mutate: false, target: t.clone() }.covers(p)) { hit.push(p.clone()) } }
         let named: Vec<str> = []
-        for c in ["b", "a.b", "c", "log.info", "x.a.b", "a"] { if mutastic.names_output(t, c) { named.push(c.clone()) } }
+        for c in ["b", "a.b", "c", "log.info", "x.a.b", "a"] { if mutation.names_output(t, c) { named.push(c.clone()) } }
         out.push("$t covers ${std.text.join(hit, " ")}; as output names ${std.text.join(named, " ")}\n")
     }
     out
@@ -190,7 +190,7 @@ priv fn covered_said() -> str {
 
 /// A manifest, as it's read.
 priv fn described(text: str) -> str {
-    let m = mutastic.manifest(text)
+    let m = mutation.manifest(text)
     "${m.name} needs [${std.text.join(m.deps.map { d => "${d.name} at ${d.path}" }, "; ")}] has [${std.text.join(m.members, " ")}] in `${text[m.list.lo..m.list.hi]}`"
 }
 priv fn manifests_said() -> str {
@@ -205,23 +205,23 @@ priv fn manifests_said() -> str {
 
 priv fn members_said() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let out = ""
-    for p in ["core", "apps/web", "apps/api", "apps/.hid", "libs/a/b/c", "libs/a", "other"] { mutastic.write_text("/w/$p/package.blood", "Package { name: \"$p\" }")? }
-    mutastic.write_text("/w/apps/notes.txt", "")?
+    for p in ["core", "apps/web", "apps/api", "apps/.hid", "libs/a/b/c", "libs/a", "other"] { mutation.write_text("/w/$p/package.blood", "Package { name: \"$p\" }")? }
+    mutation.write_text("/w/apps/notes.txt", "")?
     for given in [["core"].to_vec(), ["apps/*"], ["apps/**"], ["libs/*"], ["libs/**"], ["*"], ["none"], ["none/*"], ["other", "core"]] {
-        out.push("${std.text.join(given, " ")}: ${std.text.join(mutastic.members_of("/w", given)?, " ")}\n")
+        out.push("${std.text.join(given, " ")}: ${std.text.join(mutation.members_of("/w", given)?, " ")}\n")
     }
-    for file in ["src/a.blood", "src/b.blood", "z.blood", "a_tests.blood", "tests.blood", "src/x_spec.blood", ".hidden/h.blood", "notes.md", "workspace.blood"] { mutastic.write_text("/w/other/$file", "")? }
-    mutastic.write_text("/w/other/inner/package.blood", "")?
-    mutastic.write_text("/w/other/inner/i.blood", "")?
-    let (code, tests) = mutastic.sources("/w/other")?
+    for file in ["src/a.blood", "src/b.blood", "z.blood", "a_tests.blood", "tests.blood", "src/x_spec.blood", ".hidden/h.blood", "notes.md", "workspace.blood"] { mutation.write_text("/w/other/$file", "")? }
+    mutation.write_text("/w/other/inner/package.blood", "")?
+    mutation.write_text("/w/other/inner/i.blood", "")?
+    let (code, tests) = mutation.sources("/w/other")?
     out.push("code ${std.text.join(code, " ")}; tests ${std.text.join(tests, " ")}\n")
-    for from in ["/w/other/src", "/w/libs/a/b", "/w", "/"] { out.push("above $from: ${mutastic.above(from, "package.blood")? ?? "none"}\n") }
+    for from in ["/w/other/src", "/w/libs/a/b", "/w", "/"] { out.push("above $from: ${mutation.above(from, "package.blood")? ?? "none"}\n") }
     out
 }
 
 /// A decisions file, as it's read, and written again.
 priv fn decided(text: str) -> str {
-    try { mutastic.text_of(mutastic.entries_of(text, "ignores.yaml")?, mutastic.IGNORES) } catch { mutastic.Failed { why, .. } => why }
+    try { mutation.text_of(mutation.entries_of(text, "ignores.yaml")?, mutation.IGNORES) } catch { mutation.Failed { why, .. } => why }
 }
 priv fn decisions_said() -> str {
     let out = ""
@@ -230,56 +230,56 @@ priv fn decisions_said() -> str {
         "- reason: a\n  id: m00000003\n", "id: m00000004\nreason: '\n", "  - id: m00000001\n    reason only logs\n", "\n  - reason: x\n", "  - id: m1\n    reason: b\n\n  - id: m2\n"
     ] { out.push("$t=> ${decided(t)}\n") }
     let kept = "# head\noperators: defaults\nbaseline:\n  - id: m00000001\n    at: 'a'\n    change: 'b'\n  - id: m00000002\n    at: 'c'\n  - id: nope\n    at: 'n'\ntimeouts:\n  - id: m00000003\n    at: 'd'\n  - id: m00000004\nother:\n  - id: m00000005\n"
-    let b = mutastic.baseline_of(kept)
+    let b = mutation.baseline_of(kept)
     out.push("missed ${std.text.join(b.missed, " ")}; timed out ${std.text.join(b.timed_out, " ")}; under ${b.operators}\n")
-    for gone in [["m00000001"].to_vec(), ["m00000002", "m00000004"], ["m00000003"], []] { out.push("without ${std.text.join(gone, " ")}:\n${mutastic.pruned(kept, gone)}\n") }
-    for w in ["m00000000", "mffffffff", "m0000000g", "m0000000/", "m0000000:", "m0000000`", "n00000000", "m0000000", "m000000000", ""] { out.push("$w ${if mutastic.is_id(w) { "is an id" } else { "isn't an id" }}\n") }
+    for gone in [["m00000001"].to_vec(), ["m00000002", "m00000004"], ["m00000003"], []] { out.push("without ${std.text.join(gone, " ")}:\n${mutation.pruned(kept, gone)}\n") }
+    for w in ["m00000000", "mffffffff", "m0000000g", "m0000000/", "m0000000:", "m0000000`", "n00000000", "m0000000", "m000000000", ""] { out.push("$w ${if mutation.is_id(w) { "is an id" } else { "isn't an id" }}\n") }
     out
 }
 
 priv fn numbers_said() -> str {
     let out = ""
     for t in ["0", "-0", "-12", "1_000", "100u32", "5u8", "5i64", "7f32", "'a'", "'", "''", "MAX_1", "a.b.LIMIT", "Limit", "LIMIT.a", "9", "_", "A", "Z", "@", "[", "18446744073709551615", "18446744073709551616", "", "-", "a1", "1a"] {
-        out.push("$t is ${match mutastic.literal(t) { .Some(n) => n.text(), .None => "no number" }}${if mutastic.is_constant(t) { ", constant" } else { "" }}\n")
+        out.push("$t is ${match mutation.literal(t) { .Some(n) => n.text(), .None => "no number" }}${if mutation.is_constant(t) { ", constant" } else { "" }}\n")
     }
-    for s in ["n", "n.a", "n.a.b", "n.", "n.len()", "m", "m.n", "n + 1", "", ".n", "n..a", "n.a_1"] { out.push("$s ${if mutastic.is_input(s, ["n"]) { "is an input" } else { "isn't an input" }}\n") }
-    let some: Vec<mutastic.Num> = []
-    for t in ["-3", "-1", "0", "1", "3"] { if mutastic.Num.parse(t) is .Some(n) { some.push(n) } }
+    for s in ["n", "n.a", "n.a.b", "n.", "n.len()", "m", "m.n", "n + 1", "", ".n", "n..a", "n.a_1"] { out.push("$s ${if mutation.is_input(s, ["n"]) { "is an input" } else { "isn't an input" }}\n") }
+    let some: Vec<mutation.Num> = []
+    for t in ["-3", "-1", "0", "1", "3"] { if mutation.Num.parse(t) is .Some(n) { some.push(n) } }
     for a in some { for b in some { if a.before(b) { out.push("${a.text()}<${b.text()} ") } } }
     out.push("\n")
-    let more: Vec<mutastic.Num> = []
-    for i in 0..13u64 { more.push(mutastic.Num { below: i % 5 == 1, size: i }); if i == 0 || i >= 8 { out.push("${mutastic.joined(more)}\n") } }
+    let more: Vec<mutation.Num> = []
+    for i in 0..13u64 { more.push(mutation.Num { below: i % 5 == 1, size: i }); if i == 0 || i >= 8 { out.push("${mutation.joined(more)}\n") } }
     for ty in ["u8", "i8", "u16", "i32", "u64", "i64"] {
         for n in ["-9223372036854775809", "-9223372036854775808", "-129", "-128", "-1", "0", "127", "128", "255", "256", "65535", "65536", "2147483647", "2147483648", "9223372036854775807", "9223372036854775808", "18446744073709551615"] {
-            if mutastic.Num.parse(n) is .Some(x) && x.fits(ty) { out.push("$n ") }
+            if mutation.Num.parse(n) is .Some(x) && x.fits(ty) { out.push("$n ") }
         }
         out.push("fit $ty\n")
     }
-    for l in ["", "if n > 10 { a1 }", "x == 0 || y < 18446744073709551615", "5", "n * 1_000 - 2u8"] { out.push("near `$l`: ${std.text.join(mutastic.values_near(l, [("n", [mutastic.Num { below: true, size: 4 }])]).map { v => v.text() }, " ")}\n") }
-    let long: Vec<mutastic.Num> = []
-    for i in 100..160u64 { long.push(mutastic.Num { below: false, size: i }) }
-    out.push("near many: ${mutastic.values_near("9", [("n", long)]).len()}\n")
+    for l in ["", "if n > 10 { a1 }", "x == 0 || y < 18446744073709551615", "5", "n * 1_000 - 2u8"] { out.push("near `$l`: ${std.text.join(mutation.values_near(l, [("n", [mutation.Num { below: true, size: 4 }])]).map { v => v.text() }, " ")}\n") }
+    let long: Vec<mutation.Num> = []
+    for i in 100..160u64 { long.push(mutation.Num { below: false, size: i }) }
+    out.push("near many: ${mutation.values_near("9", [("n", long)]).len()}\n")
     out
 }
 
 priv fn words_said() -> str {
     let out = ""
-    for p in ["src/shop.blood", "a b", "é", "/A-Z_a.z~0:9", "100%", "a@b[c]{d}"] { out.push("$p is ${mutastic.uri(p)}\n") }
-    for t in ["a\nbé✓c\n\nd"] { for at in 0..t.len() + 1 { if t.is_char_boundary(at) { let (l, c) = mutastic.line_column(t, at); out.push("$at at $l:$c ") } } }
+    for p in ["src/shop.blood", "a b", "é", "/A-Z_a.z~0:9", "100%", "a@b[c]{d}"] { out.push("$p is ${mutation.uri(p)}\n") }
+    for t in ["a\nbé✓c\n\nd"] { for at in 0..t.len() + 1 { if t.is_char_boundary(at) { let (l, c) = mutation.line_column(t, at); out.push("$at at $l:$c ") } } }
     out.push("\n")
-    for at in ["2026-11-22T14:03:00Z", "2026-01-02T00:00Z", "2026-12-31T23:59:59Z", "2026-13-01T00:00:00Z", "2026-00-01T00:00:00Z", "2026-01-00T00:00:00Z", "2026-11-22 14:03:00Z", "2026-11-22T14:03", "2026-11-22T14:03Z", ""] { out.push("$at: ${mutastic.said_when(at)}\n") }
-    for n in [0u64, 1, 9, 10, 99, 765, 1000] { out.push("${mutastic.percent(n)} ") }
+    for at in ["2026-11-22T14:03:00Z", "2026-01-02T00:00Z", "2026-12-31T23:59:59Z", "2026-13-01T00:00:00Z", "2026-00-01T00:00:00Z", "2026-01-00T00:00:00Z", "2026-11-22 14:03:00Z", "2026-11-22T14:03", "2026-11-22T14:03Z", ""] { out.push("$at: ${mutation.said_when(at)}\n") }
+    for n in [0u64, 1, 9, 10, 99, 765, 1000] { out.push("${mutation.percent(n)} ") }
     out.push("\n")
-    for w in ["verfy", "verify", "vrfiy", "verifyy", "rn", "x", "", "gaet", "RUN"] { out.push("$w is near ${mutastic.closest(w, ["run", "verify", "gate"]) ?? "nothing"}\n") }
+    for w in ["verfy", "verify", "vrfiy", "verifyy", "rn", "x", "", "gaet", "RUN"] { out.push("$w is near ${mutation.closest(w, ["run", "verify", "gate"]) ?? "nothing"}\n") }
     for n in [96u64, 97, 98, 99] {
         let first = ""
         for _ in 0..n { first.push("a") }
         out.push("$n then bb: ${if mutastic.wrapped("$first bb", 0).contains("\n") { "two lines" } else { "one" }}\n")
     }
     out.push("${mutastic.wrapped("one two", 4)}|${mutastic.wrapped("one", 100)}|${mutastic.wrapped("one two", 100)}|\n")
-    for o in mutastic.DEFAULTS { out.push("$o: ${mutastic.explains(o)}\n") }
-    for o in mutastic.STRONGER { out.push("$o: ${mutastic.explains(o)}\n") }
-    for o in mutastic.EXTENDED { out.push("$o: ${mutastic.explains(o)}\n") }
+    for o in mutation.DEFAULTS { out.push("$o: ${mutation.explains(o)}\n") }
+    for o in mutation.STRONGER { out.push("$o: ${mutation.explains(o)}\n") }
+    for o in mutation.EXTENDED { out.push("$o: ${mutation.explains(o)}\n") }
     out
 }
 
@@ -303,16 +303,16 @@ pub fn change(given: u64, due: u64) -> Option<u64> {
 "
 const TAX: str = "namespace shop\n\npub fn tax(net: i64, rate: i64) -> i64 {\n    if net <= 0 { return 0 }\n    net * rate / 100\n}\n\npub fn free(kind: str) -> bool { kind == \"book\" || kind.starts_with(\"food\") }\n"
 
-priv fn whole(n: u64) -> mutastic.Num { mutastic.Num { below: n % 3 == 1, size: n } }
+priv fn whole(n: u64) -> mutation.Num { mutation.Num { below: n % 3 == 1, size: n } }
 
 /// A run of two files in which mutants fared every way they can, in turn: `shift` turns it.
-priv fn a_busy_run(shift: u64) -> mutastic.Run {
-    let found = mutastic.find([("src/till.blood", TILL.clone()), ("tax.blood", TAX.clone())], mutastic.operators_of("all") ?? [])
+priv fn a_busy_run(shift: u64) -> mutation.Run {
+    let found = mutation.find([("src/till.blood", TILL.clone()), ("tax.blood", TAX.clone())], mutation.operators_of("all") ?? [])
     let tests: Vec<str> = ["shop.tests.takes a payment", "shop.tests.gives change", "shop.tests.taxes", "shop.tests.books | food are free"]
-    let out: Vec<mutastic.Result_> = []
+    let out: Vec<mutation.Result_> = []
     for i in 0..found.mutants.len() {
         let some = tests.slice(i % 3, i % 3 + 1 + i % 2)
-        let r = mutastic.Result_ { mutant: i, status: .Survived, covered_by: some.clone(), tests_run: some.len(), took_ms: 10 + i }
+        let r = mutation.Result_ { mutant: i, status: .Survived, covered_by: some.clone(), tests_run: some.len(), took_ms: 10 + i }
         match (i + shift) % 11 {
             0 => { r.status = .Killed; r.killed_by = some[0].clone(); r.reason = "assert change(5, 3) == .Some(2)"; r.by_assertion = true; r.killed_by_all = some.clone() }
             1 => { r.status = .Killed; r.killed_by = some[0].clone(); r.reason = "blood trap: overflow" }
@@ -324,63 +324,63 @@ priv fn a_busy_run(shift: u64) -> mutastic.Run {
             7 => { r.inputs = [("given", [whole(2)]), ("due", [whole(7), whole(0)])] }
             _ => ()
         }
-        if found.mutants[i].skipped is .Some(why) { r = mutastic.Result_ { mutant: i, status: .Ignored, reason: why.clone() } }
+        if found.mutants[i].skipped is .Some(why) { r = mutation.Result_ { mutant: i, status: .Ignored, reason: why.clone() } }
         out.push(r)
     }
-    mutastic.Run {
-        project: mutastic.Project { root: "/work", at: "", name: "till", needed: [""] }, found, results: out, tests: tests.map { t => (t.clone(), "src/till_tests.blood") }
-        test_files: [mutastic.SourceFile { path: "src/till_tests.blood", text: "namespace shop.tests\n\ntest \"takes a payment\" { }\ntest \"gives change\" { }\ntest \"taxes\" { }\ntest \"books | food are free\" { }\n" }]
+    mutation.Run {
+        project: mutation.Project { root: "/work", at: "", name: "till", needed: [""] }, found, results: out, tests: tests.map { t => (t.clone(), "src/till_tests.blood") }
+        test_files: [mutation.SourceFile { path: "src/till_tests.blood", text: "namespace shop.tests\n\ntest \"takes a payment\" { }\ntest \"gives change\" { }\ntest \"taxes\" { }\ntest \"books | food are free\" { }\n" }]
         left_out: [], stale: ["m00000009"], workers: 1, coverage_ms: 90, threshold: 60, setup_ms: 61_000, took_ms: 3_723_000, toolchain: "0.0.26", started: std.time.Timestamp { ns: 1_772_323_045_000_000_000 }
-        share: if shift == 0 { .None } else { .Some(mutastic.Share { number: 2, of: 3, version: "1.0", code: "abc" }) }
+        share: if shift == 0 { .None } else { .Some(mutation.Share { number: 2, of: 3, version: "1.0", code: "abc" }) }
     }
 }
-priv fn known_misses(run: mutastic.Run) -> mutastic.Baseline {
-    let b = mutastic.Baseline { operators: "all" }
+priv fn known_misses(run: mutation.Run) -> mutation.Baseline {
+    let b = mutation.Baseline { operators: "all" }
     for r in run.results { if r.mutant % 2 == 0 { b.missed.push(run.found.mutants[r.mutant].id.clone()) } else if r.mutant % 5 == 0 { b.timed_out.push(run.found.mutants[r.mutant].id.clone()) } }
     b
 }
-priv fn busy_shown(style: mutastic.Style) -> mutastic.Shown { mutastic.Shown { dir: ".", suggestions: [], fence: "00000000", style: style.clone() } }
+priv fn busy_shown(style: mutation.Style) -> mutation.Shown { mutation.Shown { dir: ".", suggestions: [], fence: "00000000", style: style.clone() } }
 
 priv fn busy_agent_said() -> str {
     let r = a_busy_run(0)
     let known = known_misses(r)
-    "${mutastic.agent_run(r, mutastic.judge(r, .Some(known.clone()), .None), busy_shown(mutastic.Style {}), "", 4)}
+    "${mutation.agent_run(r, mutation.judge(r, .Some(known.clone()), .None), busy_shown(mutation.Style {}), "", 4)}
 == next
-${mutastic.next_said(r, mutastic.queue(r, [], known), 5, known, 1, busy_shown(mutastic.Style {}), true)}"
+${mutation.next_said(r, mutation.queue(r, [], known), 5, known, 1, busy_shown(mutation.Style {}), true)}"
 }
 priv fn busy_person_said() -> str {
     let r = a_busy_run(0)
     let known = known_misses(r)
-    let each = busy_shown(mutastic.Style { each: true })
-    "${mutastic.person_run(r, mutastic.judge(r, .Some(known.clone()), .Some(90)), busy_shown(mutastic.Style {}), "mutation.json", .Full, false)}
+    let each = busy_shown(mutation.Style { each: true })
+    "${mutation.person_run(r, mutation.judge(r, .Some(known.clone()), .Some(90)), busy_shown(mutation.Style {}), "mutation.json", .Full, false)}
 == each mutant, in brief
-${mutastic.missed_said(r, each, .Brief)}
+${mutation.missed_said(r, each, .Brief)}
 == next
-${mutastic.next_said(r, mutastic.queue(r, [], known), 3, known, 0, busy_shown(mutastic.Style {}), false)}"
+${mutation.next_said(r, mutation.queue(r, [], known), 3, known, 0, busy_shown(mutation.Style {}), false)}"
 }
 priv fn busy_kinds_said() -> str {
     let r = a_busy_run(3)
     let known = known_misses(r)
-    "${mutastic.person_run(r, mutastic.judge(r, .None, .None), busy_shown(mutastic.Style {}), "", .Grouped, true)}
+    "${mutation.person_run(r, mutation.judge(r, .None, .None), busy_shown(mutation.Style {}), "", .Grouped, true)}
 == concise
-${mutastic.missed_said(r, busy_shown(mutastic.Style {}), .Concise)}
+${mutation.missed_said(r, busy_shown(mutation.Style {}), .Concise)}
 == fates
-${mutastic.fates(r)}
+${mutation.fates(r)}
 == GitHub
-${mutastic.annotations(r, "/work")}${mutastic.summary(r, mutastic.judge(r, .Some(known.clone()), .None), "/work")}
+${mutation.annotations(r, "/work")}${mutation.summary(r, mutation.judge(r, .Some(known.clone()), .None), "/work")}
 == baseline
-${mutastic.baseline_text(r, "all")}
+${mutation.baseline_text(r, "all")}
 == SARIF
-${mutastic.sarif_of(r, "/").encode()}"
+${mutation.sarif_of(r, "/").encode()}"
 }
 priv fn busy_events_said() -> str {
     let r = a_busy_run(6)
     let known = known_misses(r)
-    "${mutastic.events_of(r, busy_shown(mutastic.Style {}))}
+    "${mutation.events_of(r, busy_shown(mutation.Style {}))}
 == next
-${std.text.join(mutastic.next_events(r, mutastic.queue(r, [], known), 2, known, 1, busy_shown(mutastic.Style {})), "\n")}
+${std.text.join(mutation.next_events(r, mutation.queue(r, [], known), 2, known, 1, busy_shown(mutation.Style {})), "\n")}
 == JSON
-${mutastic.json_of(r, []).encode()}"
+${mutation.json_of(r, []).encode()}"
 }
 priv fn busy_verdicts_said() -> str {
     let out = ""
@@ -389,47 +389,47 @@ priv fn busy_verdicts_said() -> str {
         let known = known_misses(r)
         let all = known.clone()
         for x in r.results { all.missed.push(r.found.mutants[x.mutant].id.clone()) }
-        out.push("${mutastic.verdict_said(r, mutastic.judge(r, .None, .None))}
-  ${mutastic.verdict_said(r, mutastic.judge(r, .Some(known.clone()), .None))}
-  ${mutastic.verdict_said(r, mutastic.judge(r, .Some(all.clone()), .None))}
-  ${mutastic.verdict_said(r, mutastic.judge(r, .Some(all.clone()), .Some(r.score() / 10)))}
-  ${mutastic.verdict_said(r, mutastic.judge(r, .Some(all), .Some(r.score() / 10 + 1)))}
-  skipped ${mutastic.skips(r)}\n")
+        out.push("${mutation.verdict_said(r, mutation.judge(r, .None, .None))}
+  ${mutation.verdict_said(r, mutation.judge(r, .Some(known.clone()), .None))}
+  ${mutation.verdict_said(r, mutation.judge(r, .Some(all.clone()), .None))}
+  ${mutation.verdict_said(r, mutation.judge(r, .Some(all.clone()), .Some(r.score() / 10)))}
+  ${mutation.verdict_said(r, mutation.judge(r, .Some(all), .Some(r.score() / 10 + 1)))}
+  skipped ${mutation.skips(r)}\n")
     }
-    for i in 0..11 { let r = a_busy_run(0); out.push("$i ${mutastic.about(r, r.results[i], mutastic.Style {})}") }
+    for i in 0..11 { let r = a_busy_run(0); out.push("$i ${mutation.about(r, r.results[i], mutation.Style {})}") }
     out
 }
 
-priv fn running(file: str, line: u64, cost: u64, runs: u64) -> mutastic.Running { mutastic.Running { file: file.clone(), at: "Till.take()", line, change: "`>=` becomes `>`", expected_ms: cost, limit_ms: 20_000, runs } }
+priv fn running(file: str, line: u64, cost: u64, runs: u64) -> mutation.Running { mutation.Running { file: file.clone(), at: "Till.take()", line, change: "`>=` becomes `>`", expected_ms: cost, limit_ms: 20_000, runs } }
 
 /// The live block at each part of a run, and the line a log gets for it, at `second`s from its start.
-priv fn frames(v: mutastic.Seen, second: u64) -> str {
+priv fn frames(v: mutation.Seen, second: u64) -> str {
     let now = second * 1_000_000_000
     let out = ""
     for columns in [120u64, 80, 46] {
-        for l in v.live(now, columns, mutastic.Style {}) { out.push("$l|\n") }
+        for l in v.live(now, columns, mutation.Style {}) { out.push("$l|\n") }
     }
     "$out${v.heartbeat(now) ?? "nothing"}\n${v.event(now) ?? "nothing"}\n"
 }
 
 priv fn live_said() -> str {
-    let v = mutastic.Seen { files: Map.new() }
+    let v = mutation.Seen { files: Map.new() }
     let out = frames(v, 3)
-    for phase in [mutastic.Phase.Reading, .Building, .Coverage] { v.phase = phase; out.push(frames(v, 65)) }
+    for phase in [mutation.Phase.Reading, .Building, .Coverage] { v.phase = phase; out.push(frames(v, 65)) }
     v.total = 12
     v.done = 5
     out.push(frames(v, 3700))
     v.phase = .Mutants
     v.total = 40
     v.done = 0
-    v.files.insert("till.blood", mutastic.OfFile { left: 4 })
-    v.files.insert("clean.blood", mutastic.OfFile { left: 1 })
+    v.files.insert("till.blood", mutation.OfFile { left: 4 })
+    v.files.insert("clean.blood", mutation.OfFile { left: 1 })
     out.push(frames(v, 1))
     v.cost_ms = 4000
     v.runs = 40
     v.workers = [.Some((running("till.blood", 7, 100, 1), 1_000_000_000)), .None, .Some((running("clean.blood", 9, 4000, 2), 9_000_000_000)), .None, .Some((running("clean.blood", 9, 4000, 2), 9_000_000_000))]
     out.push(frames(v, 12))
-    for (file, line, status, took) in [("till.blood", 7u64, mutastic.Status.Survived, 400u64), ("till.blood", 9, .NoCoverage, 0), ("till.blood", 9, .NoCoverage, 0), ("clean.blood", 9, .Killed, 1300), ("till.blood", 12, .Timeout, 9000), ("other.blood", 1, .RuntimeError, 5)] {
+    for (file, line, status, took) in [("till.blood", 7u64, mutation.Status.Survived, 400u64), ("till.blood", 9, .NoCoverage, 0), ("till.blood", 9, .NoCoverage, 0), ("clean.blood", 9, .Killed, 1300), ("till.blood", 12, .Timeout, 9000), ("other.blood", 1, .RuntimeError, 5)] {
         out.push("${v.judged(running(file, line, if status is .NoCoverage { 0 } else { 100 }, if status is .NoCoverage { 0 } else { 1 }), status, took) ?? "no line yet"}\n")
     }
     out.push(frames(v, 14))
@@ -448,8 +448,8 @@ priv fn live_said() -> str {
     out.push("${v.on_tab(1).replace("\x1b", "^")} ")
     v.phase = .Idle
     out.push("${v.on_tab(1).replace("\x1b", "^")}\n")
-    for ms in [0u64, 59_999, 60_000, 3_599_000, 3_600_000, 7_265_000] { out.push("${mutastic.clock(ms)} ${mutastic.remaining(ms)}\n") }
-    for (text, columns) in [("abcdef", 6u64), ("abcdef", 4), ("a·cdef", 3), ("\x1b[32mabcdef\x1b[0m", 4), ("\x1b[32mabc\x1b[0m", 3), ("ab", 0)] { out.push("${mutastic.fitted(text, columns).replace("\x1b", "^")} ${mutastic.width_of(text)}\n") }
+    for ms in [0u64, 59_999, 60_000, 3_599_000, 3_600_000, 7_265_000] { out.push("${mutation.clock(ms)} ${mutation.remaining(ms)}\n") }
+    for (text, columns) in [("abcdef", 6u64), ("abcdef", 4), ("a·cdef", 3), ("\x1b[32mabcdef\x1b[0m", 4), ("\x1b[32mabc\x1b[0m", 3), ("ab", 0)] { out.push("${mutation.fitted(text, columns).replace("\x1b", "^")} ${mutation.width_of(text)}\n") }
     for said in ["30", "0.5", "1.25", "0", "0.0", "", ".5", "5.", "1.2.3", "x", "1.x", "1.2345", "-1"] { out.push("$said: ${match mutastic.seconds_in(said) { .Some(ms) => "$ms ms", .None => "no" }}\n") }
     out
 }

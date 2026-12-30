@@ -1,0 +1,204 @@
+namespace mutation
+
+// A run against the one before it. `last-run.tsv`, in the work directory, is the latest; one it
+// replaces that ran under other operators moves to `last-runs/<hash of its operators>.tsv`, so going
+// back to them has something to compare with. A file is read for what the record in it says it's of,
+// never for its name.
+
+const LATEST: str = "last-run.tsv"
+const OTHERS: str = "last-runs"
+/// The tests watched, beside the records: a test and the runs its catches held, a line each.
+const WATCH: str = "last-runs/flaky-watch.tsv"
+/// How many records of other operators are kept: the longest unused go first.
+const KEPT_BESIDE: u64 = 7
+
+/// One mutant's result, as the next run compares with it.
+@derive(Eq)
+pub struct Before { pub status: Status, pub caught_by: str = "" }
+
+/// A run, as it's kept.
+pub struct Record {
+    /// The package's directory: a run is only ever compared with one of the same package there.
+    pub project: str
+    pub operators: str
+    /// Hashes of the code and tests, and of mutastic itself.
+    pub code: str
+    pub tool: str
+    /// In tenths of a percent; `.None` with no mutant to score.
+    pub score: Option<u64>
+    pub results: Map<str, Before>
+}
+
+/// A mutant caught in one run and not the other.
+pub struct Flip { pub id: str, pub before: Status, pub after: Status, pub caught_by: str }
+
+pub struct Comparison {
+    pub previous: Option<u64> = .None
+    pub same_code: bool = false
+    pub same_tool: bool = false
+    pub flips: Vec<Flip> = []
+    /// The operators the last run used, when they weren't this one's: nothing is compared then.
+    pub other_operators: str = ""
+}
+
+/// `same code`, `code changed` or `mutastic changed`: what explains a difference.
+pub fn Comparison.sameness(c: Comparison) -> str {
+    if !c.same_code { "code changed" } else if !c.same_tool { "${brand.NAME} changed" } else { "same code" }
+}
+pub fn Comparison.not_compared(c: Comparison) -> str { "not compared with the last run, which used other operators (${c.other_operators})" }
+
+pub fn Status.detected(s: Status) -> bool { s is .Killed | .Timeout }
+
+/// Caught in one run and not the other: a mutant either left out of its score is neither.
+pub fn flipped(before: Status, after: Status) -> bool {
+    before.detected() != after.detected() && !(before is .Ignored | .RuntimeError) && !(after is .Ignored | .RuntimeError)
+}
+
+pub fn Record.lines(r: Record) -> str {
+    let score = match r.score { .Some(n) => "${n / 10}.${n % 10}", .None => "-" }
+    let out = "project\t${r.project}\noperators\t${r.operators}\ncode\t${r.code}\ntool\t${r.tool}\nscore\t$score\n"
+    let ids = r.results.keys()
+    ids.sort()
+    for id in ids { if r.results.lookup(id) is .Some(b) { out.push("$id\t${b.status.name()}\t${if b.caught_by == "" { "-" } else { b.caught_by.clone() }}\n") } }
+    out
+}
+
+/// The record in a file's text; `.None` for one that can't be read, which the next run replaces.
+pub fn record_in(text: str) -> Option<Record> {
+    let out = Record { project: "", operators: "", code: "", tool: "", score: .None, results: Map.new() }
+    for line in text.lines() {
+        let p = line.split("\t")
+        if p.len() == 2 {
+            match p[0].clone() {
+                "project" => out.project = p[1].clone()
+                "operators" => out.operators = p[1].clone()
+                "code" => out.code = p[1].clone()
+                "tool" => out.tool = p[1].clone()
+                "score" => if p[1] != "-" {
+                    let n: Option<u64> = try std.num.parse_u64(p[1].replace(".", ""))
+                    if n is .None { return .None }
+                    out.score = n
+                }
+                _ => return .None
+            }
+            continue
+        }
+        if p.len() != 3 { return .None }
+        let .Some(status) = status_named(p[1]) else { return .None }
+        out.results.insert(p[0].clone(), Before { status, caught_by: if p[2] == "-" { "" } else { p[2].clone() } })
+    }
+    if out.code == "" { .None } else { .Some(out) }
+}
+
+/// Which package a record is of, and under what: the same for the two is what makes them comparable.
+pub fn Record.like(r: Record, other: Record) -> bool { r.project != "" && r.project == other.project && r.operators != "" && r.operators == other.operators }
+
+pub fn Record.against(now: Record, last: Record) -> Comparison {
+    let flips: Vec<Flip> = []
+    let ids = now.results.keys()
+    ids.sort()
+    for id in ids {
+        let .Some(after) = now.results.lookup(id) else { continue }
+        let .Some(before) = last.results.lookup(id) else { continue }
+        if !flipped(before.status, after.status) { continue }
+        flips.push(Flip { id: id.clone(), before: before.status, after: after.status, caught_by: if after.status.detected() { after.caught_by.clone() } else { before.caught_by.clone() } })
+    }
+    Comparison { previous: last.score, same_code: last.code == now.code, same_tool: last.tool == now.tool, flips }
+}
+
+/// The hash of what a run tested: the code, and the tests left out, as a run with others is never
+/// the same code.
+pub fn code_ran(code: str, left_out: Vec<LeftOut>) -> str {
+    if left_out.len() == 0 { return code.clone() }
+    let names = left_out.map { t => t.name.clone() }
+    names.sort()
+    let parts: Vec<str> = [code.clone()]
+    for n in names { if parts[parts.len() - 1] != n { parts.push(n.clone()) } }
+    fingerprint_of(parts)
+}
+
+/// A hash of the mutastic running: its version, and its own file where the system names it.
+pub fn tool_of() -> str needs { std.sys.Fs } {
+    let own = try { std.sys.Fs.read("/proc/self/exe")? } catch { std.sys.IoError { .. } => [] }
+    fingerprint_of([VERSION, "${std.hash.fnv1a(own)}"])
+}
+
+/// What a run will be compared by, before it has results.
+pub fn record_before(p: Project, operators: Vec<str>, left_out: Vec<LeftOut>, build: Vec<str> = []) -> Record needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let ran = code_ran(code_of(p)?, left_out)
+    if build.len() > 0 { ran = fingerprint_of([ran, args_key(build, work_dir(p))?]) }
+    Record { project: p.dir(), operators: ids_joined(operators), code: ran, tool: tool_of(), score: .None, results: Map.new() }
+}
+
+priv fn read_record(file: str) -> Option<Record> needs { std.sys.Fs } {
+    record_in(record_text(file))
+}
+
+/// A file's text, or none at all when it isn't there or isn't text: a run before this one that can't
+/// be read is no run to compare with.
+priv fn record_text(file: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(file)? } catch { std.sys.IoError { .. } | std.Malformed { .. } => { return "" } }
+}
+
+priv fn other_file(folder: str, operators: str) -> str { "$folder/$OTHERS/${fingerprint_of([operators.clone()])[..16]}.tsv" }
+
+/// The last run one can be compared with.
+pub fn comparable(folder: str, now: Record) -> Option<Record> needs { std.sys.Fs } {
+    for file in ["$folder/$LATEST", other_file(folder, now.operators)] {
+        if read_record(file) is .Some(r) && now.like(r) { return .Some(r) }
+    }
+    .None
+}
+
+/// The run against the last one, or that it isn't compared, and the run kept for the next.
+pub fn compared(folder: str, now: Record) -> Option<Comparison> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let latest = read_record("$folder/$LATEST")
+    let found: Option<Comparison> = match comparable(folder, now) { .Some(last) => .Some(now.against(last)), .None => .None }
+    if latest is .Some(last) && last.project == now.project && last.operators != "" && last.operators != now.operators {
+        if found is .None { found = .Some(Comparison { other_operators: set_said(last.operators) }) }
+        write_text(other_file(folder, last.operators), last.lines())?
+    }
+    write_text("$folder/$LATEST", now.lines())?
+    let own = other_file(folder, now.operators)
+    if std.sys.Fs.exists(own)? { std.sys.Fs.remove(own)? }
+    drop_oldest(folder)?
+    found
+}
+
+priv fn drop_oldest(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "$folder/$OTHERS"
+    if !std.sys.Fs.exists(dir)? { return }
+    let files: Vec<(std.time.Timestamp, str)> = []
+    for e in std.sys.Fs.list(dir)? {
+        let path = "$dir/${e.name}"
+        if e.name.ends_with(".tsv") && !WATCH.ends_with(e.name) { files.push((std.sys.Fs.stat(path)?.modified, path)) }
+    }
+    files.sort_by { (a: (std.time.Timestamp, str), b: (std.time.Timestamp, str)) -> Ordering => a.0.cmp(b.0) }
+    for i in 0..files.len() { if i + KEPT_BESIDE < files.len() { std.sys.Fs.remove(files[i].1)? } }
+}
+
+/// The set whose operators these are, `defaults`, or how many there are.
+priv fn set_said(ids: str) -> str {
+    for set in SETS { if ids_joined(operators_of(set) ?? []) == ids { return set.clone() } }
+    "${ids.split(",").len()} operators"
+}
+
+/// The tests watched, each with the runs in a row its catches held. A line that isn't one is passed
+/// over.
+pub fn watched_in(folder: str) -> Vec<(str, u64)> needs { std.sys.Fs } {
+    let out: Vec<(str, u64)> = []
+    for line in record_text("$folder/$WATCH").lines() {
+        let at = line.rfind("\t") ?? continue
+        let held: Option<u64> = try std.num.parse_u64(line[at + 1..])
+        if held is .Some(n) && at > 0 { out.push((line[..at].clone(), n)) }
+    }
+    out
+}
+
+pub fn keep_watch(folder: str, watched: Vec<(str, u64)>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = "$folder/$WATCH"
+    if watched.len() == 0 { if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }; return }
+    let lines = watched.map { w => "${w.0}\t${w.1}" }
+    lines.sort()
+    write_text(file, "${std.text.join(lines, "\n")}\n")?
+}

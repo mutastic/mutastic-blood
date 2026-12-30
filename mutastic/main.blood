@@ -1,12 +1,12 @@
 namespace mutastic
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host, std.tasks.PoolTasks, Progress.Live } {
+    provide { std.sys.Host, std.tasks.PoolTasks, mutation.Progress.Live } {
         // Asked once: where the terminal is narrowed later, the live block's lines are cut there.
         let stderr = std.os.from_raw(2)
         let size: Option<std.sys.Winsize> = try std.sys.Tty.winsize(stderr)
         let _ = std.os.into_raw(move stderr)
-        if size is .Some(w) && w.cols > 0 { Progress.fits(w.cols.to_u64()) }
+        if size is .Some(w) && w.cols > 0 { mutation.Progress.fits(w.cols.to_u64()) }
         attempt(std.os.args())?
     }
 }

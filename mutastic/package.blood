@@ -1,5 +1,5 @@
 Package {
     name: "mutastic"
     entry: "mutastic.main"
-    deps: [Dep { name: "blood_syntax", caps: [] }]
+    deps: [Dep { name: "brand", caps: [] }, Dep { name: "mutation" }, Dep { name: "blood_syntax", caps: [] }]
 }

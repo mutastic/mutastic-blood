@@ -1,0 +1,183 @@
+namespace mutation
+
+/// What a card says about a mutant: the change, the gap, notes and the fix, in the words every
+/// edition says them in.
+pub struct Advice { pub change: str, pub headline: str, pub notes: Vec<str> = [], pub help: str }
+
+/// How many of a name's inputs a card shows.
+const INPUTS_SHOWN: u64 = 10
+
+pub fn joined(values: [Num]) -> str {
+    let said: Vec<str> = []
+    let half = INPUTS_SHOWN / 2
+    for i in 0..values.len() {
+        if values.len() <= INPUTS_SHOWN || i < half || i >= values.len() - half { said.push(values[i].text()) }
+        else if i == half { said.push("…") }
+    }
+    let all = std.text.join(said, ", ")
+    if values.len() <= INPUTS_SHOWN { all } else { "$all (${values.len()} values)" }
+}
+
+priv fn inputs_seen(inputs: Vec<(str, Vec<Num>)>) -> Vec<str> {
+    if inputs.len() == 0 { return [] }
+    let each: Vec<str> = []
+    for i in inputs { each.push("${i.0} = ${joined(i.1)}") }
+    ["inputs seen: ${std.text.join(each, "; ")}"]
+}
+
+/// `-12`, `100`, `1_000` and `100u32`: a whole number, as the source writes it.
+pub fn literal(text: str) -> Option<Num> {
+    let digits = text.replace("_", "")
+    for ty in ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"] {
+        if digits.ends_with(ty) { digits = digits[..digits.len() - ty.len()].clone(); break }
+    }
+    Num.parse(digits)
+}
+
+/// Whether a value is a constant: a number, a character, or a name whose last part is in capitals.
+pub fn is_constant(value: str) -> bool {
+    if literal(value) is .Some(_) || (value.len() >= 3 && value.starts_with("'") && value.ends_with("'")) { return true }
+    let parts = value.split(".")
+    let last = parts[parts.len() - 1].clone()
+    let capital = false
+    for i in 0..last.len() {
+        let b = last.byte(i)
+        if b >= 'A' && b <= 'Z' { capital = true } else if !(b == '_' || (b >= '0' && b <= '9')) { return false }
+    }
+    capital
+}
+
+/// Whether a side of a comparison is one of the function's inputs, or a field of one.
+pub fn is_input(side: str, inputs: Vec<str>) -> bool {
+    let parts = side.split(".")
+    if !has(inputs, parts[0]) { return false }
+    for p in parts {
+        if p == "" { return false }
+        for i in 0..p.len() { if !blood.lex_word_byte(p.byte(i)) { return false } }
+    }
+    true
+}
+
+priv fn boundary(method: str, m: Mutant, before: str, after: str, seen: Vec<(str, Vec<Num>)>, inputs: Vec<str>) -> Advice {
+    let change = "`$before` becomes `$after`"
+    let (left, right) = (m.site.operands[0].clone(), m.site.operands[1].clone())
+    let flipped = literal(left) is .Some(_) && literal(right) is .None
+    let (name, value) = if flipped { (right, left) } else { (left, right) }
+    let notes = inputs_seen(seen)
+    if literal(value) is .Some(edge) {
+        for s in seen {
+            if s.0 != name || s.1.contains(edge) { continue }
+            notes = ["every test calls $method away from the boundary", "inputs seen: ${joined(s.1)} (none is $value)"]
+        }
+    }
+    let help = if is_input(name, inputs) && is_constant(value) { "test $method with `$name = $value` and assert the result" }
+        else { "add a test of $method where `$name` equals `$value`, and assert the result" }
+    Advice { change, headline: "no test checks $method at `$name == $value`", notes, help }
+}
+
+priv fn returns(method: str, value: str, seen: Vec<(str, Vec<Num>)>) -> Advice {
+    let today: Option<str> = match value { "true" => .Some("false"), "false" => .Some("true"), "1" => .Some("0"), "1.0" => .Some("0.0"), _ => .None }
+    let notes: Vec<str> = ["tests reach this return, but none fails when it returns `$value`"]
+    notes.append_move(move inputs_seen(seen))
+    let change = "returns `$value` instead"
+    if today is .Some(was) {
+        return Advice { change, headline: "no test checks $method returning `$was` here", notes, help: "add a test where $method returns `$was` here, and assert it" }
+    }
+    let but = if value.starts_with("0") { "it isn't `$value`" } else { "it isn't empty" }
+    Advice { change, headline: "no test checks what $method returns here", notes, help: "assert the value $method returns on this path, with inputs where $but" }
+}
+
+pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
+    let method = "`${f.name}()`"
+    let (left, right) = if m.site.operands.len() == 2 { (m.site.operands[0].clone(), m.site.operands[1].clone()) } else { ("", "") }
+    let notes = inputs_seen(seen)
+    // A rules file's operator says its own.
+    if m.site.words is .Some(own) {
+        return Advice { change: own.changed.replace("{method}", method), headline: own.headline.replace("{method}", method), notes, help: own.help.replace("{method}", method) }
+    }
+    match m.site.change {
+        .Boundary { before, after } => if before.starts_with("..") { Advice {
+            change: "`$before` becomes `$after`", notes,
+            headline: "no test checks $method where the range's end, `$right`, matters",
+            help: "add a test that reaches the range's end, `$right`, and assert what $method does there",
+        } } else { boundary(method, m, before, after, seen, f.inputs) }
+        .Returns { value } => returns(method, value, seen)
+        .Always { condition, truth } => Advice {
+            change: "$condition is always $truth", notes,
+            headline: "no test needs $condition to be ${!truth} in $method",
+            help: "add a test where $condition is ${!truth}, and assert what $method does then",
+        }
+        .Reversed { before, after } => {
+            let condition = "`$left $before $right`"
+            Advice {
+                change: "`$before` becomes `$after`", notes,
+                headline: "$method behaves the same with $condition reversed",
+                help: "assert the result on both sides of $condition",
+            }
+        }
+        .Connector { before, after } => {
+            let sides = "one of `$left` and `$right`"
+            Advice {
+                change: "`$before` becomes `$after`", notes,
+                headline: "no test checks $method with $sides true and the other false",
+                help: "add a test where $sides is true and the other false, and assert what $method does then",
+            }
+        }
+        .Math { before, after } => {
+            let differ = "`$left $before $right` and `$left $after $right` differ"
+            Advice {
+                change: "`$before` becomes `$after`", notes,
+                headline: "tests pass even when `$before` becomes `$after` in $method",
+                help: "use inputs where $differ, and assert the result",
+            }
+        }
+        .Compared { before, after, differs } => {
+            let side = "`$left $differs $right`"
+            Advice {
+                change: "`$before` becomes `$after`", notes,
+                headline: "no test checks $method with $side",
+                help: "add a test where $side, and assert what $method does then",
+            }
+        }
+        .Swapped { before, after } => Advice {
+            change: "`$before` becomes `$after`", notes,
+            headline: "tests pass even when `$before` becomes `$after` in $method",
+            help: "use inputs where `$before` and `$after` give different results, and assert what $method does",
+        }
+        .Removed { statement } => Advice {
+            change: "`$statement` is removed", notes,
+            headline: "no test checks what `$statement` does in $method",
+            help: "assert what `$statement` changes, in a test of $method",
+        }
+        .Parameter { name, value } => Advice {
+            change: "`$name` is `$value` from the start of $method", notes,
+            headline: "tests pass even when `$name` is `$value` from the start of $method",
+            help: "add a test where the `$name` given changes what $method does, and assert it",
+        }
+        .Body { value } if value == "" => Advice {
+            change: "$method does nothing", notes,
+            headline: "tests pass even when $method does nothing",
+            help: "add a test that checks what $method does, and assert it",
+        }
+        .Body { value } => Advice {
+            change: "$method only returns `$value`", notes,
+            headline: "tests pass even when $method does nothing but return `$value`",
+            help: "add a test where $method returns something other than `$value`, and assert it",
+        }
+        .ArmRemoved { pattern } => Advice {
+            change: "the arm for `$pattern` is removed: its values go to the next arm that matches", notes,
+            headline: "tests pass even when $method has no arm for `$pattern`",
+            help: "add a test where $method takes the `$pattern` arm, and assert what it does there",
+        }
+        .Replaced { before, after } if after == "" => Advice {
+            change: "`$before` is left out", notes,
+            headline: "tests pass even without `$before` in $method",
+            help: "use inputs that `$before` makes a difference to, and assert what $method does",
+        }
+        .Replaced { before, after } => Advice {
+            change: "`$before` becomes `$after`", notes,
+            headline: "tests pass even when `$before` becomes `$after` in $method",
+            help: "use inputs where `$before` and `$after` differ, and assert what $method does",
+        }
+    }
+}

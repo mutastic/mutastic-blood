@@ -5,8 +5,8 @@ namespace mutastic.golden
 
 /// Each mutant of a file's code: its line and column, operator, and what the code becomes.
 priv fn listed(text: str, operators: str) -> str {
-    let named = try { mutastic.operators_of(operators)? } catch { mutastic.Failed { why, .. } => { return why } }
-    let found = mutastic.find([("a.blood", text.clone())], named)
+    let named = try { mutation.operators_of(operators)? } catch { mutation.Failed { why, .. } => { return why } }
+    let found = mutation.find([("a.blood", text.clone())], named)
     if found.refused.len() > 0 { return "refused" }
     let out = ""
     for m in found.mutants {
@@ -62,78 +62,78 @@ const PRICES: str = "namespace shop\n\npub fn discount(total: u64, member: bool)
 
 /// A run on `PRICES`: line 4's boundary and connector missed, the division timed out, `unused`
 /// not covered, one mutant broken, one ignored, and the rest caught.
-priv fn made_up() -> mutastic.Run {
+priv fn made_up() -> mutation.Run {
     let started = std.time.Timestamp { ns: 1_767_323_045_000_000_000 }
-    let found = mutastic.find([("shop.blood", PRICES.clone())], mutastic.DEFAULTS)
-    let out: Vec<mutastic.Result_> = []
+    let found = mutation.find([("shop.blood", PRICES.clone())], mutation.DEFAULTS)
+    let out: Vec<mutation.Result_> = []
     let small = "shop.tests.small orders pay full price"
     let big = "shop.tests.big orders pay less"
     for i in 0..found.mutants.len() {
         let m = found.mutants[i]
-        let r = mutastic.Result_ { mutant: i, status: .Killed, killed_by: big.clone(), covered_by: [small.clone(), big.clone()], tests_run: 2, took_ms: 7, by_assertion: true, reason: "assertion" }
-        if m.line == 8 { r = mutastic.Result_ { mutant: i, status: .NoCoverage } }
+        let r = mutation.Result_ { mutant: i, status: .Killed, killed_by: big.clone(), covered_by: [small.clone(), big.clone()], tests_run: 2, took_ms: 7, by_assertion: true, reason: "assertion" }
+        if m.line == 8 { r = mutation.Result_ { mutant: i, status: .NoCoverage } }
         else if m.site.operator == "mutastic/boundary" || m.site.operator == "mutastic/logical-connector" {
             r.status = .Survived
             r.killed_by = ""
             r.reason = ""
-            r.inputs = [("total", [mutastic.Num { below: false, size: 40 }, mutastic.Num { below: false, size: 250 }])]
+            r.inputs = [("total", [mutation.Num { below: false, size: 40 }, mutation.Num { below: false, size: 250 }])]
         }
-        else if m.site.operator == "mutastic/math" { r = mutastic.Result_ { mutant: i, status: .Timeout, covered_by: [big.clone()], tests_run: 1 } }
-        else if m.line == 5 { r = mutastic.Result_ { mutant: i, status: .Ignored, reason: "user: equivalent: always 0 (ignored)" } }
+        else if m.site.operator == "mutastic/math" { r = mutation.Result_ { mutant: i, status: .Timeout, covered_by: [big.clone()], tests_run: 1 } }
+        else if m.line == 5 { r = mutation.Result_ { mutant: i, status: .Ignored, reason: "user: equivalent: always 0 (ignored)" } }
         out.push(r)
     }
-    mutastic.Run {
-        project: mutastic.Project { root: "/work", at: "shop", name: "shop", needed: ["shop"] }, found, results: out,
+    mutation.Run {
+        project: mutation.Project { root: "/work", at: "shop", name: "shop", needed: ["shop"] }, found, results: out,
         tests: [(small, "shop_tests.blood"), (big, "shop_tests.blood")],
-        test_files: [mutastic.SourceFile { path: "shop_tests.blood", text: "namespace shop.tests\n\ntest \"small orders pay full price\" { }\n\ntest \"big orders pay less\" { }\n" }],
-        left_out: [mutastic.LeftOut { name: "shop.tests.old", reason: "until it lands" }], workers: 2, coverage_ms: 300, threshold: 80, setup_ms: 1200, took_ms: 4700, toolchain: "0.0.26", started,
+        test_files: [mutation.SourceFile { path: "shop_tests.blood", text: "namespace shop.tests\n\ntest \"small orders pay full price\" { }\n\ntest \"big orders pay less\" { }\n" }],
+        left_out: [mutation.LeftOut { name: "shop.tests.old", reason: "until it lands" }], workers: 2, coverage_ms: 300, threshold: 80, setup_ms: 1200, took_ms: 4700, toolchain: "0.0.26", started,
     }
 }
 
-priv fn suggested(run: mutastic.Run) -> Vec<mutastic.Suggestion> {
+priv fn suggested(run: mutation.Run) -> Vec<mutation.Suggestion> {
     for r in run.results {
         if !(run.found.mutants[r.mutant].site.operator == "mutastic/boundary") { continue }
-        return [mutastic.Suggestion {
-            mutant: r.mutant, name: "discount at the edge, total 100", call: "shop.discount(100, true)", values: [("total", mutastic.Num { below: false, size: 100 })],
+        return [mutation.Suggestion {
+            mutant: r.mutant, name: "discount at the edge, total 100", call: "shop.discount(100, true)", values: [("total", mutation.Num { below: false, size: 100 })],
             today: "10", mutated: "0", code: "test \"discount at the edge, total 100\" {\n    assert shop.discount(100, true) == 10 // today 10 · with this mutant 0\n}",
         }]
     }
     []
 }
 
-priv fn as_shown(run: mutastic.Run) -> mutastic.Shown { mutastic.Shown { dir: "shop", suggestions: suggested(run), fence: "00000000" } }
+priv fn as_shown(run: mutation.Run) -> mutation.Shown { mutation.Shown { dir: "shop", suggestions: suggested(run), fence: "00000000" } }
 
-priv fn agent_said() -> str { let r = made_up(); mutastic.agent_run(r, mutastic.judge(r, .None, .None), as_shown(r), "shop/mutation.json", 10) }
-priv fn person_said() -> str { let r = made_up(); mutastic.person_run(r, mutastic.judge(r, .None, .None), as_shown(r), "shop/mutation.json", .Full, false) }
-priv fn next_said() -> str { let r = made_up(); mutastic.next_said(r, mutastic.queue(r, [], mutastic.Baseline {}), 1, mutastic.Baseline {}, 2, as_shown(r), true) }
-priv fn fates_said() -> str { mutastic.fates(made_up()) }
+priv fn agent_said() -> str { let r = made_up(); mutation.agent_run(r, mutation.judge(r, .None, .None), as_shown(r), "shop/mutation.json", 10) }
+priv fn person_said() -> str { let r = made_up(); mutation.person_run(r, mutation.judge(r, .None, .None), as_shown(r), "shop/mutation.json", .Full, false) }
+priv fn next_said() -> str { let r = made_up(); mutation.next_said(r, mutation.queue(r, [], mutation.Baseline {}), 1, mutation.Baseline {}, 2, as_shown(r), true) }
+priv fn fates_said() -> str { mutation.fates(made_up()) }
 priv fn plain_kinds_said() -> str {
     let r = made_up()
     let shown = as_shown(r)
-    "${mutastic.missed_said(r, shown, .Brief)}${mutastic.missed_said(r, shown, .Concise)}${mutastic.missed_said(r, shown, .Grouped)}"
+    "${mutation.missed_said(r, shown, .Brief)}${mutation.missed_said(r, shown, .Concise)}${mutation.missed_said(r, shown, .Grouped)}"
 }
 /// In colour, linked and in the classic words, with an escape drawn as `^` to be read here.
 priv fn coloured_said() -> str {
     let r = made_up()
     let shown = as_shown(r)
-    shown.style = mutastic.Style { color: true, links: true, classic: true, pills: .Rounded, each: true, top: "/work/shop" }
-    mutastic.person_run(r, mutastic.judge(r, .None, .None), shown, "shop/mutation.json", .Concise, false).replace("\x1b", "^")
+    shown.style = mutation.Style { color: true, links: true, classic: true, pills: .Rounded, each: true, top: "/work/shop" }
+    mutation.person_run(r, mutation.judge(r, .None, .None), shown, "shop/mutation.json", .Concise, false).replace("\x1b", "^")
 }
-priv fn sarif_said() -> str { mutastic.sarif_of(made_up(), "/work").encode() }
-priv fn json_said() -> str { let r = made_up(); mutastic.json_of(r, suggested(r)).encode() }
-priv fn github_said() -> str { let r = made_up(); "${mutastic.annotations(r, "/work")}${mutastic.summary(r, mutastic.judge(r, .None, .None), "/work")}" }
-priv fn baseline_said() -> str { mutastic.baseline_text(made_up(), "defaults") }
+priv fn sarif_said() -> str { mutation.sarif_of(made_up(), "/work").encode() }
+priv fn json_said() -> str { let r = made_up(); mutation.json_of(r, suggested(r)).encode() }
+priv fn github_said() -> str { let r = made_up(); "${mutation.annotations(r, "/work")}${mutation.summary(r, mutation.judge(r, .None, .None), "/work")}" }
+priv fn baseline_said() -> str { mutation.baseline_text(made_up(), "defaults") }
 priv fn events_said() -> str {
     let r = made_up()
-    r.left_out.push(mutastic.LeftOut { name: "shop.tests.bgi orders", reason: "", matched: false, maybe: "shop.tests.big orders pay less" })
+    r.left_out.push(mutation.LeftOut { name: "shop.tests.bgi orders", reason: "", matched: false, maybe: "shop.tests.big orders pay less" })
     let shown = as_shown(r)
-    let out: Vec<str> = [mutastic.run_started(r.project, .None), mutastic.phase_started("mutants"), mutastic.phase_finished("mutants", 40)]
-    for one in r.results { out.push(mutastic.mutant_finished(r.found, one, "shop")) }
-    for e in mutastic.missed_finished(r, shown) { out.push(e.clone()) }
-    for one in r.results { if one.status is .Survived { out.push(mutastic.explained(r, one)) } }
-    for e in mutastic.next_events(r, mutastic.queue(r, [], mutastic.Baseline {}), 1, mutastic.Baseline {}, 2, shown) { out.push(e.clone()) }
-    out.push(mutastic.run_finished(r, mutastic.judge(r, .None, .None), mutastic.Told { reports: ["shop/mutation.json"], hints: mutastic.hints_of(r, shown) }))
-    out.push(mutastic.run_failed("no-tests", "no test ran", "shop", .None, 2))
+    let out: Vec<str> = [mutation.run_started(r.project, .None), mutation.phase_started("mutants"), mutation.phase_finished("mutants", 40)]
+    for one in r.results { out.push(mutation.mutant_finished(r.found, one, "shop")) }
+    for e in mutation.missed_finished(r, shown) { out.push(e.clone()) }
+    for one in r.results { if one.status is .Survived { out.push(mutation.explained(r, one)) } }
+    for e in mutation.next_events(r, mutation.queue(r, [], mutation.Baseline {}), 1, mutation.Baseline {}, 2, shown) { out.push(e.clone()) }
+    out.push(mutation.run_finished(r, mutation.judge(r, .None, .None), mutation.Told { reports: ["shop/mutation.json"], hints: mutation.hints_of(r, shown) }))
+    out.push(mutation.run_failed("no-tests", "no test ran", "shop", .None, 2))
     "${std.text.join(out, "\n")}\n"
 }
 priv fn every_mutant_said() -> str { listed(RICH, "all") }
@@ -216,7 +216,7 @@ pub fn early(a: i32) -> i32 { if a == 0 { return 0 }; -1 }
 /// Each function of a file as it's declared: how a test could call it, and which of its parameters
 /// keep what they were given.
 priv fn declared_said() -> str {
-    let found = mutastic.find([("a.blood", WIDE.clone())], mutastic.operators_of("all") ?? [])
+    let found = mutation.find([("a.blood", WIDE.clone())], mutation.operators_of("all") ?? [])
     let out = ""
     for f in found.functions {
         let takes = std.text.join(f.parameters.map { p => "${p.name}: ${p.ty}" }, ", ")
@@ -228,20 +228,20 @@ priv fn every_shape_said() -> str { listed(WIDE, "all") }
 
 /// The code as its copy has it when what the tests reach is recorded, with one function left out.
 priv fn recorded_said() -> str {
-    let found = mutastic.find([("a.blood", RICH.clone()), ("b.blood", WIDE.clone())], mutastic.operators_of("all") ?? [])
+    let found = mutation.find([("a.blood", RICH.clone()), ("b.blood", WIDE.clone())], mutation.operators_of("all") ?? [])
     let none: Set<u64> = Set.new()
     let off: Set<u64> = Set.new()
     for i in 0..found.functions.len() { if found.functions[i].name == "joined" { let _ = off.insert(i) } }
-    "${mutastic.edited(RICH, mutastic.recording(found, 0, 0, none))}${mutastic.edited(WIDE, mutastic.recording(found, 1, 1000, off))}"
+    "${mutation.edited(RICH, mutation.recording(found, 0, 0, none))}${mutation.edited(WIDE, mutation.recording(found, 1, 1000, off))}"
 }
 
 /// What a card says of each mutant, with some inputs seen.
 priv fn advice_said() -> str {
-    let found = mutastic.find([("a.blood", RICH.clone())], mutastic.operators_of("all") ?? [])
-    let seen: Vec<(str, Vec<mutastic.Num>)> = [("n", [mutastic.Num { below: false, size: 3 }, mutastic.Num { below: false, size: 5 }]), ("rate", [mutastic.Num { below: true, size: 2 }])]
+    let found = mutation.find([("a.blood", RICH.clone())], mutation.operators_of("all") ?? [])
+    let seen: Vec<(str, Vec<mutation.Num>)> = [("n", [mutation.Num { below: false, size: 3 }, mutation.Num { below: false, size: 5 }]), ("rate", [mutation.Num { below: true, size: 2 }])]
     let out = ""
     for i in 0..found.mutants.len() {
-        let a = mutastic.advise(found.mutants[i], found.function_of(i), seen)
+        let a = mutation.advise(found.mutants[i], found.function_of(i), seen)
         out.push("${a.change} | ${a.headline} | ${std.text.join(a.notes, " / ")} | ${a.help}\n")
     }
     out

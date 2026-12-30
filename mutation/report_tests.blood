@@ -1,0 +1,20 @@
+namespace mutation.report_tests
+
+/// The page comes from every edition's, with mutastic's name in it. A page that says a name another
+/// way would keep it under another name: this fails, and `page_names` needs the new words.
+test "the page has every name that's replaced" {
+    let page = "${mutation.PAGE_HEAD}${mutation.PAGE_TAIL}"
+    for n in mutation.page_names() {
+        let missing = if page.contains(n.0) { "" } else { n.0.clone() }
+        assert missing == ""
+    }
+}
+
+test "the page has the mark and the icon to replace" {
+    assert mutation.PAGE_HEAD.contains("<link rel=\"icon\" href=\"${brand.ICON}\">")
+    assert mutation.PAGE_TAIL.contains("var PIP = '${brand.MARK}';")
+}
+
+test "under mutastic's name the page is every edition's" {
+    assert mutation.html_of(std.json.object().finish()) == "${mutation.PAGE_HEAD}{}${mutation.PAGE_TAIL}"
+}

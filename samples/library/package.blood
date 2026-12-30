@@ -1,0 +1,6 @@
+/// A tool of your own over the engine, with none of the command line: LIBRARY.md goes through it.
+Package {
+    name: "library"
+    entry: "library.main"
+    deps: [Dep { name: "mutation" }]
+}

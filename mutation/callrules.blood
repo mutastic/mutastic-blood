@@ -1,0 +1,251 @@
+namespace mutation
+
+// Rules files: operators on calls, as data, listed under `plugins:` in `mutastic.yaml`, in the
+// editions' shared format. Each list item is one:
+//
+//   - id: acme/remove-trim
+//     explanation: A trim is removed. It's missed when no test's text has spaces.
+//     owners: str
+//     methods: trim, trim_start, trim_end
+//     rewrite: remove
+//     changed: `.{name}()` removed
+//     headline: no test passes {method} text with spaces for `.{name}()` to remove
+//     help: add a test whose input has spaces around it, and assert they're gone
+//
+// This edition reads source without types, so a rule matches a call by its name, and `owners` says
+// what it's for rather than being checked: a change that doesn't fit doesn't compile, and is
+// withdrawn.
+
+/// One operator on calls.
+@derive(Eq)
+pub struct CallRule {
+    pub id: str
+    pub explanation: str
+    /// The set it's in: `defaults`, `stronger` or `extended`.
+    pub tier: str
+    /// The names of the calls it's on; for a rename, those it renames.
+    pub methods: Vec<str>
+    pub rewrite: Rewrite
+    pub changed: str
+    pub headline: str
+    pub help: str
+}
+
+/// What an operator does to a call.
+@derive(Eq)
+pub enum Rewrite {
+    /// `x.name(..)` becomes `x`.
+    Remove
+    /// `x.a(..)` becomes `x.b(..)`.
+    Rename { pairs: Vec<(str, str)> }
+    /// `x.name(arg)` becomes `arg`.
+    KeepArgument
+    /// `x.checked_add(n)?` becomes `x.wrapping_add(n)`, and so does `x.saturating_add(n)`.
+    Unchecked
+    /// `x.name(..)` becomes `x.other(A, B)`.
+    Instead { name: str, arguments: Vec<str> }
+}
+
+/// What a rules file's operator says of a mutant of its own, with `{method}` to be filled in.
+@derive(Eq)
+pub struct Words { pub explanation: str, pub changed: str, pub headline: str, pub help: str }
+
+/// What is called instead of `name`, or nothing when the call is gone.
+pub fn CallRule.to(r: CallRule, name: str) -> str {
+    match r.rewrite {
+        .Remove | .KeepArgument => ""
+        .Rename { pairs } => { for p in pairs { if p.0 == name { return p.1.clone() } }; "" }
+        .Unchecked => wrapping(name) ?? ""
+        .Instead { name: other, arguments } => "$other(${std.text.join(arguments, ", ")})"
+    }
+}
+
+/// Its words for a call to `name`.
+pub fn CallRule.words(r: CallRule, name: str) -> Words {
+    let to = r.to(name)
+    Words { explanation: r.explanation.clone(), changed: filled(r.changed, name, to), headline: filled(r.headline, name, to), help: filled(r.help, name, to) }
+}
+priv fn filled(text: str, name: str, to: str) -> str { text.replace("{name}", name).replace("{to}", to) }
+
+/// `checked_add` and `saturating_add` to `wrapping_add`: arithmetic that says nothing of an overflow.
+pub fn wrapping(name: str) -> Option<str> {
+    for before in ["checked_", "saturating_"] {
+        if name.starts_with(before) && has(["add", "sub", "mul"], name[before.len()..]) { return .Some("wrapping_${name[before.len()..]}") }
+    }
+    .None
+}
+
+const FIELDS: [str; 10] = ["id", "explanation", "tier", "owners", "methods", "rewrite", "source", "changed", "headline", "help"]
+const REWRITES: str = "a rewrite is `remove`, `unchecked arithmetic`, `keep argument`, `rename a->b, …` or `call name(TYPES) with A, B`"
+
+/// The operators in a rules file, or what's wrong with it, by its name and the line.
+pub fn call_rules_in(text: str, name: str) -> Vec<CallRule> fails { Failed } {
+    let out: Vec<CallRule> = []
+    let fields: Vec<(str, str, u64)> = []
+    let number: u64 = 0
+    for raw in text.lines() {
+        number += 1
+        let item = bare(raw).trim().clone()
+        if item == "" { continue }
+        if item.starts_with("- ") {
+            if fields.len() > 0 { out.push(call_rule(fields, name)?); fields.clear() }
+            item = item[2..].clone()
+        } else if fields.len() == 0 { fail Failed { code: "config", why: "$name line $number: each operator starts with `- id: …`" } }
+        let at: Option<u64> = try item.find(":")
+        let .Some(colon) = at else { fail Failed { code: "config", why: "$name line $number: expected `field: value`" } }
+        fields.push((item[..colon].trim().clone(), value_of(item[colon + 1..]), number))
+    }
+    if fields.len() > 0 { out.push(call_rule(fields, name)?) }
+    out
+}
+
+priv fn field(fields: Vec<(str, str, u64)>, key: str) -> Option<str> {
+    for f in fields { if f.0 == key { return .Some(f.1.clone()) } }
+    .None
+}
+
+priv fn needed(fields: Vec<(str, str, u64)>, key: str, at: str) -> str fails { Failed } {
+    match field(fields, key) { .Some(v) if v != "" => v, _ => fail Failed { code: "config", why: "$at: an operator needs `$key:`" } }
+}
+
+priv fn listed_in(text: str) -> Vec<str> { text.split(",").map({ x => x.trim().clone() }).filter({ x => x != "" }) }
+
+priv fn is_operator_id(id: str) -> bool {
+    let slash: Option<u64> = try id.find("/")
+    let .Some(at) = slash else { return false }
+    if at == 0 || at + 1 == id.len() { return false }
+    for i in 0..id.len() { let b = id.byte(i); if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '/' || b == '-' || b == '_' || b == '.') { return false } }
+    true
+}
+
+priv fn call_rule(fields: Vec<(str, str, u64)>, name: str) -> CallRule fails { Failed } {
+    let first = "$name line ${fields[0].2}"
+    for f in fields {
+        let at = "$name line ${f.2}"
+        if f.0 == "descriptors" || f.0 == "since" { fail Failed { code: "config", why: "$at: ${f.0} is the JVM's: the Blood edition matches a call by its name" } }
+        if !has(FIELDS, f.0) {
+            let near = match closest(f.0, FIELDS) { .Some(x) => " There's one called $x.", .None => "" }
+            fail Failed { code: "config", why: "$at: unknown field ${f.0}.$near An operator's fields are ${either(FIELDS)}." }
+        }
+    }
+    let id = needed(fields, "id", first)?
+    if !is_operator_id(id) { fail Failed { code: "config", why: "$first: $id: an id is `namespace/name`, lower case" } }
+    let rewrite = rewrite_of(needed(fields, "rewrite", first)?, "$first: $id")?
+    let tier = field(fields, "tier") ?? "defaults"
+    let tiers: [str; 3] = ["defaults", "stronger", "extended"]
+    if !has(tiers, tier) {
+        let near = match closest(tier, tiers) { .Some(x) => " There's one called $x.", .None => "" }
+        fail Failed { code: "config", why: "$first: $id: tier is defaults, stronger or extended, not $tier.$near" }
+    }
+    let methods = match rewrite { .Rename { pairs } => pairs.map { p => p.0.clone() }, _ => listed_in(needed(fields, "methods", first)?) }
+    CallRule {
+        id, tier, methods, rewrite
+        explanation: needed(fields, "explanation", first)?
+        changed: field(fields, "changed") ?? "`.{name}()` changed"
+        headline: needed(fields, "headline", first)?
+        help: needed(fields, "help", first)?
+    }
+}
+
+/// What `rewrite:` asks for.
+priv fn rewrite_of(text: str, at: str) -> Rewrite fails { Failed } {
+    match text {
+        "remove" => { return .Remove }
+        "keep argument" => { return .KeepArgument }
+        "unchecked arithmetic" => { return .Unchecked }
+        "omit last argument" => { fail Failed { code: "config", why: "$at: the rewrite `omit last argument` calls a shorter overload, and Blood has none" } }
+        _ => ()
+    }
+    if text.starts_with("rename ") {
+        let pairs: Vec<(str, str)> = []
+        let renames = text[7..].clone()
+        for pair in renames.split(",") {
+            let sides = pair.split("->")
+            if sides.len() != 2 || !is_word(sides[0].trim()) || !is_word(sides[1].trim()) { fail Failed { code: "config", why: "$at: a rename is `rename a->b, c->d`" } }
+            pairs.push((sides[0].trim().clone(), sides[1].trim().clone()))
+        }
+        return .Rename { pairs }
+    }
+    if !text.starts_with("call ") { fail Failed { code: "config", why: "$at: $REWRITES, not $text" } }
+    let call = text[5..].clone()
+    let shape = Failed { code: "config", why: "$at: a call is `call name(TYPES) with A, B`" }
+    let opens: Option<u64> = try call.find("(")
+    let closes: Option<u64> = try call.find(")")
+    let (.Some(open), .Some(close)) = (opens, closes) else { fail shape }
+    if close < open || !is_word(call[..open]) { fail shape }
+    let given = call[close + 1..].trim().clone()
+    if given != "" && !given.starts_with("with ") { fail shape }
+    let passed = if given == "" { "" } else { given[5..].clone() }
+    let arguments: Vec<str> = if passed == "" { [] } else { passed.split(",").map { a => a.trim().clone() } }
+    for a in arguments { if !is_fixed(a) {
+        fail Failed { code: "config", why: "$at: a call's argument is a number, `true`, `false`, `.None`, a constant by its path (`std.u64.MAX`) or a call of no arguments (`std.Map.new()`), not `$a`" }
+    } }
+    .Instead { name: call[..open].clone(), arguments }
+}
+
+priv fn is_word(text: str) -> bool {
+    if text == "" || (text.byte(0) >= '0' && text.byte(0) <= '9') { return false }
+    for i in 0..text.len() { if !blood.lex_word_byte(text.byte(i)) { return false } }
+    true
+}
+
+/// Whether an argument reads nothing a call's place may not have: a number, or a path, called with
+/// nothing or not.
+priv fn is_fixed(argument: str) -> bool {
+    let number = if argument.starts_with("-") { argument[1..].clone() } else { argument.clone() }
+    if number != "" && number.byte(0) >= '0' && number.byte(0) <= '9' {
+        for i in 0..number.len() { if !(blood.lex_word_byte(number.byte(i)) || number.byte(i) == '.') { return false } }
+        return true
+    }
+    let path = if argument.ends_with("()") { argument[..argument.len() - 2].clone() } else if argument.starts_with(".") { argument[1..].clone() } else { argument.clone() }
+    path.split(".").all { p => is_word(p) }
+}
+
+/// The rules files' operators on one call, by its name.
+priv fn called_by_rules(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, name: Span) {
+    let before = c.of(name)
+    for rule in c.facts.rules {
+        if !has(rule.methods, before) { continue }
+        let whole = c.span(e)
+        let callee = c.text[whole.lo..name.lo].clone()
+        let recv: Option<blood.SurfaceExprId> = match c.kind(e) { .DotCall { recv, .. } => if is_place(c, recv) { .None } else { .Some(recv) }, _ => .None }
+        let args = match c.kind(e) { .DotCall { args, .. } | .Call { args, .. } => args.map { a => a.value }, _ => return }
+        // `std.text.trim(name)` is on its first value, as `name.trim()` is on what's before it.
+        let on = match recv { .Some(r) => r, .None => if args.len() > 0 { args[0] } else { continue } }
+        let rest = if recv is .Some(_) { args.clone() } else { args.slice(1, args.len()) }
+        let kept = omit_kept(c, before) ?? ""
+        let first = w.sites.len()
+        match rule.rewrite {
+            .Remove => match recv {
+                .Some(r) => w.omit(c, at, rule.id, Span { lo: c.span(r).hi, hi: whole.hi }, kept)
+                .None => w.replace(c, at, rule.id, whole, if kept == "" { c.said(on) } else { "${atom(c, on)}$kept" })
+            }
+            .Rename { .. } => w.push(at, rule.id, name, rule.to(before), .Swapped { before: before.clone(), after: rule.to(before) })
+            .KeepArgument => if rest.len() == 1 { w.replace(c, at, rule.id, whole, after_working_out(c, on, c.said(rest[0]))) }
+            .Unchecked => if before.starts_with("saturating_") && wrapping(before) is .Some(to) { w.push(at, rule.id, name, to, .Swapped { before: before.clone(), after: to.clone() }) }
+            .Instead { arguments, name: other } => {
+                let given: Vec<str> = []
+                if recv is .None { given.push(c.said(on)) }
+                for a in arguments { given.push(a.clone()) }
+                w.replace(c, at, rule.id, whole, "$callee$other(${std.text.join(given, ", ")})")
+            }
+        }
+        for i in first..w.sites.len() { w.sites[i].caret = name; w.sites[i].words = .Some(rule.words(before)) }
+    }
+}
+
+/// The rules files' `unchecked arithmetic` on a `checked_add(a, b)?`, or one with a default.
+priv fn unchecked_by_rules(c: Code, mut w: Walk, at: At, whole: Span, operand: blood.SurfaceExprId) {
+    let .Some(name) = name_of(c, operand) else { return }
+    let before = c.of(name)
+    if !before.starts_with("checked_") { return }
+    let .Some(to) = wrapping(before) else { return }
+    let s = c.span(operand)
+    for rule in c.facts.rules {
+        if !(rule.rewrite is .Unchecked) || !has(rule.methods, before) { continue }
+        w.replace(c, at, rule.id, whole, "${c.text[s.lo..name.lo]}$to${c.text[name.hi..s.hi]}")
+        let last = w.sites.len() - 1
+        w.sites[last].caret = name
+        w.sites[last].words = .Some(rule.words(before))
+    }
+}

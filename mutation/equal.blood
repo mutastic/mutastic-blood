@@ -1,0 +1,313 @@
+namespace mutation
+
+// Mutants no test could catch, since the source proves the change makes no difference: a comparison
+// that would only answer otherwise where its two sides never are. Each rule acts on whole numbers
+// whose type is written, and otherwise the mutant runs.
+
+const SAME_AT_EDGE: str = "equivalent: both sides give the same value at the edge"
+
+/// How the left of a comparison stands to its right.
+const STATES: [str; 3] = ["below", "equal", "above"]
+
+/// What a comparison answers for each of `STATES`, or nothing when it isn't one.
+priv fn holds_for(op: str) -> Option<Vec<bool>> {
+    match op {
+        "<" => .Some([true, false, false])
+        "<=" => .Some([true, true, false])
+        "==" => .Some([false, true, false])
+        "!=" => .Some([true, false, true])
+        ">" => .Some([false, false, true])
+        ">=" => .Some([false, true, true])
+        _ => .None
+    }
+}
+
+/// What a comparison answers once changed, when the change is of the whole of it.
+priv fn answers_after(s: Site) -> Option<Vec<bool>> {
+    if s.replacement == "true" { return .Some([true, true, true]) }
+    if s.replacement == "false" { return .Some([false, false, false]) }
+    match s.change {
+        .Boundary { after, .. } | .Compared { after, .. } | .Reversed { after, .. } | .Swapped { after, .. } => holds_for(after)
+        _ => .None
+    }
+}
+
+/// A condition that held, or didn't, wherever some code runs, and where it's written: around it, in
+/// an `if` before it that left, or on the left of an `&&` or `||` it's on the right of.
+struct Known { cond: blood.SurfaceExprId, holding: bool, place: str }
+
+/// What a function's own text says of the names in it.
+struct Names { params: Vec<blood.SurfaceParam>, body: blood.SurfaceExprId, ns: str }
+
+/// Skips the mutants of one function that can't make a difference.
+priv fn skip_equal(c: Code, mut w: Walk, names: Names) {
+    if w.sites.len() > 0 { equal_under(c, mut w, names, [], names.body) }
+}
+
+priv fn with_known(known: Vec<Known>, cond: blood.SurfaceExprId, holding: bool, place: str) -> Vec<Known> {
+    let out = known.clone()
+    out.push(Known { cond, holding, place: place.clone() })
+    out
+}
+
+priv fn equal_under(c: Code, mut w: Walk, names: Names, known: Vec<Known>, e: blood.SurfaceExprId) {
+    match c.kind(e) {
+        .Block { .. } => {
+            let before = known.clone()
+            for s in statements(c, e) {
+                if !s.binds { equal_under(c, mut w, names, before, s.node) }
+                else {
+                    for x in children(c, s.node) { if c.span(x).hi <= s.span.hi { equal_under(c, mut w, names, before, x) } }
+                    continue
+                }
+                let .If { cond, then_branch, else_branch } = c.kind(s.node) else { continue }
+                if leaves(c, then_branch) { before = with_known(before, cond, false, "before") }
+                else if else_branch is .Some(x) && leaves(c, x) { before = with_known(before, cond, true, "before") }
+            }
+        }
+        .If { cond, then_branch, else_branch } => {
+            equal_under(c, mut w, names, known, cond)
+            if same_at_edge(c, cond, then_branch, else_branch, names) {
+                for i in 0..w.sites.len() {
+                    if w.sites[i].range == c.span(cond) && w.sites[i].change is .Boundary { .. } && w.sites[i].skipped is .None { w.sites[i].skipped = .Some(SAME_AT_EDGE) }
+                }
+            }
+            equal_under(c, mut w, names, with_known(known, cond, true, "around"), then_branch)
+            if else_branch is .Some(x) { equal_under(c, mut w, names, with_known(known, cond, false, "around"), x) }
+        }
+        .Binary { op, lhs, rhs } if op is .And | .Or => {
+            equal_under(c, mut w, names, known, lhs)
+            equal_under(c, mut w, names, with_known(known, lhs, op is .And, "joined"), rhs)
+        }
+        .Binary { op, lhs, rhs } if is_comparison(op) => {
+            compare_said(c, mut w, names, known, e, lhs, rhs)
+            equal_under(c, mut w, names, known, lhs)
+            equal_under(c, mut w, names, known, rhs)
+        }
+        _ => for x in children(c, e) { equal_under(c, mut w, names, known, x) }
+    }
+}
+
+/// Whether code never reaches the end of a block: its last step goes elsewhere.
+priv fn leaves(c: Code, block: blood.SurfaceExprId) -> bool {
+    let all = statements(c, block)
+    all.len() > 0 && c.kind(all[all.len() - 1].node) is .Return { .. } | .Fail { .. } | .Break { .. } | .Recur { .. }
+}
+
+priv fn compare_said(c: Code, mut w: Walk, names: Names, known: Vec<Known>, e: blood.SurfaceExprId, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) {
+    let at = c.span(e)
+    let .Some(before) = holds_for(c.of(operator_at(c.text, c.span(lhs).hi))) else { return }
+    let (a, b) = (plain(c.said(lhs)), plain(c.said(rhs)))
+    // Which of `STATES` a value that can't be below 0 rules out, and why.
+    let (never, value, why): (Option<u64>, str, str) = (.None, "", "")
+    if is_zero(b) && unsigned(c, names, lhs) is .Some(proof) { never = .Some(0); value = a.clone(); why = proof }
+    else if is_zero(a) && unsigned(c, names, rhs) is .Some(proof) { never = .Some(2); value = b.clone(); why = proof }
+    let apart = never_equal(c, names, known, lhs, rhs)
+    let decided = decided_before(c, names, known, lhs, rhs)
+    for i in 0..w.sites.len() {
+        if w.sites[i].range != at || w.sites[i].skipped is .Some(_) { continue }
+        let .Some(after) = answers_after(w.sites[i]) else { continue }
+        let differs: Vec<u64> = [s for s in 0..3 if before[s] != after[s]]
+        if never is .Some(n) {
+            // Two that answer alike wherever the value can be are twins.
+            w.sites[i].same = std.text.join([if after[s] { "1" } else { "0" } for s in 0..3 if s != n], "")
+            if differs == [n] { w.sites[i].skipped = .Some("equivalent: differs only when $value is below 0. That can't happen because $why."); continue }
+        }
+        if differs != [1u64] { continue }
+        if apart != "" { w.sites[i].skipped = .Some("equivalent: differs only when $a is $b. That can't happen because $apart rules it out.") }
+        else if decided is .Some(d) && w.sites[i].change is .Boundary { .. } { w.sites[i].skipped = .Some(d.clone()) }
+    }
+}
+
+/// What makes two sides differ wherever they're compared, in words, or nothing.
+priv fn never_equal(c: Code, names: Names, known: Vec<Known>, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) -> str {
+    let sides: Vec<str> = [plain(c.said(lhs)), plain(c.said(rhs))]
+    if !steady_numbers(c, names, lhs, rhs) { return "" }
+    for n in 0..known.len() {
+        let k = known[known.len() - 1 - n]
+        let .Some(proof) = implied(c, k.cond, k.holding, sides) else { continue }
+        let said = unwrapped(plain(c.said(proof)))
+        if k.place == "joined" { return "the $said before it" }
+        return if said == unwrapped(plain(c.said(k.cond))) { "the if $said ${k.place} it" } else { "the $said in the if ${k.place} it" }
+    }
+    ""
+}
+
+/// The `!=` or `==` of the two sides that a condition holding, or not, proves apart.
+priv fn implied(c: Code, cond: blood.SurfaceExprId, holding: bool, sides: Vec<str>) -> Option<blood.SurfaceExprId> {
+    match c.kind(cond) {
+        .Unary { op, operand } if op is .Not => implied(c, operand, !holding, sides)
+        .Binary { op, lhs, rhs } => {
+            if (op is .And && holding) || (op is .Or && !holding) {
+                if implied(c, lhs, holding, sides) is .Some(x) { return .Some(x) }
+                return implied(c, rhs, holding, sides)
+            }
+            let (a, b) = (plain(c.said(lhs)), plain(c.said(rhs)))
+            let same = (a == sides[0] && b == sides[1]) || (a == sides[1] && b == sides[0])
+            if same && ((op is .Ne && holding) || (op is .Eq && !holding)) { .Some(cond) } else { .None }
+        }
+        _ => .None
+    }
+}
+
+/// Why a boundary makes no difference, when the test before it on the same line already decides the
+/// one value where it would: `a > 0 || a > 2`.
+priv fn decided_before(c: Code, names: Names, known: Vec<Known>, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) -> Option<str> {
+    if known.len() == 0 || !steady_numbers(c, names, lhs, rhs) { return .None }
+    let k = known[known.len() - 1]
+    if k.place != "joined" { return .None }
+    let (a, b) = (plain(c.said(lhs)), plain(c.said(rhs)))
+    let (name, edge) = if literal(b) is .Some(n) { (a, n) } else if literal(a) is .Some(n) { (b, n) } else { return .None }
+    let .Some(by) = decider(c, k.cond, k.holding, name, edge) else { return .None }
+    let why = "equivalent: differs only when $name is ${edge.text()}. That can't happen because the ${unwrapped(plain(c.said(by)))} before it already decides that value, so this test never sees it."
+    .Some(why)
+}
+
+/// The part of a condition that, where the number is `edge`, stops what's after it from running: it
+/// holds before an `||`, and doesn't before an `&&`.
+priv fn decider(c: Code, cond: blood.SurfaceExprId, holding: bool, name: str, edge: Num) -> Option<blood.SurfaceExprId> {
+    let .Binary { op, lhs, rhs } = c.kind(cond) else { return .None }
+    if (op is .Or && !holding) || (op is .And && holding) {
+        if decider(c, lhs, holding, name, edge) is .Some(x) { return .Some(x) }
+        return decider(c, rhs, holding, name, edge)
+    }
+    let .Some(said) = holds_for(c.of(operator_at(c.text, c.span(lhs).hi))) else { return .None }
+    let (a, b) = (plain(c.said(lhs)), plain(c.said(rhs)))
+    let state: u64 = if a == name && literal(b) is .Some(n) { stands(edge, n) } else if b == name && literal(a) is .Some(n) { stands(n, edge) } else { return .None }
+    if said[state] != holding { .Some(cond) } else { .None }
+}
+
+/// Which of `STATES` one number is to another.
+priv fn stands(a: Num, b: Num) -> u64 {
+    if a == b || (a.size == 0 && b.size == 0) { return 1 }
+    let less = if a.below != b.below { a.below } else if a.below { a.size > b.size } else { a.size < b.size }
+    if less { 0 } else { 2 }
+}
+
+/// Whether what an `if` does is the same whichever way it goes when the two sides are equal: it
+/// stores one in the other, or gives one or the other.
+priv fn same_at_edge(c: Code, cond: blood.SurfaceExprId, then_branch: blood.SurfaceExprId, otherwise: Option<blood.SurfaceExprId>, names: Names) -> bool {
+    let .Binary { op, lhs, rhs } = c.kind(cond) else { return false }
+    if !is_comparison(op) || !(numbers(c, names, lhs, rhs)) { return false }
+    let sides = [plain(c.said(lhs)), plain(c.said(rhs))]
+    let .Some(first) = only_step(c, then_branch) else { return false }
+    let (one, other) = match otherwise {
+        .None => match c.kind(first) { .Assign { place, value } => (plain(c.said(place)), plain(c.said(value))), _ => { return false } }
+        .Some(x) => match only_step(c, x) { .Some(second) => (plain(c.said(first)), plain(c.said(second))), .None => { return false } }
+    }
+    sides[0] != sides[1] && ((one == sides[0] && other == sides[1]) || (one == sides[1] && other == sides[0]))
+}
+
+priv fn only_step(c: Code, block: blood.SurfaceExprId) -> Option<blood.SurfaceExprId> {
+    if !(c.kind(block) is .Block { .. }) { return .None }
+    let all = statements(c, block)
+    if all.len() == 1 && !all[0].binds { .Some(all[0].node) } else { .None }
+}
+
+/// Whether both sides are whole numbers, one of them not a literal.
+priv fn numbers(c: Code, names: Names, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) -> bool {
+    let (a, b) = (literal(plain(c.said(lhs))) is .Some(_), literal(plain(c.said(rhs))) is .Some(_))
+    !(a && b) && (a || whole_number(type_of(c, names, lhs))) && (b || whole_number(type_of(c, names, rhs)))
+}
+
+/// The same, where neither can change while the function runs.
+priv fn steady_numbers(c: Code, names: Names, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) -> bool {
+    numbers(c, names, lhs, rhs) && steady(c, names, lhs) && steady(c, names, rhs)
+}
+
+priv fn steady(c: Code, names: Names, e: blood.SurfaceExprId) -> bool {
+    match c.kind(e) {
+        .Lit { .. } | .Unary { .. } => literal(plain(c.said(e))) is .Some(_)
+        .Path { .. } | .Field { .. } => {
+            let root = c.said(e).split(".")[0].clone()
+            let body = c.said(names.body)
+            // Given another value, whole or in part, or lent to a call that may give it one.
+            for i in 0..body.len() {
+                if !body.is_char_boundary(i) || !body[i..].starts_with(root) || !word_at(body, i, root.len()) { continue }
+                if body[..i].ends_with("mut ") { return false }
+                let rest = body[i + root.len()..]
+                let end: u64 = 0
+                while end < rest.len() && (blood.lex_word_byte(rest.byte(end)) || rest.byte(end) == '.') { end += 1 }
+                let after = rest[end..].trim_start()
+                for op in ["= ", "+= ", "-= ", "*= ", "/= ", "%= ", "=\n"] { if after.starts_with(op) && !body[..i].ends_with("let ") { return false } }
+            }
+            true
+        }
+        _ => false
+    }
+}
+
+priv fn word_at(text: str, at: u64, long: u64) -> bool {
+    (at == 0 || !(blood.lex_word_byte(text.byte(at - 1)) || text.byte(at - 1) == '.')) && (at + long >= text.len() || !blood.lex_word_byte(text.byte(at + long)))
+}
+
+/// Why a value can't be below 0, in words.
+priv fn unsigned(c: Code, names: Names, e: blood.SurfaceExprId) -> Option<str> {
+    let ty = type_of(c, names, e)
+    if !has(["u8", "u16", "u32", "u64", "u128"], ty) { return .None }
+    let said = plain(c.said(e))
+    match c.kind(e) {
+        .Field { .. } => .Some("`$said` is a `$ty` field")
+        .Call { .. } => .Some("`${called(c, e)}` returns a `$ty`")
+        _ => .Some(if said.contains(".") { "`$said` is a `$ty` field" } else { "`$said` is a `$ty`" })
+    }
+}
+
+/// The type a value is written to have: a parameter's, a `let`'s, a field's of a struct of the
+/// package's, or what a function of the package's returns. Nothing where the source doesn't say.
+priv fn type_of(c: Code, names: Names, e: blood.SurfaceExprId) -> str {
+    match c.kind(e) {
+        .Path { .. } | .Field { .. } => {
+            let parts = c.said(e).split(".")
+            let ty = type_named(c, names, parts[0])
+            for i in 1..parts.len() {
+                if ty == "" { return "" }
+                ty = c.facts.fields.lookup("${last_part(unviewed(ty))}.${parts[i]}") ?? ""
+            }
+            unviewed(ty)
+        }
+        .Call { callee, .. } => {
+            if !(c.kind(callee) is .Path { .. }) { return "" }
+            match c.facts.functions.lookup(called(c, e)) { .Some(f) => unviewed(f.returns), .None => "" }
+        }
+        _ => ""
+    }
+}
+
+priv fn unviewed(ty: str) -> str { if ty.starts_with("view ") { ty[5..].clone() } else { ty.clone() } }
+
+/// The type of a name bound once in the function.
+priv fn type_named(c: Code, names: Names, name: str) -> str {
+    let (found, bound): (str, u64) = ("", 0)
+    for p in names.params { if p.name == name { found = c.type_said(p.ty); bound += 1 } }
+    let whole = c.span(names.body)
+    // A pattern's name could be this one's: its type is never written.
+    for p in c.tree.pats {
+        let s = span_of(p.span)
+        if s.lo < whole.lo || s.hi > whole.hi { continue }
+        let said = c.of(s)
+        for i in 0..said.len() { if said.is_char_boundary(i) && said[i..].starts_with(name) && word_at(said, i, name.len()) { return "" } }
+    }
+    for x in c.tree.exprs {
+        let s = span_of(x.span)
+        if s.lo < whole.lo || s.hi > whole.hi { continue }
+        match x.kind {
+            .Let { name: own, ty, value, .. } if own == name => {
+                bound += 1
+                found = match ty { .Some(t) => c.type_said(t), .None => counted(c, value) }
+            }
+            .Closure { params, .. } => for p in params { if p.name == name { return "" } }
+            _ => ()
+        }
+    }
+    if bound == 1 { found } else { "" }
+}
+
+/// A size's type, when the method is std's: it's always a `u64`.
+priv fn counted(c: Code, e: blood.SurfaceExprId) -> str {
+    let .DotCall { member, .. } = c.kind(e) else { return "" }
+    if (member == "len" || member == "count") && c.facts.functions.lookup(member) is .None { "u64" } else { "" }
+}
+
+/// Code without the parentheses around a comparison.
+priv fn unwrapped(code: str) -> str { if code.starts_with("(") && code.ends_with(")") { code[1..code.len() - 1].clone() } else { code.clone() } }

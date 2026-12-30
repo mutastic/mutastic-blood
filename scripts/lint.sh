@@ -5,6 +5,6 @@ set -eu
 cd "$(dirname "$0")/.."
 blood --all-errors check
 said=$(blood lint 2>&1) || true
-ours=$(printf '%s\n' "$said" | grep '^mutastic/' || true)
+ours=$(printf '%s\n' "$said" | grep -E '^(brand|mutation|mutastic|samples/library)/' || true)
 [ -z "$ours" ] || { printf '%s\n' "$ours"; exit 1; }
-echo "no lint in mutastic/"
+echo "no lint in our own code"

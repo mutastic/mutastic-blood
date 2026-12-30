@@ -1,0 +1,6 @@
+/// The name mutation testing goes by here, and all that carries it. To give it another, change
+/// brand.blood alone: LIBRARY.md says how.
+Package {
+    name: "brand"
+    caps: []
+}

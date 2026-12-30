@@ -2,10 +2,10 @@ namespace mutastic
 
 /// Runs the command a line of words asks for, and gives the status to exit with.
 pub fn command(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
-    if args.len() == 0 { std.sys.Stdio.eprintln(front(VERSION)); return 2 }
-    if args[0] == "--version" || args[0] == "-V" { std.sys.Stdio.write_out("mutastic-blood $VERSION\n")?; return 0 }
-    if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { std.sys.Stdio.write_out(help(VERSION))?; return 0 }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    if args.len() == 0 { std.sys.Stdio.eprintln(front(mutation.VERSION)); return 2 }
+    if args[0] == "--version" || args[0] == "-V" { std.sys.Stdio.write_out("${brand.RELEASE} ${mutation.VERSION}\n")?; return 0 }
+    if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { std.sys.Stdio.write_out(help(mutation.VERSION))?; return 0 }
     let own: Vec<str> = []
     for a in args { if a == "--" { break }; own.push(a.clone()) }
     if own.contains("--help") || own.contains("-h") {
@@ -14,7 +14,7 @@ pub fn command(args: Vec<str>) -> u8
     }
     let line = read_line(args)?
     if line.given("--edition") is .Some(e) && e != "blood" {
-        fail Failed { code: "option-value", why: "this is mutastic's Blood edition, which runs only as --edition=blood, not $e" }
+        fail mutation.Failed { code: "option-value", why: "this is ${brand.NAME}'s Blood edition, which runs only as --edition=blood, not $e" }
     }
     check_environment(line)?
     let _ = given_args(line)?
@@ -24,21 +24,21 @@ pub fn command(args: Vec<str>) -> u8
 /// Runs a command, one at a time in a package: two at once would write each other's copies, stores
 /// and records, and judge a mutant by the other's.
 priv fn held_for(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
-    let runs = has(["run", "verify", "explain", "next", "baseline", "gate check"], line.command) || line.has("--estimate")
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let runs = mutation.has(["run", "verify", "explain", "next", "baseline", "gate check"], line.command) || line.has("--estimate")
     if !runs { return watched(line)? }
     // Where there's no package, the command says so itself.
-    let p = try { project(line.dir)? } catch { Failed { .. } => { return watched(line)? }, _ => ? }
+    let p = try { mutation.project(line.dir)? } catch { mutation.Failed { .. } => { return watched(line)? }, _ => ? }
     if line.command == "gate check" && !std.sys.Fs.exists(gate_file(p))? { return watched(line)? }
-    std.sys.Fs.make_dir_all(work_dir(p))?
-    ignore_work(p)?
-    let file = "${work_dir(p)}/lock"
+    std.sys.Fs.make_dir_all(mutation.work_dir(p))?
+    mutation.ignore_work(p)?
+    let file = "${mutation.work_dir(p)}/lock"
     let fd = std.sys.Fs.open(file, .ReadWriteCreate)?
     defer std.sys.Fs.close_quiet(move fd)
     let taken = try { std.sys.Fs.lock(fd, .ExclusiveNonBlocking)?; true } catch { std.sys.IoError { kind, .. } => !(kind is .WouldBlock) }
     // One that can't be locked at all, as on some file systems, doesn't stop the run.
     if !taken {
-        std.sys.Stdio.eprintln("mutastic: waiting for another mutastic run on this package to finish ($file)")
+        std.sys.Stdio.eprintln("${brand.NAME}: waiting for another ${brand.COMMAND} run on this package to finish ($file)")
         std.sys.Fs.lock(fd, .Exclusive)?
     }
     watched(line)?
@@ -46,16 +46,16 @@ priv fn held_for(line: Line) -> u8
 
 /// Runs a command with its progress shown as it goes, by a task that keeps time beside it.
 priv fn watched(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let shows = shows_for(line)
     let every_ms: u64 = if shows.bar { 100 } else { std.num.clamp(shows.quiet_ms / 4, 1, 250) }
-    Progress.show(shows)
+    mutation.Progress.show(shows)
     // Tasks that run one after another, as a test's do, have nothing beside them to keep time for.
     if std.tasks.Tasks.width() == 1 && std.tasks.Tasks.carrier_limit() == 64 { return dispatch(line)? }
     let over = std.sync.WaitFlag.new()
     defer std.sync.WaitFlag.close(move over)
     scope {
-        let time = fork { while !over.wait_timeout(every_ms * 1_000_000) { Progress.tick() } }
+        let time = fork { while !over.wait_timeout(every_ms * 1_000_000) { mutation.Progress.tick() } }
         defer std.tasks.Task.join_ok(move time)
         defer over.notify_all()
         dispatch(line)?
@@ -63,33 +63,33 @@ priv fn watched(line: Line) -> u8
 }
 
 /// How a command's progress is shown: as asked, or as whoever reads it can.
-priv fn shows_for(line: Line) -> Shows needs { std.sys.Stdio, std.sys.Env } {
+priv fn shows_for(line: Line) -> mutation.Shows needs { std.sys.Stdio, std.sys.Env } {
     let given: Option<Format> = try format_of(line.given("--format"))
     let events = line.command == "run" && given is .Some(.Jsonl)
     let terminal = std.sys.Stdio.is_tty(2)
     let dumb = std.sys.Env.var("TERM") == .Some("dumb")
     let coloured = line.given("--color") == .Some("always") || (line.given("--color") != .Some("never") && (std.sys.Env.var("FORCE_COLOR") is .Some(_) || (terminal && !dumb && std.sys.Env.var("NO_COLOR") is .None)))
-    let said = line.given("--progress") ?? variable("MUTASTIC_PROGRESS") ?? "auto"
+    let said = line.given("--progress") ?? variable("${brand.VARIABLES}_PROGRESS") ?? "auto"
     let bar = said == "bar" || (said == "auto" && terminal && !dumb && !in_ci() && !agent_watches())
     let style = style_of(line, "")
     style.color = coloured
     style.links = false
     let threshold: Option<u64> = try line.number("--threshold", 80, 0, 100)
     // A terminal that says it draws a tab's progress, or whose user does.
-    let tab = match std.sys.Env.var("MUTASTIC_TERM_PROGRESS") {
+    let tab = match std.sys.Env.var("${brand.VARIABLES}_TERM_PROGRESS") {
         .Some("true") => true
         .Some("false") => false
-        _ => variable("WT_SESSION") is .Some(_) || std.sys.Env.var("ConEmuANSI") == .Some("ON") || has(["ghostty", "WezTerm"], std.sys.Env.var("TERM_PROGRAM") ?? "")
+        _ => variable("WT_SESSION") is .Some(_) || std.sys.Env.var("ConEmuANSI") == .Some("ON") || mutation.has(["ghostty", "WezTerm"], std.sys.Env.var("TERM_PROGRAM") ?? "")
     }
-    Shows {
+    mutation.Shows {
         bar, lines: said != "none" && !line.command.starts_with("gate"), events, style, tab: bar && terminal && tab, threshold: threshold ?? 80
         files: line.command == "run" && !(given is .Some(.Agent) | .Some(.Jsonl)) && !line.has("--only")
-        quiet_ms: seconds_in(variable("MUTASTIC_HEARTBEAT") ?? "") ?? 30_000
+        quiet_ms: seconds_in(variable("${brand.VARIABLES}_HEARTBEAT") ?? "") ?? 30_000
     }
 }
 
 priv fn dispatch(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     match line.command {
         "run" => run_command(line)?
         "verify" => verify_command(line)?
@@ -105,10 +105,10 @@ priv fn dispatch(line: Line) -> u8
 
 /// Runs a command, with a file that couldn't be read or written told as any other failure is.
 priv fn said_why(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { mutation.Failed } {
     try { command(args)? } catch {
-        std.sys.IoError { kind, path } => fail Failed { code: "disk", why: "couldn't read or write ${if path == "" { "a file" } else { path }}: ${io_said(kind)}" }
-        std.Malformed { at } => fail Failed { code: "other", why: "a file mutastic read isn't UTF-8 text, from byte $at of it" }
+        std.sys.IoError { kind, path } => fail mutation.Failed { code: "disk", why: "couldn't read or write ${if path == "" { "a file" } else { path }}: ${io_said(kind)}" }
+        std.Malformed { at } => fail mutation.Failed { code: "other", why: "a file ${brand.NAME} read isn't UTF-8 text, from byte $at of it" }
         _ => ?
     }
 }
@@ -117,10 +117,10 @@ priv fn said_why(args: Vec<str>) -> u8
 pub fn io_said(kind: std.sys.IoKind) -> str {
     match kind {
         .NotFound => "it isn't there"
-        .Denied | .NotPermitted => "permission denied. mutastic keeps its work in the package's .blood/mutastic, and its decisions in .mutastic: both need to be writable"
-        .Exists | .NotDir => "there's a file where a directory goes. Move it, or delete it, and run mutastic again"
-        .IsDir => "there's a directory where a file goes. Move it, or delete it, and run mutastic again"
-        .Other { code } => if code == 28 { "the disk is full. Free some space, and run mutastic again" } else if code == 30 { "the file system is read-only. mutastic keeps its work in the package's .blood/mutastic: it needs to be writable" } else { "the system says error $code" }
+        .Denied | .NotPermitted => "permission denied. ${brand.NAME} keeps its work in the package's ${brand.WORK}, and its decisions in ${brand.DECISIONS}: both need to be writable"
+        .Exists | .NotDir => "there's a file where a directory goes. Move it, or delete it, and run ${brand.NAME} again"
+        .IsDir => "there's a directory where a file goes. Move it, or delete it, and run ${brand.NAME} again"
+        .Other { code } => if code == 28 { "the disk is full. Free some space, and run ${brand.NAME} again" } else if code == 30 { "the file system is read-only. ${brand.NAME} keeps its work in the package's ${brand.WORK}: it needs to be writable" } else { "the system says error $code" }
         _ => "the system refused it"
     }
 }
@@ -128,12 +128,12 @@ pub fn io_said(kind: std.sys.IoKind) -> str {
 /// Runs a line of words, and says why when it can't: on stderr for a person, and on stdout, as an
 /// event, for a coding agent or a tool.
 pub fn attempt(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError } {
     try { said_why(args)? } catch {
-        Failed { code, why: bare_why, .. } => {
-            let why = safe(with_ending(bare_why, line_ending(args)))
-            let status: u8 = if has(["red-baseline", "tests-stopped", "tests-timed-out"], code) { 3 } else { 2 }
-            std.sys.Stdio.eprintln("mutastic: $why")
+        mutation.Failed { code, why: bare_why, .. } => {
+            let why = mutation.safe(with_ending(bare_why, line_ending(args)))
+            let status: u8 = if mutation.has(["red-baseline", "tests-stopped", "tests-timed-out"], code) { 3 } else { 2 }
+            std.sys.Stdio.eprintln("${brand.NAME}: $why")
             let given: Option<str> = .None
             for i in 0..args.len() {
                 if args[i] == "--" { break }
@@ -141,11 +141,11 @@ pub fn attempt(args: Vec<str>) -> u8
                 if args[i] == "--format" && i + 1 < args.len() { given = .Some(args[i + 1].clone()) }
             }
             let unset: Option<str> = .None
-            let format = try { format_of(given)? } catch { Failed { .. } => try { format_of(unset)? } catch { Failed { .. } => .Person { detail: .Full } } }
+            let format = try { format_of(given)? } catch { mutation.Failed { .. } => try { format_of(unset)? } catch { mutation.Failed { .. } => .Person { detail: .Full } } }
             if format is .Person { .. } { return status }
-            let dir = try { read_line(args)?.dir } catch { Failed { .. } => "." }
+            let dir = try { read_line(args)?.dir } catch { mutation.Failed { .. } => "." }
             let path: Option<str> = if std.sys.Fs.exists(dir)? { .Some(std.sys.Fs.resolve(dir)?) } else { .None }
-            std.sys.Stdio.write_out("${run_failed(code, why, dir, path, status)}\n")?
+            std.sys.Stdio.write_out("${mutation.run_failed(code, why, dir, path, status)}\n")?
             status
         }
     }
@@ -153,12 +153,12 @@ pub fn attempt(args: Vec<str>) -> u8
 
 /// Who the result is for: a person, a coding agent, or a tool.
 @derive(Copy, Eq)
-pub enum Format { Person { detail: Detail }, Agent, Jsonl }
+pub enum Format { Person { detail: mutation.Detail }, Agent, Jsonl }
 
 /// The format `given`, then the environment's, then an agent's when one runs mutastic, then whole
 /// cards on a terminal and a line each off one.
-pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdio } fails { Failed } {
-    match given ?? variable("MUTASTIC_FORMAT") ?? "" {
+pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdio } fails { mutation.Failed } {
+    match given ?? variable("${brand.VARIABLES}_FORMAT") ?? "" {
         "full" => .Person { detail: .Full }
         "brief" => .Person { detail: .Brief }
         "concise" => .Person { detail: .Concise }
@@ -166,22 +166,22 @@ pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdi
         "agent" => .Agent
         "jsonl" => .Jsonl
         "" => if agent_runs() { .Agent } else { .Person { detail: if std.sys.Stdio.is_tty(1) { .Full } else { .Concise } } }
-        said => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: not_one_of("--format", said, FORMATS.to_vec(), []) }
+        said => fail mutation.Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: not_one_of("--format", said, FORMATS.to_vec(), []) }
     }
 }
 
 /// The operators `--operators` chooses, or else `mutastic.yaml`, or else the defaults.
-pub fn operators_for(line: Line, config: Config) -> Vec<str> fails { Failed } {
-    if line.given("--operators") is .Some(given) { return operators_of(given, config.call_rules)? }
-    if config.operators.len() == 0 { return operators_of("defaults", config.call_rules)? }
+pub fn operators_for(line: Line, config: mutation.Config) -> Vec<str> fails { mutation.Failed } {
+    if line.given("--operators") is .Some(given) { return mutation.operators_of(given, config.call_rules)? }
+    if config.operators.len() == 0 { return mutation.operators_of("defaults", config.call_rules)? }
     // Each entry alone first, so that one that names no operator is said by its line.
     for i in 0..config.operators.len() { let _ = named_in(config.operators[i], config.operators_from[i], config)? }
-    operators_of(std.text.join(config.operators, ","), config.call_rules)?
+    mutation.operators_of(std.text.join(config.operators, ","), config.call_rules)?
 }
 
 /// The operators an entry of `mutastic.yaml` names; one that names none is said by its line.
-pub fn named_in(entry: str, at: str, config: Config) -> Vec<str> fails { Failed } {
-    operators_from(entry, at, config.call_rules)?
+pub fn named_in(entry: str, at: str, config: mutation.Config) -> Vec<str> fails { mutation.Failed } {
+    mutation.operators_from(entry, at, config.call_rules)?
 }
 
 /// Half the machine's cores, from 1 to 4: each worker's `blood` uses several itself.
@@ -194,10 +194,10 @@ priv fn usual_workers() -> u64 needs { std.sys.Process } {
 }
 
 /// What a command's options ask of a run.
-pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
-    let config = read_config(p)?
-    let out = Asked {
-        audit: std.sys.Env.var("MUTASTIC_ARID") == .Some("audit"),
+pub fn asked(line: Line, p: mutation.Project) -> mutation.Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let config = mutation.read_config(p)?
+    let out = mutation.Asked {
+        audit: std.sys.Env.var("${brand.VARIABLES}_ARID") == .Some("audit"),
         project: p.clone(),
         typed: line.at(),
         build: build_args(line, config)?,
@@ -205,48 +205,48 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
         workers: line.number("--workers", if line.has("--workers") { 1 } else { usual_workers() }, 1, 64)?,
-        scope: line.command == "run" && !["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) && std.sys.Env.var("MUTASTIC_HINTS") != .Some("0")
+        scope: line.command == "run" && !["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) && std.sys.Env.var("${brand.VARIABLES}_HINTS") != .Some("0")
         operators_typed: operators_typed(line)
         tests_always: line.has("--force-coverage"), confirm: line.has("--confirm-catches"), matrix: line.has("--kill-matrix"),
     }
-    out.past.watched = watched_in(work_dir(p))
+    out.past.watched = mutation.watched_in(mutation.work_dir(p))
     // Split at commas once the tests are known: a name may have some.
     for t in config.exclude_tests { out.excluded.push(t.name.clone()); out.left_out.push(t.clone()) }
-    for o in line.options { if o.0 == "--exclude-tests" && !out.excluded.contains(o.1) { out.excluded.push(o.1.clone()); out.left_out.push(LeftOut { name: o.1.clone(), reason: "" }) } }
+    for o in line.options { if o.0 == "--exclude-tests" && !out.excluded.contains(o.1) { out.excluded.push(o.1.clone()); out.left_out.push(mutation.LeftOut { name: o.1.clone(), reason: "" }) } }
     if line.given("--only") is .Some(ids) {
         for id in ids.split(",") {
-            if !is_id(id.trim()) { fail Failed { code: "option-value", why: "--only takes a mutant's id, an m and eight hex digits as a run prints them, not $id" } }
+            if !mutation.is_id(id.trim()) { fail mutation.Failed { code: "option-value", why: "--only takes a mutant's id, an m and eight hex digits as a run prints them, not $id" } }
             out.only.push(id.trim().clone())
         }
-        out.operators = operators_of("all", config.call_rules)?
+        out.operators = mutation.operators_of("all", config.call_rules)?
     }
     if line.given("--at") is .Some(given) { out.lines = .Some(lines_at(p, given)?) }
-    if line.given("--since") is .Some(since) { out.lines = .Some(changed_since(p.dir(), since)?) }
+    if line.given("--since") is .Some(since) { out.lines = .Some(mutation.changed_since(p.dir(), since)?) }
     out
 }
 
 /// `--at`'s places, each in one of the package's sources, and with a mutant's line in it.
-priv fn lines_at(p: Project, given: str) -> Vec<Lines> needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
-    let (code, _) = sources(p.dir())?
-    let out: Vec<Lines> = []
+priv fn lines_at(p: mutation.Project, given: str) -> Vec<mutation.Lines> needs { std.sys.Fs } fails { std.sys.IoError, mutation.Failed } {
+    let (code, _) = mutation.sources(p.dir())?
+    let out: Vec<mutation.Lines> = []
     for l in places(given)? {
         let file = l.file.clone()
-        if !has(code, file) && std.sys.Fs.exists(file)? {
+        if !mutation.has(code, file) && std.sys.Fs.exists(file)? {
             let real = std.sys.Fs.resolve(file)?
             if real.starts_with("${p.dir()}/") { file = real[p.dir().len() + 1..].clone() }
         }
-        if !has(code, file) { fail Failed { code: "outside-sources", why: "${l.file} isn't one of ${p.name}'s sources, which are:\n  ${std.text.join(code, "\n  ")}" } }
-        out.push(Lines { file, first: l.first, last: l.last })
+        if !mutation.has(code, file) { fail mutation.Failed { code: "outside-sources", why: "${l.file} isn't one of ${p.name}'s sources, which are:\n  ${std.text.join(code, "\n  ")}" } }
+        out.push(mutation.Lines { file, first: l.first, last: l.last })
     }
     out
 }
 
 /// `--at` with no mutant on its lines is a slip, not a pass: where the nearest are.
-priv fn some_at(line: Line, run: Run, operators: [str]) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Failed } {
+priv fn some_at(line: Line, run: mutation.Run, operators: [str]) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let .Some(given) = line.given("--at") else { return }
     if run.results.len() > 0 { return }
     let at: Vec<u64> = []
-    let (found, _) = read_package(run.project, operators)?
+    let (found, _) = mutation.read_package(run.project, operators)?
     let file = lines_at(run.project, given)?[0].file.clone()
     for i in 0..found.mutants.len() { if found.file_of(i).path == file && !at.contains(found.mutants[i].line) { at.push(found.mutants[i].line) } }
     at.sort()
@@ -256,59 +256,59 @@ priv fn some_at(line: Line, run: Run, operators: [str]) needs { std.sys.Fs } fai
     while hi - lo > 5 { if apart(asked_line, at[lo]) > apart(asked_line, at[hi - 1]) { lo += 1 } else { hi -= 1 } }
     at = at.slice(lo, hi)
     let near = if at.len() == 0 { "; there are none in $file" } else if at.len() == 1 { "; there's one on ${at[0]}" } else {
-        "; there are on ${std.text.join(at.slice(0, at.len() - 1).map { n => "$n" }, ", ")} and ${at[at.len() - 1]}. To see them:\n  mutastic mutants --at=$file:${at[0]}-${at[at.len() - 1]} ${shell(line.dir)}"
+        "; there are on ${std.text.join(at.slice(0, at.len() - 1).map { n => "$n" }, ", ")} and ${at[at.len() - 1]}. To see them:\n  ${brand.COMMAND} mutants --at=$file:${at[0]}-${at[at.len() - 1]} ${mutation.shell(line.dir)}"
     }
-    fail Failed { code: "no-mutant-at", why: "no mutant on $given$near" }
+    fail mutation.Failed { code: "no-mutant-at", why: "no mutant on $given$near" }
 }
 
 priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 
 /// A test for each missed mutant that one can be found for.
-pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
+pub fn suggestions(line: Line, run: mutation.Run) -> Vec<mutation.Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, mutation.Progress } {
     if line.has("--no-suggestions") { return [] }
-    suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived || (r.status is .NoCoverage && r.only_failing.len() == 0) }, run.build)
+    mutation.suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived || (r.status is .NoCoverage && r.only_failing.len() == 0) }, run.build)
 }
 
-pub fn shown(line: Line, move suggestions: Vec<Suggestion>) -> Shown needs { std.sys.Clock, std.sys.Env } {
+pub fn shown(line: Line, move suggestions: Vec<mutation.Suggestion>) -> mutation.Shown needs { std.sys.Clock, std.sys.Env } {
     let typed = ""
-    if line.given("--since") is .Some(value) && value != "" { typed.push(" --since=${shell(value)}") } else if line.has("--since") { typed.push(" --since") }
+    if line.given("--since") is .Some(value) && value != "" { typed.push(" --since=${mutation.shell(value)}") } else if line.has("--since") { typed.push(" --since") }
     typed.push(operators_typed(line))
-    Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("MUTASTIC_HINTS") ?? "") != "0", part: line.has("--only") || line.has("--at") }
+    mutation.Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("${brand.VARIABLES}_HINTS") ?? "") != "0", part: line.has("--only") || line.has("--at") }
 }
 
 /// Less to run next time, after a slow run of every mutant.
-priv fn cheaper(line: Line, run: Run, shown: Shown) -> Option<Hint> needs { std.sys.Process } {
-    if !shown.hints || !is_long(run.took_ms) || ["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) { return .None }
-    match scope_of(run.project.dir()) { .Some(s) => s.hint(run, operators_typed(line), shown.dir), .None => .None }
+priv fn cheaper(line: Line, run: mutation.Run, shown: mutation.Shown) -> Option<mutation.Hint> needs { std.sys.Process } {
+    if !shown.hints || !mutation.is_long(run.took_ms) || ["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) { return .None }
+    match mutation.scope_of(run.project.dir()) { .Some(s) => s.hint(run, operators_typed(line), shown.dir), .None => .None }
 }
 
 /// A mark no text in the code can have foreseen.
-pub fn fence_of() -> str needs { std.sys.Clock } { fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
+pub fn fence_of() -> str needs { std.sys.Clock } { mutation.fingerprint_of(["${std.sys.Clock.now()}"])[..8].clone() }
 
 /// The reports asked for, each its kind and the file named for it, if any.
-priv fn report_kinds(line: Line) -> Vec<(str, str)> fails { Failed } {
+priv fn report_kinds(line: Line) -> Vec<(str, str)> fails { mutation.Failed } {
     let out: Vec<(str, str)> = []
     for word in (line.given("--report") ?? "json,html").split(",") {
         let at = word.find(":") ?? word.len()
         let (kind, path) = (word[..at].clone(), if at < word.len() { word[at + 1..].clone() } else { "" })
-        if !has(["json", "html", "sarif", "none"], kind) { fail Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $kind" } }
+        if !mutation.has(["json", "html", "sarif", "none"], kind) { fail mutation.Failed { code: "option-value", why: "--report takes json, html or sarif, several split by a comma, or none, not $kind" } }
         if kind != "none" { out.push((kind, path)) }
     }
     out
 }
 
 /// Writes the reports asked for, and says where they are.
-priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Failed } {
-    let json = json_of(run, found)
+priv fn write_reports(line: Line, run: mutation.Run, found: Vec<mutation.Suggestion>) -> str needs { std.sys.Fs } fails { std.sys.IoError, mutation.Failed } {
+    let json = mutation.json_of(run, found)
     let folder = match run.share { .Some(s) => "/${s.folder()}", .None => "" }
-    let work = "${work_dir(run.project)}$folder"
-    let base = "${if line.dir == "." { ".blood/mutastic" } else { std.path.join(line.dir, ".blood/mutastic") }}$folder"
+    let work = "${mutation.work_dir(run.project)}$folder"
+    let base = "${if line.dir == "." { "${brand.WORK}" } else { std.path.join(line.dir, "${brand.WORK}") }}$folder"
     let out: Vec<str> = []
     std.sys.Fs.make_dir_all(work)?
     for r in report_kinds(line)? {
         let text = match r.0 {
-            "html" => html_of(json)
-            "sarif" => std.json.format_pretty(sarif_of(run, top_of(run.project)?).encode()) ?? ""
+            "html" => mutation.html_of(json)
+            "sarif" => std.json.format_pretty(mutation.sarif_of(run, mutation.top_of(run.project)?).encode()) ?? ""
             _ => std.json.format_pretty(json.encode()) ?? ""
         }
         let to = if r.1 == "" { "$work/mutation.${r.0}" } else { r.1.clone() }
@@ -316,128 +316,128 @@ priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs
             let up: Option<str> = try std.path.parent(to)
             if up is .Some(dir) && dir != "" && dir != "." { std.sys.Fs.make_dir_all(dir)? }
         }
-        write_text(to, text)?
+        mutation.write_text(to, text)?
         out.push(if r.1 == "" { "$base/mutation.${r.0}" } else { to })
     }
     std.text.join(out, " · ")
 }
 
 /// The exit status of a run: 3 when a test that caught mutants fails with none in.
-priv fn exit_of(run: Run, passed: bool) -> u8 { if run.trust.failing().len() > 0 { 3 } else if passed { 0 } else { 1 } }
+priv fn exit_of(run: mutation.Run, passed: bool) -> u8 { if run.trust.failing().len() > 0 { 3 } else if passed { 0 } else { 1 } }
 
 /// Whether each mutant asked for by id is caught, or skipped.
-priv fn settled(run: Run) -> bool {
+priv fn settled(run: mutation.Run) -> bool {
     for r in run.results { if r.uncaught() || r.status is .RuntimeError { return false } }
     true
 }
 
 /// On GitHub Actions, unless `MUTASTIC_GITHUB` is `off`: the first misses on their lines, and the
 /// job's summary.
-priv fn tell_github(run: Run, v: Verdict) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
-    if std.sys.Env.var("GITHUB_ACTIONS") != .Some("true") || std.sys.Env.var("MUTASTIC_GITHUB") == .Some("off") { return }
-    let top = top_of(run.project)?
-    std.sys.Stdio.write_out(annotations(run, top))?
+priv fn tell_github(run: mutation.Run, v: mutation.Verdict) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Env.var("GITHUB_ACTIONS") != .Some("true") || std.sys.Env.var("${brand.VARIABLES}_GITHUB") == .Some("off") { return }
+    let top = mutation.top_of(run.project)?
+    std.sys.Stdio.write_out(mutation.annotations(run, top))?
     let file = std.sys.Env.var("GITHUB_STEP_SUMMARY") ?? ""
     if file.trim() == "" { return }
     let before = if std.sys.Fs.exists(file)? { std.sys.Fs.read_text(file)? } else { "" }
-    write_text(file, "$before${summary(run, v, top)}")?
+    mutation.write_text(file, "$before${mutation.summary(run, v, top)}")?
 }
 
 /// Keeps a share's events, for `--from-shards`, whatever the format shown.
-priv fn keep_share(line: Line, run: Run, found: Vec<Suggestion>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+priv fn keep_share(line: Line, run: mutation.Run, found: Vec<mutation.Suggestion>) needs { std.sys.Fs, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
     let .Some(s) = run.share else { return }
-    write_text("${work_dir(run.project)}/${s.folder()}/events.jsonl", events_of(run, shown(line, found.clone())))?
+    mutation.write_text("${mutation.work_dir(run.project)}/${s.folder()}/events.jsonl", mutation.events_of(run, shown(line, found.clone())))?
 }
 
 priv fn run_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let format = format_of(line.given("--format"))?
-    let p = project(line.dir)?
+    let p = mutation.project(line.dir)?
     let style = style_of(line, p.dir())
     // Refused before the run, not after it.
     let _ = report_kinds(line)?
-    let baseline: Option<Baseline> = .None
+    let baseline: Option<mutation.Baseline> = .None
     if line.has("--fail-on-new") {
-        baseline = read_baseline(p.dir())?
-        if baseline is .None { fail Failed { code: "no-baseline", why: "--fail-on-new needs a baseline to tell new misses from, and ${p.dir()} has no $BASELINE: `mutastic baseline` writes one, to commit" } }
+        baseline = mutation.read_baseline(p.dir())?
+        if baseline is .None { fail mutation.Failed { code: "no-baseline", why: "--fail-on-new needs a baseline to tell new misses from, and ${p.dir()} has no ${mutation.BASELINE}: `${brand.COMMAND} baseline` writes one, to commit" } }
     }
     let wanted = asked(line, p)?
     wanted.events = format is .Jsonl
     let shares = line.given("--from-shards")
     if shares is .Some(_) {
         for o in ["--shard", "--only", "--at", "--since", "--force-coverage"] {
-            if line.has(o) { fail Failed { code: "shards", why: "--from-shards puts the shares' results together as the whole run, and runs no mutant itself: not with $o, which the shares run with" } }
+            if line.has(o) { fail mutation.Failed { code: "shards", why: "--from-shards puts the shares' results together as the whole run, and runs no mutant itself: not with $o, which the shares run with" } }
         }
     }
     if line.given("--shard") is .Some(given) {
-        let share = share_named(given)?
-        share.version = VERSION.clone()
-        share.code = code_of(p)?
+        let share = mutation.share_named(given)?
+        share.version = mutation.VERSION.clone()
+        share.code = mutation.code_of(p)?
         // One that doesn't finish mustn't leave the last one's events to be put together.
-        let file = "${work_dir(p)}/${share.folder()}/events.jsonl"
+        let file = "${mutation.work_dir(p)}/${share.folder()}/events.jsonl"
         if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }
         wanted.share = .Some(share)
     }
-    let folder = "${work_dir(p)}${match wanted.share { .Some(s) => "/${s.folder()}", .None => "" }}"
+    let folder = "${mutation.work_dir(p)}${match wanted.share { .Some(s) => "/${s.folder()}", .None => "" }}"
     let whole = !line.has("--only") && !line.has("--at") && !line.has("--since")
-    let now = record_before(p, wanted.operators, wanted.left_out, wanted.build)?
-    if whole && shares is .None && comparable(folder, now) is .Some(last) && last.code == now.code && last.tool == now.tool { wanted.past.results = last.results }
-    let none: Vec<Suggestion> = []
-    let (went, given_tests) = match shares { .Some(dir) => from_shares(wanted, dir)?, .None => (run(wanted)?, none) }
+    let now = mutation.record_before(p, wanted.operators, wanted.left_out, wanted.build)?
+    if whole && shares is .None && mutation.comparable(folder, now) is .Some(last) && last.code == now.code && last.tool == now.tool { wanted.past.results = last.results }
+    let none: Vec<mutation.Suggestion> = []
+    let (went, given_tests) = match shares { .Some(dir) => mutation.from_shares(wanted, dir)?, .None => (mutation.run(wanted)?, none) }
     if shares is .Some(_) && format is .Jsonl {
-        std.sys.Stdio.write_out("${run_started(p, .None)}\n")?
-        for e in others_finished(went, line.at()) { std.sys.Stdio.write_out("$e\n")? }
+        std.sys.Stdio.write_out("${mutation.run_started(p, .None)}\n")?
+        for e in mutation.others_finished(went, line.at()) { std.sys.Stdio.write_out("$e\n")? }
     }
     some_at(line, went, wanted.operators)?
     let floor: Option<u64> = if line.has("--threshold") { .Some(went.threshold) } else { .None }
     if went.results.len() == 0 {
         keep_share(line, went, [])?
-        if format is .Jsonl { std.sys.Stdio.write_out("${run_finished(went, judge(went, baseline, floor), Told {})}\n")?; return 0 }
-        std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
+        if format is .Jsonl { std.sys.Stdio.write_out("${mutation.run_finished(went, mutation.judge(went, baseline, floor), mutation.Told {})}\n")?; return 0 }
+        std.sys.Stdio.write_out("${brand.NAME}: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
         return 0
     }
     if whole {
         now.score = if went.scored() { .Some(went.score()) } else { .None }
-        for r in went.results { now.results.insert(went.found.mutants[r.mutant].id.clone(), Before { status: r.status, caught_by: r.killed_by.clone() }) }
-        went.comparison = compared(folder, now)?
+        for r in went.results { now.results.insert(went.found.mutants[r.mutant].id.clone(), mutation.Before { status: r.status, caught_by: r.killed_by.clone() }) }
+        went.comparison = mutation.compared(folder, now)?
     }
-    let (watch, watched) = watch_after(went, wanted.past.watched, !whole || went.share is .Some(_))
-    if watch != wanted.past.watched { keep_watch(work_dir(p), watch)? }
+    let (watch, watched) = mutation.watch_after(went, wanted.past.watched, !whole || went.share is .Some(_))
+    if watch != wanted.past.watched { mutation.keep_watch(mutation.work_dir(p), watch)? }
     went.trust.watched = watched
     let checking = std.sys.Clock.now()
     let found = if shares is .Some(_) { given_tests } else { suggestions(line, went) }
-    if shares is .None && found.len() > 0 { went.checking_ms = std.num.max(1, since(checking)); went.took_ms += went.checking_ms }
+    if shares is .None && found.len() > 0 { went.checking_ms = std.num.max(1, mutation.since(checking)); went.took_ms += went.checking_ms }
     if line.has("--since") { went.changed = changed_said(p, wanted, line.given("--since") ?? "")? }
     keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
     if format is .Jsonl {
-        let verdict = if part { Verdict { passed: settled(went) } } else { judge(went, baseline, floor) }
+        let verdict = if part { mutation.Verdict { passed: settled(went) } } else { mutation.judge(went, baseline, floor) }
         let reports = if part { "" } else { write_reports(line, went, found)? }
         let with = shown(line, move found)
         with.cheaper = cheaper(line, went, with)
-        for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
-        if shares is .None { std.sys.Stdio.write_out("${phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
-        let told_of = Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hints: hints_of(went, with) }
-        std.sys.Stdio.write_out("${run_finished(went, verdict, told_of)}\n")?
+        for e in mutation.missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
+        if shares is .None { std.sys.Stdio.write_out("${mutation.phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
+        let told_of = mutation.Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hints: mutation.hints_of(went, with) }
+        std.sys.Stdio.write_out("${mutation.run_finished(went, verdict, told_of)}\n")?
         no_reports(line, part)?
         return exit_of(went, verdict.passed)
     }
     if part {
         let with = shown(line, move found)
         with.style = style
-        std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => safe(agent_part(went, with)) })?
+        std.sys.Stdio.write_out(match format { .Person { detail } => mutation.person_run(went, mutation.Verdict { passed: settled(went) }, with, "", detail, true), _ => mutation.safe(mutation.agent_part(went, with)) })?
         no_reports(line, part)?
         return exit_of(went, settled(went))
     }
-    let verdict = judge(went, baseline, floor)
+    let verdict = mutation.judge(went, baseline, floor)
     let writing = std.sys.Clock.now()
     let reports = write_reports(line, went, found)?
-    went.reports_ms = since(writing)
+    went.reports_ms = mutation.since(writing)
     went.offset_s = clock_offset()
     let with = shown(line, move found)
     with.style = style
     with.cheaper = cheaper(line, went, with)
-    std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => safe(agent_run(went, verdict, with, reports, 10)) })?
+    std.sys.Stdio.write_out(match format { .Person { detail } => mutation.person_run(went, verdict, with, reports, detail, false), _ => mutation.safe(mutation.agent_run(went, verdict, with, reports, 10)) })?
     tell_github(went, verdict)?
     exit_of(went, verdict.passed)
 }
@@ -458,8 +458,8 @@ priv fn clock_offset() -> i64 needs { std.sys.Process } {
 }
 
 /// `8 lines in 1 file since HEAD`: only the package's code counts, not its tests.
-priv fn changed_said(p: Project, wanted: Asked, since: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
-    let (code, _) = sources(p.dir())?
+priv fn changed_said(p: mutation.Project, wanted: mutation.Asked, since: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let (code, _) = mutation.sources(p.dir())?
     let (lines, files): (u64, Set<str>) = (0, Set.new())
     for l in wanted.lines ?? [] {
         if !code.contains(l.file) { continue }
@@ -468,192 +468,192 @@ priv fn changed_said(p: Project, wanted: Asked, since: str) -> str needs { std.s
         let last = std.num.min(l.last, std.sys.Fs.read_text(std.path.join(p.dir(), l.file))?.lines().len())
         lines += last + 1 - std.num.min(l.first, last + 1)
     }
-    "$lines line${s_of(lines)} in ${files.len()} file${s_of(files.len())} since ${safe(base_of(p.dir(), since))}"
+    "$lines line${mutation.s_of(lines)} in ${files.len()} file${mutation.s_of(files.len())} since ${mutation.safe(mutation.base_of(p.dir(), since))}"
 }
 
 /// Says that a run of some mutants wrote none of the reports asked for.
-priv fn no_reports(line: Line, part: bool) needs { std.sys.Stdio } fails { Failed } {
+priv fn no_reports(line: Line, part: bool) needs { std.sys.Stdio } fails { mutation.Failed } {
     if !part || !line.has("--report") || report_kinds(line)?.len() == 0 { return }
     let chose = if line.has("--only") { "--only" } else { "--at" }
     std.sys.Stdio.eprintln("note: --report is left out with $chose: a run of some mutants writes no reports, as it says nothing about the rest; run without $chose to write them")
 }
 
-priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
+priv fn by_id(line: Line, p: mutation.Project) -> mutation.Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let out = asked(line, p)?
     out.only = line.ids.clone()
-    out.operators = operators_of("all", read_config(p)?.call_rules)?
+    out.operators = mutation.operators_of("all", mutation.read_config(p)?.call_rules)?
     out
 }
 
 priv fn verify_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
-    let went = run(by_id(line, project(line.dir)?)?)?
-    let (watch, watched) = watch_after(went, watched_in(work_dir(went.project)), true)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let went = mutation.run(by_id(line, mutation.project(line.dir)?)?)?
+    let (watch, watched) = mutation.watch_after(went, mutation.watched_in(mutation.work_dir(went.project)), true)
     went.trust.watched = watched
-    std.sys.Stdio.write_out(safe("${fates(went)}${tests_lines(went, true)}${tests_lines(went, false)}"))?
+    std.sys.Stdio.write_out(mutation.safe("${mutation.fates(went)}${mutation.tests_lines(went, true)}${mutation.tests_lines(went, false)}"))?
     exit_of(went, settled(went))
 }
 
 priv fn explain_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let format = format_of(line.given("--format"))?
-    let p = project(line.dir)?
+    let p = mutation.project(line.dir)?
     let style = style_of(line, p.dir())
-    let went = run(by_id(line, p)?)?
+    let went = mutation.run(by_id(line, p)?)?
     let with = shown(line, suggestions(line, went))
     with.style = style
     if format is .Jsonl {
-        std.sys.Stdio.write_out("${run_started(went.project, .None)}\n")?
-        for e in others_finished(went, with.dir) { std.sys.Stdio.write_out("$e\n")? }
-        for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
-        std.sys.Stdio.write_out("${run_finished(went, Verdict { passed: settled(went) }, Told { only: line.ids[0].clone() })}\n")?
-        for r in went.results { std.sys.Stdio.write_out("${explained(went, r)}\n")? }
+        std.sys.Stdio.write_out("${mutation.run_started(went.project, .None)}\n")?
+        for e in mutation.others_finished(went, with.dir) { std.sys.Stdio.write_out("$e\n")? }
+        for e in mutation.missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
+        std.sys.Stdio.write_out("${mutation.run_finished(went, mutation.Verdict { passed: settled(went) }, mutation.Told { only: line.ids[0].clone() })}\n")?
+        for r in went.results { std.sys.Stdio.write_out("${mutation.explained(went, r)}\n")? }
         return 0
     }
-    for f in findings(went, []) { std.sys.Stdio.write_out(person_card(went, f, with))? }
-    for r in went.results { std.sys.Stdio.write_out(about(went, r, with.style))? }
+    for f in mutation.findings(went, []) { std.sys.Stdio.write_out(mutation.person_card(went, f, with))? }
+    for r in went.results { std.sys.Stdio.write_out(mutation.about(went, r, with.style))? }
     0
 }
 
 priv fn next_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
     let format = format_of(line.given("--format"))?
     let top = line.number("--top", 1, 1, 25)?
-    let p = project(line.dir)?
+    let p = mutation.project(line.dir)?
     let style = style_of(line, p.dir())
-    let went = run(asked(line, p)?)?
-    let proposed = read_entries(p.dir(), PROPOSALS)?.map { e => e.id.clone() }
-    let baseline = read_baseline(p.dir())? ?? Baseline {}
-    let all = queue(went, proposed, baseline)
+    let went = mutation.run(asked(line, p)?)?
+    let proposed = mutation.read_entries(p.dir(), mutation.PROPOSALS)?.map { e => e.id.clone() }
+    let baseline = mutation.read_baseline(p.dir())? ?? mutation.Baseline {}
+    let all = mutation.queue(went, proposed, baseline)
     let waiting: u64 = 0
-    for r in went.results { if r.status is .Survived && has(proposed, went.found.mutants[r.mutant].id) { waiting += 1 } }
+    for r in went.results { if r.status is .Survived && mutation.has(proposed, went.found.mutants[r.mutant].id) { waiting += 1 } }
     // Only what's shown gets a test looked for.
-    let found: Vec<Suggestion> = if line.has("--no-suggestions") { [] } else { suggest(p, went.workers, went.found, spread(all, top).map { f => went.results[f.first].clone() }, went.build) }
+    let found: Vec<mutation.Suggestion> = if line.has("--no-suggestions") { [] } else { mutation.suggest(p, went.workers, went.found, mutation.spread(all, top).map { f => went.results[f.first].clone() }, went.build) }
     let with = shown(line, move found)
     with.style = style
-    if format is .Jsonl { for e in next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
-    else { let said = next_said(went, all, top, baseline, waiting, with, format is .Agent); std.sys.Stdio.write_out(if format is .Agent { safe(said) } else { said })? }
+    if format is .Jsonl { for e in mutation.next_events(went, all, top, baseline, waiting, with) { std.sys.Stdio.write_out("$e\n")? } }
+    else { let said = mutation.next_said(went, all, top, baseline, waiting, with, format is .Agent); std.sys.Stdio.write_out(if format is .Agent { mutation.safe(said) } else { said })? }
     if all.len() == 0 { 0 } else { 1 }
 }
 
 priv fn baseline_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
-    let p = project(line.dir)?
-    let there = read_baseline(p.dir())?
-    let file = std.path.join(p.dir(), BASELINE)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let p = mutation.project(line.dir)?
+    let there = mutation.read_baseline(p.dir())?
+    let file = std.path.join(p.dir(), mutation.BASELINE)
     if there is .Some(_) && !line.has("--prune") {
-        std.sys.Stdio.eprintln("mutastic: there's a baseline already, in $BASELINE. `mutastic baseline --prune` drops its mutants the tests catch now; it's never rewritten to take in new misses, which would hide them")
+        std.sys.Stdio.eprintln("${brand.NAME}: there's a baseline already, in ${mutation.BASELINE}. `${brand.COMMAND} baseline --prune` drops its mutants the tests catch now; it's never rewritten to take in new misses, which would hide them")
         return 1
     }
     let wanted = asked(line, p)?
     let named = line.given("--operators") ?? "defaults"
     if line.has("--prune") {
-        let .Some(old) = there else { std.sys.Stdio.eprintln("mutastic: there's no baseline to prune: `mutastic baseline` writes one"); return 1 }
+        let .Some(old) = there else { std.sys.Stdio.eprintln("${brand.NAME}: there's no baseline to prune: `${brand.COMMAND} baseline` writes one"); return 1 }
         // Pruned under the operators it was taken with, or another set's mutants would look gone.
-        if !line.has("--operators") && old.operators != "" { wanted.operators = operators_of(old.operators)? }
-        let went = if line.given("--from-shards") is .Some(dir) { from_shares(wanted, dir)?.0 } else { run(wanted)? }
+        if !line.has("--operators") && old.operators != "" { wanted.operators = mutation.operators_of(old.operators)? }
+        let went = if line.given("--from-shards") is .Some(dir) { mutation.from_shares(wanted, dir)?.0 } else { mutation.run(wanted)? }
         let still: Vec<str> = []
         for r in went.results { if r.uncaught() || r.status is .RuntimeError { still.push(went.found.mutants[r.mutant].id.clone()) } }
-        let gone = old.missed.filter { id => !has(still, id) }
-        write_text(file, pruned(std.sys.Fs.read_text(file)?, gone))?
-        std.sys.Stdio.write_out(if gone.len() == 0 { "mutastic: the tests still catch none of the baseline's mutants: nothing to drop\n" } else { "mutastic: ${gone.len()} of the baseline's mutants ${if gone.len() == 1 { "is" } else { "are" }} caught now, and ${if gone.len() == 1 { "is" } else { "are" }} dropped from $BASELINE\n" })?
+        let gone = old.missed.filter { id => !mutation.has(still, id) }
+        mutation.write_text(file, mutation.pruned(std.sys.Fs.read_text(file)?, gone))?
+        std.sys.Stdio.write_out(if gone.len() == 0 { "${brand.NAME}: the tests still catch none of the baseline's mutants: nothing to drop\n" } else { "${brand.NAME}: ${gone.len()} of the baseline's mutants ${if gone.len() == 1 { "is" } else { "are" }} caught now, and ${if gone.len() == 1 { "is" } else { "are" }} dropped from ${mutation.BASELINE}\n" })?
         return 0
     }
-    let went = if line.given("--from-shards") is .Some(dir) { from_shares(wanted, dir)?.0 } else { run(wanted)? }
-    write_text(file, baseline_text(went, named))?
+    let went = if line.given("--from-shards") is .Some(dir) { mutation.from_shares(wanted, dir)?.0 } else { mutation.run(wanted)? }
+    mutation.write_text(file, mutation.baseline_text(went, named))?
     let n = went.count(.Survived) + went.count(.NoCoverage)
-    std.sys.Stdio.write_out("mutastic: $n ${if n == 1 { "mutant" } else { "mutants" }} no test catches ${if n == 1 { "is" } else { "are" }} in $BASELINE: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them\n")?
+    std.sys.Stdio.write_out("${brand.NAME}: $n ${if n == 1 { "mutant" } else { "mutants" }} no test catches ${if n == 1 { "is" } else { "are" }} in ${mutation.BASELINE}: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them\n")?
     0
 }
 
-priv fn ignore_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Failed } {
-    let p = project(line.dir)?
+priv fn ignore_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let p = mutation.project(line.dir)?
     let dir = p.dir()
-    let ignores = read_entries(dir, IGNORES)?
+    let ignores = mutation.read_entries(dir, mutation.IGNORES)?
     if line.has("--prune") {
-        let (found, _) = read_package(p, operators_of("all", read_config(p)?.call_rules)?)?
-        let kept = ignores.filter { e => holds(found, e) }
-        write_entries(dir, IGNORES, kept)?
-        let stale = ignores.filter { e => !holds(found, e) }.map { e => e.id.clone() }
-        std.sys.Stdio.write_out(if stale.len() == 0 { "mutastic: every ignore still holds: nothing to remove\n" } else {
-            "mutastic: removed ${stale.len()} ignore${if stale.len() == 1 { "" } else { "s" }} that no longer ${if stale.len() == 1 { "holds" } else { "hold" }}: ${std.text.join(stale, ", ")}\n  from $IGNORES\n  to undo: git checkout -- $IGNORES\n"
+        let (found, _) = mutation.read_package(p, mutation.operators_of("all", mutation.read_config(p)?.call_rules)?)?
+        let kept = ignores.filter { e => mutation.holds(found, e) }
+        mutation.write_entries(dir, mutation.IGNORES, kept)?
+        let stale = ignores.filter { e => !mutation.holds(found, e) }.map { e => e.id.clone() }
+        std.sys.Stdio.write_out(if stale.len() == 0 { "${brand.NAME}: every ignore still holds: nothing to remove\n" } else {
+            "${brand.NAME}: removed ${stale.len()} ignore${if stale.len() == 1 { "" } else { "s" }} that no longer ${if stale.len() == 1 { "holds" } else { "hold" }}: ${std.text.join(stale, ", ")}\n  from ${mutation.IGNORES}\n  to undo: git checkout -- ${mutation.IGNORES}\n"
         })?
         return 0
     }
     let id = line.ids[0].clone()
-    let proposals = read_entries(dir, PROPOSALS)?
+    let proposals = mutation.read_entries(dir, mutation.PROPOSALS)?
     if line.has("--remove") {
-        if !lists(ignores, id) && !lists(proposals, id) { std.sys.Stdio.eprintln("mutastic: $id isn't ignored in $IGNORES: nothing to remove"); return 1 }
-        if lists(ignores, id) { write_entries(dir, IGNORES, ignores.filter { e => e.id != id })? }
-        if lists(proposals, id) { write_entries(dir, PROPOSALS, proposals.filter { e => e.id != id })? }
-        std.sys.Stdio.write_out(if lists(ignores, id) { "mutastic: $id is no longer ignored: it runs again\n  removed from $IGNORES\n" } else { "mutastic: $id is no longer proposed\n  removed from $PROPOSALS\n" })?
+        if !lists(ignores, id) && !lists(proposals, id) { std.sys.Stdio.eprintln("${brand.NAME}: $id isn't ignored in ${mutation.IGNORES}: nothing to remove"); return 1 }
+        if lists(ignores, id) { mutation.write_entries(dir, mutation.IGNORES, ignores.filter { e => e.id != id })? }
+        if lists(proposals, id) { mutation.write_entries(dir, mutation.PROPOSALS, proposals.filter { e => e.id != id })? }
+        std.sys.Stdio.write_out(if lists(ignores, id) { "${brand.NAME}: $id is no longer ignored: it runs again\n  removed from ${mutation.IGNORES}\n" } else { "${brand.NAME}: $id is no longer proposed\n  removed from ${mutation.PROPOSALS}\n" })?
         return 0
     }
     if line.has("--accept") {
-        if !lists(proposals, id) { std.sys.Stdio.eprintln("mutastic: $id isn't proposed in $PROPOSALS: nothing to accept"); return 1 }
+        if !lists(proposals, id) { std.sys.Stdio.eprintln("${brand.NAME}: $id isn't proposed in ${mutation.PROPOSALS}: nothing to accept"); return 1 }
         let all = ignores.filter { e => e.id != id }
         for e in proposals { if e.id == id { all.push(e.clone()) } }
-        write_entries(dir, IGNORES, all)?
-        write_entries(dir, PROPOSALS, proposals.filter { e => e.id != id })?
-        std.sys.Stdio.write_out("mutastic: $id is ignored, as proposed\n  recorded in $IGNORES: commit it, as a decision to review\n")?
+        mutation.write_entries(dir, mutation.IGNORES, all)?
+        mutation.write_entries(dir, mutation.PROPOSALS, proposals.filter { e => e.id != id })?
+        std.sys.Stdio.write_out("${brand.NAME}: $id is ignored, as proposed\n  recorded in ${mutation.IGNORES}: commit it, as a decision to review\n")?
         return 0
     }
     let kind = line.given("--as") ?? ""
-    if kind != "" && !has(KINDS, kind) { fail Failed { code: "option-value", why: "--as takes equivalent, unreachable, telemetry, deprecated or accepted-risk, not $kind" } }
+    if kind != "" && !mutation.has(mutation.KINDS, kind) { fail mutation.Failed { code: "option-value", why: "--as takes equivalent, unreachable, telemetry, deprecated or accepted-risk, not $kind" } }
     let .Some(reason) = line.given("--reason") else {
-        fail Failed { code: "needs-id", why: "ignore needs a reason, for whoever reviews it:\n  mutastic ignore $id ${shell(line.dir)} --reason=\"<why>\"" }
+        fail mutation.Failed { code: "needs-id", why: "ignore needs a reason, for whoever reviews it:\n  ${brand.COMMAND} ignore $id ${mutation.shell(line.dir)} --reason=\"<why>\"" }
     }
     if line.has("--propose") { argued(reason, kind)? }
-    let (found, _) = read_package(p, operators_of("all", read_config(p)?.call_rules)?)?
-    let .Some(at) = found.with_id(id) else { fail Failed { code: "unknown-id", why: "$id isn't a mutant of ${p.name}. To see them:\n  mutastic mutants ${shell(line.dir)}" } }
-    let entry = found.entry(at, plain(reason), kind)
-    let name = if line.has("--propose") { PROPOSALS } else { IGNORES }
+    let (found, _) = mutation.read_package(p, mutation.operators_of("all", mutation.read_config(p)?.call_rules)?)?
+    let .Some(at) = found.with_id(id) else { fail mutation.Failed { code: "unknown-id", why: "$id isn't a mutant of ${p.name}. To see them:\n  ${brand.COMMAND} mutants ${mutation.shell(line.dir)}" } }
+    let entry = found.entry(at, mutation.plain(reason), kind)
+    let name = if line.has("--propose") { mutation.PROPOSALS } else { mutation.IGNORES }
     let all = (if line.has("--propose") { proposals.clone() } else { ignores.clone() }).filter { e => e.id != id }
     all.push(entry)
-    write_entries(dir, name, all)?
+    mutation.write_entries(dir, name, all)?
     std.sys.Stdio.write_out(if line.has("--propose") {
-        "mutastic: $id is proposed for ignoring: ${plain(reason)}\n  recorded in $PROPOSALS: it counts as missed until a person accepts it\n  to accept: mutastic ignore --accept $id ${line.at()}\n  to withdraw: mutastic ignore --remove $id ${line.at()}\n"
+        "${brand.NAME}: $id is proposed for ignoring: ${mutation.plain(reason)}\n  recorded in ${mutation.PROPOSALS}: it counts as missed until a person accepts it\n  to accept: ${brand.COMMAND} ignore --accept $id ${line.at()}\n  to withdraw: ${brand.COMMAND} ignore --remove $id ${line.at()}\n"
     } else {
-        "mutastic: $id is ignored: ${plain(reason)}\n  recorded in $IGNORES: commit it, as a decision to review\n  to undo: mutastic ignore --remove $id ${line.at()}\n"
+        "${brand.NAME}: $id is ignored: ${mutation.plain(reason)}\n  recorded in ${mutation.IGNORES}: commit it, as a decision to review\n  to undo: ${brand.COMMAND} ignore --remove $id ${line.at()}\n"
     })?
     0
 }
 
 /// A proposal's reason is what a person checks in place of a test: filled in, and for a mutant said
 /// to be equivalent or unreachable, saying why its case can't happen.
-pub fn argued(reason: str, kind: str) fails { Failed } {
+pub fn argued(reason: str, kind: str) fails { mutation.Failed } {
     if reason.contains("<case>") || reason.contains("<why>") {
-        fail Failed { code: "option-value", why: "the reason still has the template's <case> or <why>: fill them in, as --reason=\"Differs only when count is negative. That can't happen because count is a length.\"" }
+        fail mutation.Failed { code: "option-value", why: "the reason still has the template's <case> or <why>: fill them in, as --reason=\"Differs only when count is negative. That can't happen because count is a length.\"" }
     }
     if (kind == "equivalent" || kind == "unreachable") && !(reason.contains("because") || reason.contains("Because")) {
-        fail Failed { code: "option-value", why: "a proposal that a mutant is $kind needs a reason a person can check: the one case where it differs, and why that can't happen, with a because: --reason=\"$REASON\"" }
+        fail mutation.Failed { code: "option-value", why: "a proposal that a mutant is $kind needs a reason a person can check: the one case where it differs, and why that can't happen, with a because: --reason=\"${mutation.REASON}\"" }
     }
 }
 
-priv fn lists(entries: Vec<Entry>, id: str) -> bool { entries.any { e => e.id == id } }
+priv fn lists(entries: Vec<mutation.Entry>, id: str) -> bool { entries.any { e => e.id == id } }
 
 priv fn mutants_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
-    let p = project(line.dir)?
-    let config = read_config(p)?
-    let (found, _) = read_package(p, operators_for(line, config)?)?
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let p = mutation.project(line.dir)?
+    let config = mutation.read_config(p)?
+    let (found, _) = mutation.read_package(p, operators_for(line, config)?)?
     let estimates: Vec<str> = []
     if line.has("--estimate") {
         let wanted = asked(line, p)?
         wanted.operators = operators_for(Line { command: "mutants" }, config)?
         wanted.measure = true
-        let _ = run(wanted)?
-        if read_times(p)? is .Some(t) {
-            for set in SETS { let (these, _) = read_package(p, operators_of(set, config.call_rules)?)?; estimates.push(t.whole_set(set, these)) }
+        let _ = mutation.run(wanted)?
+        if mutation.read_times(p)? is .Some(t) {
+            for set in mutation.SETS { let (these, _) = mutation.read_package(p, mutation.operators_of(set, config.call_rules)?)?; estimates.push(t.whole_set(set, these)) }
         }
     } else if line.has("--operators") {
-        estimates.push(match read_times(p)? {
-            .Some(t) => t.against(found, ids_joined(operators_for(Line { command: "mutants" }, config)?))
+        estimates.push(match mutation.read_times(p)? {
+            .Some(t) => t.against(found, mutation.ids_joined(operators_for(Line { command: "mutants" }, config)?))
             .None => "no estimate: no run is recorded here yet; run once to get estimates, or add --estimate"
         })
     }
     let listed: u64 = 0
-    let at: Option<Vec<Lines>> = if line.given("--at") is .Some(given) { .Some(lines_at(p, given)?) } else { .None }
+    let at: Option<Vec<mutation.Lines>> = if line.given("--at") is .Some(given) { .Some(lines_at(p, given)?) } else { .None }
     let out = ""
     let order: Vec<(str, u64, u64, u64)> = []
     for i in 0..found.mutants.len() { order.push((found.file_of(i).path.clone(), found.mutants[i].line, found.mutants[i].column, i)) }
@@ -661,15 +661,15 @@ priv fn mutants_command(line: Line) -> u8
     for o in order {
         let i = o.3
         let m = found.mutants[i]
-        if at is .Some(lines) && !on(lines, found, i) { continue }
+        if at is .Some(lines) && !mutation.on(lines, found, i) { continue }
         listed += 1
         let skipped = match m.skipped { .Some(why) => " (skipped: $why)", .None => "" }
-        out.push("${m.id} ${found.file_of(i).path}:${m.line}:${m.column} ${m.site.operator} ${advise(m, found.function_of(i), []).change.replace("`", "")} in ${found.function_of(i).path}$skipped\n")
+        out.push("${m.id} ${found.file_of(i).path}:${m.line}:${m.column} ${brand.operator(m.site.operator)} ${mutation.advise(m, found.function_of(i), []).change.replace("`", "")} in ${found.function_of(i).path}$skipped\n")
     }
     for e in estimates { out.push("$e\n") }
-    std.sys.Stdio.write_out("${safe(out)}$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
+    std.sys.Stdio.write_out("${mutation.safe(out)}$listed mutant${if listed == 1 { "" } else { "s" }}\n")?
     // Counted over the package, not over the lines `--at` asked for.
-    if at is .None { for l in [unsafe_said(found), const_said(found)] { for left in l { std.sys.Stdio.write_out("$left\n")? } } }
-    for f in found.refused { std.sys.Stdio.eprintln("mutastic: ${safe(f)} has none: Blood's parser refuses it") }
+    if at is .None { for l in [mutation.unsafe_said(found), mutation.const_said(found)] { for left in l { std.sys.Stdio.write_out("$left\n")? } } }
+    for f in found.refused { std.sys.Stdio.eprintln("${brand.NAME}: ${mutation.safe(f)} has none: Blood's parser refuses it") }
     0
 }

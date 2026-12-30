@@ -1,0 +1,6 @@
+/// Mutation testing for Blood, as a library: the mutants of a package, a run of its tests against each,
+/// and what's said of the result. `mutastic` is a command over it. LIBRARY.md has more.
+Package {
+    name: "mutation"
+    deps: [Dep { name: "brand", caps: [] }, Dep { name: "blood_syntax", caps: [] }]
+}

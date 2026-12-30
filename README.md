@@ -193,8 +193,9 @@ nothing yet.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how, and
-[ARCHITECTURE.md](ARCHITECTURE.md) how it's built. For a security problem, see
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how,
+[ARCHITECTURE.md](ARCHITECTURE.md) how it's built, and [LIBRARY.md](LIBRARY.md) how to build on its
+engine. For a security problem, see
 [SECURITY.md](SECURITY.md) instead, which also says what mutastic runs and how it keeps a project's text
 from reading as instructions to an agent.
 

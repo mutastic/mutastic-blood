@@ -2,19 +2,19 @@ namespace mutastic
 
 // What `mutastic`, `mutastic --help` and `mutastic <command> --help` print.
 
-const DOCS: str = "https://docs.mutastic.io/blood/"
+const DOCS: str = "${brand.DOCS}/"
 
 /// What to run first, each with what it's for.
 priv fn start_here() -> str {
     section("Start here:", [
-        ("mutastic run", "Every mutant in the project, and which ones no test catches")
-        ("mutastic run --since=HEAD", "While you change code: only what changed since the last commit")
-        ("mutastic run --since=origin/main", "On a branch or pull request: only the lines it changes")
-        ("mutastic next", "The missed mutants one at a time, the one most worth a test first")
-        ("mutastic explain ID", "Why no test catches a mutant, and a test that would")
-        ("mutastic verify ID", "Whether a test catches it now")
-        ("mutastic baseline", "Today's misses, so run --fail-on-new fails only on new ones")
-        ("mutastic init --agents", "Notes for a coding agent's AGENTS.md; agents read --format=agent")
+        ("${brand.COMMAND} run", "Every mutant in the project, and which ones no test catches")
+        ("${brand.COMMAND} run --since=HEAD", "While you change code: only what changed since the last commit")
+        ("${brand.COMMAND} run --since=origin/main", "On a branch or pull request: only the lines it changes")
+        ("${brand.COMMAND} next", "The missed mutants one at a time, the one most worth a test first")
+        ("${brand.COMMAND} explain ID", "Why no test catches a mutant, and a test that would")
+        ("${brand.COMMAND} verify ID", "Whether a test catches it now")
+        ("${brand.COMMAND} baseline", "Today's misses, so run --fail-on-new fails only on new ones")
+        ("${brand.COMMAND} init --agents", "Notes for a coding agent's AGENTS.md; agents read --format=agent")
     ])
 }
 
@@ -22,7 +22,7 @@ priv fn exit_codes() -> str {
     section("Exit codes:", [
         ("0", "The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is done; for next, nothing missed is left but what's proposed for ignoring")
         ("1", "The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant named is still missed or not covered; for gate check, the task isn't done; for ignore --accept or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline, there's one already, or none to prune")
-        ("2", "mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of the package, shares --from-shards can't put together as one run, --fail-on-new with no baseline, or no task open for gate check")
+        ("2", "${brand.NAME} couldn't run: an unknown option, a word the command doesn't take, a directory with no package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of the package, shares --from-shards can't put together as one run, --fail-on-new with no baseline, or no task open for gate check")
         ("3", "The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for run and verify, a test that caught mutants fails on its own, with no mutant in")
     ])
 }
@@ -30,21 +30,21 @@ priv fn exit_codes() -> str {
 /// The variables it reads, and what each does.
 pub fn variables() -> Vec<(str, str)> {
     [
-        ("MUTASTIC_FORMAT", "The format when --format isn't given")
-        ("MUTASTIC_AGENT=1", "The agent format, for coding agents; 0 for neither it nor an agent's progress")
-        ("MUTASTIC_BUILD_ARGS", "What blood is given when it builds and tests, when nothing is typed after --")
-        ("MUTASTIC_VOCABULARY", "plain or classic, when --vocabulary isn't given")
-        ("MUTASTIC_PILLS", "Labels: square (the default), rounded (for a Nerd Font) or off")
-        ("MUTASTIC_ARID=audit", "Run the mutants the arid filters skip, and say what happened")
-        ("MUTASTIC_GITHUB=off", "No GitHub Actions annotations or job summary")
-        ("MUTASTIC_GATE_BUDGET", "Seconds a hooked gate check may take; 600 unless set")
+        ("${brand.VARIABLES}_FORMAT", "The format when --format isn't given")
+        ("${brand.VARIABLES}_AGENT=1", "The agent format, for coding agents; 0 for neither it nor an agent's progress")
+        ("${brand.VARIABLES}_BUILD_ARGS", "What blood is given when it builds and tests, when nothing is typed after --")
+        ("${brand.VARIABLES}_VOCABULARY", "plain or classic, when --vocabulary isn't given")
+        ("${brand.VARIABLES}_PILLS", "Labels: square (the default), rounded (for a Nerd Font) or off")
+        ("${brand.VARIABLES}_ARID=audit", "Run the mutants the arid filters skip, and say what happened")
+        ("${brand.VARIABLES}_GITHUB=off", "No GitHub Actions annotations or job summary")
+        ("${brand.VARIABLES}_GATE_BUDGET", "Seconds a hooked gate check may take; 600 unless set")
         ("NO_COLOR", "No colour")
         ("FORCE_COLOR", "Colour even off a terminal")
         ("TERM=dumb", "No colour, unless FORCE_COLOR is set, and progress as lines")
-        ("MUTASTIC_PROGRESS", "auto, bar, counter or none, when --progress isn't given")
-        ("MUTASTIC_TERM_PROGRESS", "true or false: whether the terminal's tab shows the run's progress")
-        ("MUTASTIC_HEARTBEAT", "Seconds a log may go without a progress line; 30 unless set")
-        ("MUTASTIC_HINTS=0", "No hints of what to run next")
+        ("${brand.VARIABLES}_PROGRESS", "auto, bar, counter or none, when --progress isn't given")
+        ("${brand.VARIABLES}_TERM_PROGRESS", "true or false: whether the terminal's tab shows the run's progress")
+        ("${brand.VARIABLES}_HEARTBEAT", "Seconds a log may go without a progress line; 30 unless set")
+        ("${brand.VARIABLES}_HINTS=0", "No hints of what to run next")
         ("CI", "Progress as lines, not redrawn in place")
         ("CLAUDECODE", "The agent format and progress as lines, for a coding agent; other agents' own variables do the same")
     ]
@@ -61,7 +61,7 @@ priv fn section(heading: str, entries: Vec<(str, str)>) -> str {
 
 /// `name`, then `text` from `column` on; under the name when it's too long for the column.
 priv fn hanging(name: str, text: str, column: u64) -> str {
-    let gap = if name.len() < column { spaces(column - name.len()) } else { "\n${spaces(column)}" }
+    let gap = if name.len() < column { mutation.spaces(column - name.len()) } else { "\n${mutation.spaces(column)}" }
     "$name$gap${wrapped(text, column)}\n"
 }
 
@@ -73,18 +73,18 @@ priv fn example(line: str) -> str {
 }
 
 /// With no arguments: what to run first, and where the rest is.
-pub fn front(version: str) -> str { "mutastic $version: finds the changes your tests don't notice.\n${start_here()}\nmutastic --help shows every command and option. Docs: $DOCS" }
+pub fn front(version: str) -> str { "${brand.NAME} $version: finds the changes your tests don't notice.\n${start_here()}\n${brand.COMMAND} --help shows every command and option. Docs: $DOCS" }
 
 /// `mutastic --help`.
 pub fn help(version: str) -> str {
-    let out = "mutastic $version: finds the changes your tests don't notice.\n${start_here()}"
+    let out = "${brand.NAME} $version: finds the changes your tests don't notice.\n${start_here()}"
     out.push(section("Usage:", commands().map { c => (c.synopsis.clone(), c.says.clone()) }))
     out.push("\nExamples:\n")
-    for e in ["mutastic run", "mutastic run samples/pricing --threshold=70", "mutastic run --since=main", "mutastic verify m86f9a31d"] { out.push(example(e)) }
+    for e in ["${brand.COMMAND} run", "${brand.COMMAND} run samples/pricing --threshold=70", "${brand.COMMAND} run --since=main", "${brand.COMMAND} verify m86f9a31d"] { out.push(example(e)) }
     out.push("\nOptions:\n")
     for o in choices() { out.push(hanging("  ${o.name}${o.shows}", o.says, 26)) }
     out.push(section("Environment:", variables()))
-    "$out${exit_codes()}\nmutastic <command> --help says more about each. Docs: $DOCS\n"
+    "$out${exit_codes()}\n${brand.COMMAND} <command> --help says more about each. Docs: $DOCS\n"
 }
 
 /// `mutastic <command> --help`.
@@ -95,7 +95,7 @@ pub fn help_of(name: str) -> Option<str> {
         let out = "Usage: ${c.synopsis}\n\n${wrapped("${c.says}. ${c.detail}", 0)}\n\n${wrapped("Exits ${c.exits}", 0)}\n\nExamples:\n"
         for e in c.examples { out.push(example(e)) }
         out.push("\nOptions:\n")
-        for o in choices() { if has(c.options, o.name) { out.push(hanging("  ${o.name}${o.shows}", o.says, 26)) } }
+        for o in choices() { if mutation.has(c.options, o.name) { out.push(hanging("  ${o.name}${o.shows}", o.says, 26)) } }
         return .Some("$out${exit_codes()}\nDocs: ${DOCS}reference/${c.name.replace(" ", "-")}/\n")
     }
     .None
