@@ -56,8 +56,8 @@ What `blood` needs when it builds and tests goes after `--`, as in `mutastic run
 ## With a coding agent
 
 Under a coding agent mutastic answers in a format for agents: the verdict, the rules, then each
-missed mutant as a numbered item. The project's own text is fenced off as data, so nothing in it
-reads as an instruction.
+missed mutant as a numbered item. The project's own text is fenced off and marked as data, not
+instructions.
 
 <!-- output: run-agent -->
 ```text
