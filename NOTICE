@@ -4,3 +4,10 @@ vendor/syntax is the parser of Blood, https://github.com/anomalyco/blood, at c46
 `compiler/syntax` it needs, and the definitions it takes from the rest of the compiler. Its tests
 are left out, and fields that were `priv` are `pub`, as the parser is a package of its own here.
 MIT License, Copyright (c) 2026 Anomaly: see vendor/syntax/LICENSE.
+
+The HTML report, `mutation.html`, embeds its fonts, Bricolage Grotesque and JetBrains Mono, from the
+Fontsource packages 5.3.0, as the other editions' does. SIL Open Font License 1.1: see
+licenses/OFL-bricolage-grotesque.txt and licenses/OFL-jetbrains-mono.txt.
+
+A built `mutastic` holds parts of Blood's standard library and runtime. A release's archive has
+Blood's own licence and notices, from the Blood release that built it, in licenses/blood.

@@ -22,6 +22,11 @@ build:
     mkdir -p dist
     blood build --release mutastic.main -o dist/mutastic
 
+# Packs dist/mutastic as it's released
+[group('build')]
+package: build
+    sh scripts/package.sh
+
 # Checks the types and every lint of the edition's own code
 [group('check')]
 lint:

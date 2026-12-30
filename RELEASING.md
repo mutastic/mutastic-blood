@@ -1,32 +1,45 @@
 # Releasing mutastic for Blood
 
-Nothing is released yet, and nothing here publishes anything: there's no release workflow. A maintainer
-decides on the first release, and on making this repository public. Until then this page says what a
-release will be and what it still needs.
+A release is a version tag, `v<version>`, matching `VERSION` in `mutastic/report.blood`. The release
+workflow (`.github/workflows/release.yml`) builds `mutastic` from it for each platform this edition is
+checked on, drafts the release, and publishes it once a person approves. Agents prepare a release and
+never cut one on their own.
 
-## What a release will be
+## What a release is
 
-A version tag, `v<version>`, matching `VERSION` in `mutastic/report.blood`, with a built `mutastic` for
-each platform Blood itself has a release for: Linux on x86-64 and macOS on Apple silicon at 0.0.26. Each
-is built with the Blood release named in `scripts/get-blood.sh`, whose hash is pinned there.
+- `mutastic-blood-<version>-<os>-<arch>.tar.gz`, for `linux-x86_64` and `macos-arm64`: `mutastic`, the
+  README, the changelog, and the licences of everything in the binary. `scripts/package.sh` makes it.
+- `SHA256SUMS`, and GitHub's attestation of where each archive was built:
+  `gh attestation verify <archive> --repo mutastic/mutastic-blood`.
+- Notes: `release-notes/<version>.md`, a few items for the reader, then a link to the changelog. While
+  Blood is pre-alpha, they open by saying so.
 
-## What's still needed
+Each is built with the Blood release named in `scripts/get-blood.sh`, whose hashes are pinned there.
 
-- A release workflow that builds each platform's `mutastic`, drafts the release with its notes and
-  checksums, and publishes it once a maintainer approves.
-- This edition's part of the shared contract ([`contract/blood.json`](contract/blood.json)) merged in
-  mutastic, and its pages on docs.mutastic.io, which the cards link.
-- Private vulnerability reporting turned on in the repository's settings, as SECURITY.md sends reports
-  there.
-- The other editions' `mutastic` noticing a Blood project, and fetching this edition to run on it.
+## Settings a release needs
+
+In the repository's *Settings*, once: a `release` environment with a required reviewer, which is the
+approval, and private vulnerability reporting, where SECURITY.md sends reports. The publish job refuses
+while the environment has no reviewer.
 
 ## Each release
 
-1. `just check` passes on `main`, on Linux and on macOS (the macOS workflow, run by hand).
-2. Gather `changes/` into a `## X.Y.Z (<date>)` section of `CHANGELOG.md`, in the sections' order
-   ([changes/README.md](changes/README.md)), and remove the entries' files.
-3. Set `VERSION`, and run `sh scripts/golden.sh` and `just build && sh scripts/samples.sh --update`.
-4. Merge that as `chore(release): version X.Y.Z`. A maintainer tags the merged commit.
+1. On a branch: gather `changes/` into a `## X.Y.Z (<date>)` section of `CHANGELOG.md`, in the sections'
+   order ([changes/README.md](changes/README.md)), and remove the entries' files. Set `VERSION`, write
+   `release-notes/X.Y.Z.md`, and run `sh scripts/golden.sh` and
+   `just build && sh scripts/samples.sh --update`.
+2. Open it as `chore(release): version X.Y.Z`. The release workflow runs on it, on both platforms,
+   without drafting anything. Merge it once it's green.
+3. A maintainer tags the merged commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
+4. The workflow checks, builds, tries and attests each archive, and drafts the release. A maintainer
+   reads the draft and approves the *publish* job (*Review deployments*).
+5. Download an archive from the published release as the README says, and run it.
+
+## Not yet
+
+- This edition's part of the shared contract ([`contract/blood.json`](contract/blood.json)) merged in
+  mutastic, and its pages on docs.mutastic.io, which the cards link.
+- The other editions' `mutastic` noticing a Blood project, and fetching this edition to run on it.
 
 ## Moving to a newer Blood
 
