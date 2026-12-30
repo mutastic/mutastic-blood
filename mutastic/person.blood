@@ -142,7 +142,7 @@ pub fn person_card(run: Run, f: Finding, shown: Shown) -> str {
         low.push("    $equals also    ${s.red("✗")} ${s.code(safe(advice_of(run, other).headline))} ${s.dim("· ${o.id}")}\n              ${s.green("+")} ${safe(first_lines(line))}\n")
     }
     let notes = advice.notes.clone()
-    notes.push("covered by ${covering_said(r.covered_by)} (${if r.covered_by.len() == 1 { "its 1 covering test still passes" } else { "all ${r.covered_by.len()} covering tests still pass" }})${if r.unconfirmed == "" { "" } else { "; ${r.unconfirmed} failed once, then passed: flaky" }}")
+    notes.push("covered by ${covering_said(r.covered_by)} (${if r.covered_by.len() == 1 { "its 1 covering test still passes" } else { "all ${r.covered_by.len()} covering tests still pass" }})${uncounted(r, "; ", "")}")
     for i in 0..notes.len() {
         let said = s.code(safe(notes[i]))
         low.push(if i == 0 { "    $equals ${s.paint(BLUE, "note")}: $said\n" } else { "            ${s.dim(said)}\n" })
@@ -240,7 +240,7 @@ pub fn missed_said(run: Run, shown: Shown, detail: Detail) -> str {
 priv fn unreached_said(run: Run, s: Style) -> str {
     let places: Vec<(u64, u64, u64, u64)> = []
     for r in run.results {
-        if !(r.status is .NoCoverage) { continue }
+        if !(r.status is .NoCoverage) || r.only_failing.len() > 0 { continue }
         let m = run.found.mutants[r.mutant]
         let at = places.len()
         for i in 0..places.len() { if places[i].0 == m.function && (!s.each || places[i].1 == m.line) { at = i } }
@@ -250,7 +250,7 @@ priv fn unreached_said(run: Run, s: Style) -> str {
         }
     }
     if places.len() == 0 { return "" }
-    let out = "\n${s.amber(s.bold(" Not covered "))}${s.dim("(no test reaches these lines)")}\n"
+    let out = "\n${s.amber(s.bold(" Not covered "))}${s.dim("(no test reaches these lines${if run.trust.flaky.len() + run.trust.doubted.len() > 0 { ", or only a flaky one does" } else { "" }})")}\n"
     for i in 0..std.num.min(places.len(), UNREACHED_SHOWN) {
         let (function, from, to, n) = places[i]
         let f = run.found.functions[function]
@@ -259,6 +259,48 @@ priv fn unreached_said(run: Run, s: Style) -> str {
     }
     if places.len() > UNREACHED_SHOWN { out.push("${s.dim("   … and ${places.len() - UNREACHED_SHOWN} more ${if s.each { "lines" } else { "functions" }}")}\n") }
     out
+}
+
+/// The mutants that only tests failing without them reach, a card each.
+priv fn failing_cards(run: Run, shown: Shown) -> str {
+    let s = shown.style
+    let out = ""
+    for r in run.results {
+        if r.only_failing.len() == 0 { continue }
+        let m = run.found.mutants[r.mutant]
+        if out == "" {
+            let name = if s.classic { "No coverage" } else { "Not covered" }
+            out.push("\n${s.amber(s.bold(" $name "))}${s.dim("(only tests that fail without the mutant reach these)")}\n")
+        }
+        let (code, wide) = frame(run, r, false, s)
+        let (before, after) = changed(run.found.file_of(r.mutant).text, m.site)
+        let equals = s.dim("=")
+        let low = "    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${m.site.operator}\n    $equals ${s.paint(BLUE, "note")}: ${safe(fails_without(r.only_failing))}\n    $equals ${s.green("help")}: ${s.code(safe(failing_help(r.only_failing, false)))}\n\n    ${s.dim("reproduce ")} mutastic run --only=${m.id} ${shown.dir}\n"
+        out.push("\n ${s.label("○ ${std.text.upper(s.uncovered())}", false)} ${s.bold(ONLY_FAILING)}${s.dim(" · ${m.id}")}\n$code${indented(low, wide)}")
+    }
+    out
+}
+
+/// What a run says of the tests it can't trust.
+priv fn warnings(run: Run, s: Style) -> str {
+    let all = tests_said(run.trust)
+    if all.len() == 0 { return "" }
+    let out = "\n"
+    for w in all { out.push(" ${if w.stops { s.red("! ${w.kind}:") } else { s.amber("! ${w.kind}:") }} ${w.person}\n") }
+    out
+}
+
+/// `  ▲ 2.0 vs last run (same code)`, or that the two aren't compared.
+priv fn since_last(run: Run, s: Style) -> str {
+    let .Some(c) = run.comparison else { return "" }
+    if c.other_operators != "" { return s.dim("  · ${c.not_compared()}") }
+    let .Some(before) = c.previous else { return "" }
+    let same = s.dim(" (${c.sameness()})")
+    let now = run.score()
+    if now == before { return "${s.dim("  = vs last run")}$same" }
+    let by = if now > before { now - before } else { before - now }
+    let text = "${if now > before { "▲" } else { "▼" }} ${by / 10}.${by % 10} vs last run"
+    "  ${if now > before { s.green(text) } else { s.red(text) }}$same"
 }
 
 /// `480ms`, `3.2s` or `2m04s`.
@@ -330,7 +372,7 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
 /// A run for a person. A part of one ends on each mutant's fate, not a score.
 pub fn person_run(run: Run, v: Verdict, shown: Shown, reports: str, detail: Detail, part: bool) -> str {
     let s = shown.style
-    let out = "${missed_said(run, shown, detail)}${unreached_said(run, s)}\n"
+    let out = "${missed_said(run, shown, detail)}${unreached_said(run, s)}${failing_cards(run, shown)}${warnings(run, s)}\n"
     if !part && hint_of(run, shown) is .Some(hint) { out.push("${s.dim(" hint: ${hint.command}   (${hint.why})")}\n\n") }
     let rows = rows_said(run, s, reports)
     if !part { rows.push(("Score", score_said(run, v, s))) }
@@ -349,7 +391,9 @@ priv fn score_said(run: Run, v: Verdict, s: Style) -> str {
     let reach = caught + run.count(.Survived)
     let where_reached = if run.count(.NoCoverage) == 0 || reach == 0 { "" } else { s.dim("  · ${percent((caught * 2000 + reach) / (reach * 2))} where tests reach") }
     let score = s.bold(percent(run.score()))
-    "${if v.passed { s.green(score) } else { s.red(score) }}  ${judged(run, v, s)}$where_reached"
+    let left = run.left_out.filter { l => l.matched }.len()
+    let fewer = if left == 0 { "" } else { s.dim("  · $left test${s_of(left)} left out") }
+    "${if v.passed { s.green(score) } else { s.red(score) }}  ${judged(run, v, s)}${since_last(run, s)}$where_reached$fewer"
 }
 
 /// `[PASS] 1 missed, above the threshold of 80.`, or what the baseline says.
@@ -360,6 +404,8 @@ priv fn judged(run: Run, v: Verdict, s: Style) -> str {
         return "$word ${if v.passed { s.green("${said[1]}.") } else { s.red("${said[1]}.") }}"
     }
     let (missed, not) = (run.count(.Survived), run.count(.NoCoverage))
+    let failing = run.trust.failing()
+    if failing.len() > 0 { return "$word ${s.red("${if failing.len() == 1 { "A test that caught mutants fails" } else { "${failing.len()} tests that caught mutants fail" }} on ${if failing.len() == 1 { "its" } else { "their" }} own, with no mutant in.")}" }
     if !v.passed { return "$word ${s.red("Below the threshold of ${run.threshold}: $missed ${s.missed()}, $not ${s.uncovered()}.")}" }
     if missed + not == 0 { return "$word ${s.green("Every mutant was ${s.caught()}.")}" }
     let counted = "$missed ${s.missed()}${if not == 0 { "" } else { ", $not ${s.uncovered()}" }}"
@@ -374,7 +420,7 @@ priv fn fate(run: Run, r: Result_, shown: Shown) -> str {
         .Killed => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()} by ${safe(r.killed_by)}")}"
         .Timeout => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()}: the tests didn't finish in time")}"
         .Survived => "${s.label(std.text.upper(s.missed()), false)} ${s.red("$id is still ${s.missed()} · done when mutastic verify $id ${shown.dir} passes")}"
-        .NoCoverage => "${s.label(std.text.upper(s.uncovered()), false)} ${s.red("$id: no test reaches its line")}"
+        .NoCoverage => "${s.label(std.text.upper(s.uncovered()), false)} ${s.red(if r.only_failing.len() > 0 { "$id isn't covered: ${fails_without(r.only_failing)}" } else if r.reason.starts_with("only ") { "$id isn't covered: ${r.reason}" } else { "$id: no test reaches its line" })}"
         .Ignored => "[SKIPPED] $id is skipped: ${safe(r.reason)}"
         .RuntimeError => "[NOT JUDGED] $id: ${safe(r.reason)}"
     }

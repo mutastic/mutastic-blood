@@ -114,6 +114,7 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         progress: progress(line),
         tests_always: line.has("--force-coverage"), confirm: line.has("--confirm-catches"), matrix: line.has("--kill-matrix"),
     }
+    out.past.watched = watched_in(work_dir(p))
     // Split at commas once the tests are known: a name may have some.
     for t in config.exclude_tests { out.excluded.push(t.name.clone()); out.left_out.push(t.clone()) }
     for o in line.options { if o.0 == "--exclude-tests" && !out.excluded.contains(o.1) { out.excluded.push(o.1.clone()); out.left_out.push(LeftOut { name: o.1.clone(), reason: "" }) } }
@@ -215,6 +216,9 @@ priv fn write_reports(line: Line, run: Run, found: Vec<Suggestion>) -> str needs
     std.text.join(out, " · ")
 }
 
+/// The exit status of a run: 3 when a test that caught mutants fails with none in.
+priv fn exit_of(run: Run, passed: bool) -> u8 { if run.trust.failing().len() > 0 { 3 } else if passed { 0 } else { 1 } }
+
 /// Whether each mutant asked for by id is caught, or skipped.
 priv fn settled(run: Run) -> bool {
     for r in run.results { if r.uncaught() || r.status is .RuntimeError { return false } }
@@ -268,11 +272,15 @@ priv fn run_command(line: Line) -> u8
         if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }
         wanted.share = .Some(share)
     }
+    let folder = "${work_dir(p)}${match wanted.share { .Some(s) => "/${s.folder()}", .None => "" }}"
+    let whole = !line.has("--only") && !line.has("--at") && !line.has("--since")
+    let now = record_before(p, wanted.operators, wanted.left_out)?
+    if whole && shares is .None && comparable(folder, now) is .Some(last) && last.code == now.code && last.tool == now.tool { wanted.past.results = last.results }
     let none: Vec<Suggestion> = []
     let (went, given_tests) = match shares { .Some(dir) => from_shares(wanted, dir)?, .None => (run(wanted)?, none) }
     if shares is .Some(_) && format is .Jsonl {
         std.sys.Stdio.write_out("${run_started(p, .None)}\n")?
-        for r in went.results { if !(r.status is .Survived) { std.sys.Stdio.write_out("${mutant_finished(went.found, r, shell(line.dir))}\n")? } }
+        for e in others_finished(went, shell(line.dir)) { std.sys.Stdio.write_out("$e\n")? }
     }
     some_at(line, went, wanted.operators)?
     let floor: Option<u64> = if line.has("--threshold") { .Some(went.threshold) } else { .None }
@@ -282,6 +290,14 @@ priv fn run_command(line: Line) -> u8
         std.sys.Stdio.write_out("mutastic: PASS · no mutants ${if line.has("--since") { "on the lines changed" } else { "in ${p.name}" }}, ${if wanted.tests_always { "and its ${went.tests.len()} tests pass" } else { "so nothing was run" }}\n")?
         return 0
     }
+    if whole {
+        now.score = if went.scored() { .Some(went.score()) } else { .None }
+        for r in went.results { now.results.insert(went.found.mutants[r.mutant].id.clone(), Before { status: r.status, caught_by: r.killed_by.clone() }) }
+        went.comparison = compared(folder, now)?
+    }
+    let (watch, watched) = watch_after(went, wanted.past.watched, !whole || went.share is .Some(_))
+    if watch != wanted.past.watched { keep_watch(work_dir(p), watch)? }
+    went.trust.watched = watched
     let found = if shares is .Some(_) { given_tests } else { suggestions(line, went) }
     keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
@@ -293,13 +309,13 @@ priv fn run_command(line: Line) -> u8
         if shares is .None { std.sys.Stdio.write_out("${phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
         let told_of = Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hint: hint_of(went, with) }
         std.sys.Stdio.write_out("${run_finished(went, verdict, told_of)}\n")?
-        return if verdict.passed { 0 } else { 1 }
+        return exit_of(went, verdict.passed)
     }
     if part {
         let with = shown(line, move found)
         with.style = style
         std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, Verdict { passed: settled(went) }, with, "", detail, true), _ => agent_part(went, with) })?
-        return if settled(went) { 0 } else { 1 }
+        return exit_of(went, settled(went))
     }
     let verdict = judge(went, baseline, floor)
     let reports = write_reports(line, went, found)?
@@ -307,7 +323,7 @@ priv fn run_command(line: Line) -> u8
     with.style = style
     std.sys.Stdio.write_out(match format { .Person { detail } => person_run(went, verdict, with, reports, detail, false), _ => agent_run(went, verdict, with, reports, 10) })?
     tell_github(went, verdict)?
-    if verdict.passed { 0 } else { 1 }
+    exit_of(went, verdict.passed)
 }
 
 priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
@@ -320,8 +336,10 @@ priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proce
 priv fn verify_command(line: Line) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
     let went = run(by_id(line, project(line.dir)?)?)?
-    std.sys.Stdio.write_out(fates(went))?
-    if settled(went) { 0 } else { 1 }
+    let (watch, watched) = watch_after(went, watched_in(work_dir(went.project)), true)
+    went.trust.watched = watched
+    std.sys.Stdio.write_out("${fates(went)}${tests_lines(went, true)}${tests_lines(went, false)}")?
+    exit_of(went, settled(went))
 }
 
 priv fn explain_command(line: Line) -> u8
@@ -334,7 +352,7 @@ priv fn explain_command(line: Line) -> u8
     with.style = style
     if format is .Jsonl {
         std.sys.Stdio.write_out("${run_started(went.project, .None)}\n")?
-        for r in went.results { if !(r.status is .Survived) { std.sys.Stdio.write_out("${mutant_finished(went.found, r, with.dir)}\n")? } }
+        for e in others_finished(went, with.dir) { std.sys.Stdio.write_out("$e\n")? }
         for e in missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
         std.sys.Stdio.write_out("${run_finished(went, Verdict { passed: settled(went) }, Told { only: line.ids[0].clone() })}\n")?
         for r in went.results { std.sys.Stdio.write_out("${explained(went, r)}\n")? }

@@ -79,6 +79,8 @@ priv fn mutant_json(run: Run, r: Result_, suggestions: Vec<Suggestion>) -> std.j
         more.push("suggestedTest", t.finish())
     }
     if r.killed_by != "" { more.push("failureOrigin", text(if r.by_assertion { "assertion" } else { "unknown" })) }
+    if r.flaky_by != "" { more.push("flakyCatchBy", text(r.flaky_by)) }
+    if r.false_by != "" { more.push("falseCatchBy", text(r.false_by)) }
     if m.skipped is .Some(why) && why.starts_with("arid") {
         let rule = if why == OUTPUT { "output" } else { "capacity" }
         more.push("skipRule", text("mutastic:$rule"))
@@ -161,7 +163,9 @@ pub fn json_of(run: Run, suggestions: Vec<Suggestion>) -> std.json.Value {
     own.push("operatorDocs", std.json.object().finish())
     own.push("score", std.json.Value.from_f64(run.score().to_f64() / 10.0))
     own.push("threshold", number(run.threshold))
-    own.push("passed", std.json.Value.Bool { value: run.score() >= run.threshold * 10 })
+    own.push("passed", std.json.Value.Bool { value: run.score() >= run.threshold * 10 && run.trust.failing().len() == 0 })
+    if run.trust.beside.len() > 0 { own.push("orderDependent", beside_json(run.trust)) }
+    if run.trust.left_files.len() > 0 { own.push("leftFiles", left_json(run.trust)) }
     let toolchain = std.json.object()
     toolchain.push("name", text("blood"))
     toolchain.push("version", text(run.toolchain))

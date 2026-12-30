@@ -82,6 +82,36 @@ pub fn suggestion_of(shown: Shown, mutant: u64) -> Option<Suggestion> {
     .None
 }
 
+/// What a card says of each test that failed against the mutant once, and doesn't count.
+pub fn uncounted(r: Result_, lead: str, end: str) -> str {
+    let out = ""
+    if r.unconfirmed != "" { out.push("${lead}${r.unconfirmed} failed once, then passed: flaky$end") }
+    if r.false_by != "" { out.push("${lead}${r.false_by} failed against it, but fails on its own with no mutant in too: that catch doesn't count$end") }
+    if r.flaky_by != "" { out.push("${lead}${r.flaky_by} failed against it, but it's likely flaky: that catch doesn't count$end") }
+    out
+}
+
+/// `shop.tests.a fails even without the mutant, so nothing could catch the change`.
+pub fn fails_without(tests: Vec<str>) -> str { "${std.text.join(tests, " and ")} ${if tests.len() == 1 { "fails" } else { "fail" }} even without the mutant, so nothing could catch the change" }
+
+/// What to do about a mutant that only failing tests reach. A person leaves a test out; an agent
+/// proposes it.
+pub fn failing_help(tests: Vec<str>, agent: bool) -> str {
+    let (own, it) = if tests.len() == 1 { ("its", "it") } else { ("their", "them") }
+    let leave = if agent { "propose leaving $it out under `exclude-tests:` in mutastic.yaml with its reason, for the person to decide" } else { "leave $it out under `exclude-tests:` in mutastic.yaml with its reason" }
+    "make ${std.text.join(tests, " and ")} pass on $own own, with no mutant in, or $leave; then run the mutant again"
+}
+
+/// The card of a mutant that only tests failing without it reach, for an agent: no `or propose:`, as
+/// ignoring the mutant isn't the fix.
+pub fn failing_card(run: Run, r: Result_, dir: str) -> str {
+    let m = run.found.mutants[r.mutant]
+    let source = run.found.file_of(r.mutant)
+    let (before, after) = changed(source.text, m.site)
+    let one = r.only_failing.len() == 1
+    safe("not covered ${m.id}: $ONLY_FAILING\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${m.site.operator}\n   covered by: ${std.text.join(r.only_failing, ", ")}; ${if one { "it fails" } else { "they fail" }} even without the mutant, so nothing could catch the change\n   fix: ${failing_help(r.only_failing, true)}\n   done when: ${std.text.join(r.only_failing, " and ")} ${if one { "passes on its" } else { "pass on their" }} own, with no mutant in, and the mutant is caught or listed as missed\n   reproduce: mutastic run --only=${m.id} $dir\n")
+}
+
 /// A finding for a coding agent: every fact on a line that says what it is.
 pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     let r = run.results[f.first]
@@ -96,7 +126,7 @@ pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
         let (_, line) = changed(source.text, o.site)
         out.push("   also missed ${o.id}: ${advise(o, run.found.function_of(other.mutant), other.inputs).headline}\n     + ${first_lines(line)}\n")
     }
-    out.push("   covered by: ${covering_said(r.covered_by)}; all still pass with the change\n")
+    out.push("   covered by: ${covering_said(r.covered_by)}; all still pass with the change${uncounted(r, " (", ")")}\n")
     for n in advice.notes { out.push("   evidence: $n\n") }
     out.push("   fix: ${advice.help}\n")
     if suggestion_of(shown, r.mutant) is .Some(s) {
@@ -125,12 +155,25 @@ pub fn new_misses(run: Run, baseline: Baseline) -> Vec<str> {
     out
 }
 
+/// The mutants that timed out in the baseline and are missed now, which don't fail the run:
+/// `; 1 timed out in the baseline and is missed now: m1`.
+priv fn no_longer_timed_out(run: Run, b: Baseline) -> str {
+    let out: Vec<str> = []
+    for r in run.results {
+        let id = run.found.mutants[r.mutant].id.clone()
+        if r.uncaught() && has(b.timed_out, id) && !has(b.missed, id) { out.push(id) }
+    }
+    if out.len() == 0 { "" } else { "; ${out.len()} timed out in the baseline and ${if out.len() == 1 { "is" } else { "are" }} missed now: ${std.text.join(out, ", ")}" }
+}
+
+/// How a run is judged. None passes while a test that caught mutants fails on its own.
 pub fn judge(run: Run, baseline: Option<Baseline>, floor: Option<u64>) -> Verdict {
+    let sound = run.trust.failing().len() == 0
     match baseline {
-        .None => Verdict { passed: run.score() >= run.threshold * 10 }
+        .None => Verdict { passed: sound && run.score() >= run.threshold * 10 }
         .Some(b) => {
             let high = match floor { .Some(n) => run.score() >= n * 10, .None => true }
-            Verdict { passed: new_misses(run, b).len() == 0 && high, baseline: .Some(b.clone()), floor }
+            Verdict { passed: sound && new_misses(run, b).len() == 0 && high, baseline: .Some(b.clone()), floor }
         }
     }
 }
@@ -148,11 +191,12 @@ pub fn verdict_said(run: Run, v: Verdict) -> str {
     let known: u64 = 0
     for r in run.results { if r.uncaught() && has(b.missed, run.found.mutants[r.mutant].id) { known += 1 } }
     let score = if v.floor is .Some(_) { "" } else { " · score ${percent(run.score())} (threshold not applied)" }
-    if v.passed { return "$word · no new misses, $known in the baseline$score" }
+    if v.passed { return "$word · no new misses, $known in the baseline$score${no_longer_timed_out(run, b)}" }
     let said: Vec<str> = []
     if new.len() > 0 { said.push("${new.len()} new ${if new.len() == 1 { "miss" } else { "misses" }}, not in the baseline ($known in it): ${std.text.join(new, ", ")}") }
     if v.floor is .Some(n) && run.score() < n * 10 { said.push("score ${percent(run.score())} below the threshold of $n") }
-    "$word · ${std.text.join(said, "; ")}"
+    if said.len() == 0 { said.push("no new misses, $known in the baseline") }
+    "$word · ${std.text.join(said, "; ")}${no_longer_timed_out(run, b)}"
 }
 
 priv fn counts(run: Run) -> str {
@@ -185,17 +229,39 @@ pub fn hint_of(run: Run, shown: Shown) -> Option<Hint> {
     .Some(Hint { command: "mutastic explain $id ${shown.dir}", why: "why no test catches it; then mutastic verify $id ${shown.dir} once one does" })
 }
 
+/// `vs last run: 75.0% → 80.0% (code changed)`, before the reports; and the tests stopping the run.
+priv fn heads(run: Run) -> str {
+    let out = tests_lines(run, true)
+    if run.comparison is .Some(c) {
+        out.push(if c.other_operators != "" { "vs last run: ${c.not_compared()}\n" } else {
+            "vs last run: ${match c.previous { .Some(n) => percent(n), .None => "none" }} → ${if run.scored() { percent(run.score()) } else { "none" }} (${c.sameness()})\n"
+        })
+    }
+    out
+}
+
+/// A line for each thing said of the tests: the flaky ones, or the rest.
+pub fn tests_lines(run: Run, flaky: bool) -> str {
+    let out = ""
+    for s in tests_said(run.trust) { if (s.kind == "flaky") == flaky { out.push("${s.kind}: ${s.agent}\n") } }
+    out
+}
+
 /// A run for a coding agent.
 pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) -> str {
     let all = findings(run, [])
     let out = "mutastic: ${verdict_said(run, v)} · ${counts(run)}\n"
+    out.push(heads(run))
     if reports != "" { out.push("reports: $reports\n") }
-    if all.len() == 0 { return out }
+    out.push(tests_lines(run, false))
+    let failing = run.results.filter { r => r.only_failing.len() > 0 }
+    if all.len() + failing.len() == 0 { return out }
     out.push(agent_rules(shown.dir, "<id>"))
     if all.len() > 1 { out.push("tasks: first make a task list with one item per mutant, grouped by file; then take them one at a time: write its test, run `mutastic verify <id> ${shown.dir}`, and mark it done before starting the next\n") }
     let cards = ""
     for i in 0..std.num.min(most, all.len()) { cards.push("${agent_card(run, all[i], shown, "${i + 1}. ")}") }
     if all.len() > most { cards.push("…and ${all.len() - most} more lines with missed mutants: the report has them all\n") }
+    for i in 0..failing.len() { cards.push("${std.num.min(most, all.len()) + i + 1}. ${failing_card(run, failing[i], shown.dir)}") }
     out.push(fenced(cards, shown.fence))
     if hint_of(run, shown) is .Some(hint) { out.push("hint: `${hint.command}` (${hint.why})\n") }
     out
@@ -204,10 +270,10 @@ pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) ->
 /// Some of a run's mutants for a coding agent: each miss, and how every one fared.
 pub fn agent_part(run: Run, shown: Shown) -> str {
     let all = findings(run, [])
-    if all.len() == 0 { return fates(run) }
+    if all.len() == 0 { return "${fates(run)}${tests_lines(run, true)}${tests_lines(run, false)}" }
     let cards = ""
     for i in 0..all.len() { cards.push(agent_card(run, all[i], shown, if all.len() == 1 { "" } else { "${i + 1}. " })) }
-    "${agent_rules(shown.dir, "<id>")}${fenced(cards, shown.fence)}${fates(run)}"
+    "${agent_rules(shown.dir, "<id>")}${fenced(cards, shown.fence)}${fates(run)}${tests_lines(run, true)}${tests_lines(run, false)}"
 }
 
 /// How each mutant asked for by id fared, a line each.
@@ -219,7 +285,8 @@ pub fn fates(run: Run) -> str {
             .Killed => "mutastic: $id is caught, by ${r.killed_by}\n"
             .Timeout => "mutastic: $id is caught: the tests didn't finish in time\n"
             .Survived => "mutastic: $id is still missed\n"
-            .NoCoverage => "mutastic: $id is still missed: no test reaches its line\n"
+            .NoCoverage => if r.only_failing.len() > 0 { "mutastic: $id isn't covered: ${fails_without(r.only_failing)}\n" }
+                else if r.reason.starts_with("only ") { "mutastic: $id isn't covered: ${r.reason}\n" } else { "mutastic: $id is still missed: no test reaches its line\n" }
             .Ignored => "mutastic: $id is skipped (${r.reason}), so it isn't run and needs no test\n"
             .RuntimeError => "mutastic: $id couldn't be judged: ${r.reason}\n"
         })
@@ -294,7 +361,7 @@ pub fn next_said(run: Run, all: Vec<Finding>, top: u64, baseline: Baseline, wait
 pub fn last_run(r: Result_) -> str {
     match r.status {
         .Survived => "missed: every covering test still passed"
-        .NoCoverage => "not covered: no test reaches its line"
+        .NoCoverage => "not covered: ${if r.reason == "" || r.reason.starts_with("no test") { "no test reaches its line" } else { r.reason.clone() }}"
         .Killed => "caught by ${r.killed_by} (${r.reason})"
         .Timeout => "caught: the tests didn't finish in time"
         .Ignored => "skipped: ${r.reason}"

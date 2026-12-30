@@ -44,6 +44,16 @@ pub struct Result_ {
     pub killed_by_all: Vec<str> = []
     /// A test whose catch didn't repeat, which doesn't count.
     pub unconfirmed: str = ""
+    /// The test the run named that had caught it, so this result is the others': a likely flaky one,
+    /// and one that fails with no mutant in.
+    pub flaky_by: str = ""
+    pub false_by: str = ""
+    /// The tests that reached it, when each fails with no mutant in, so none could judge it.
+    pub only_failing: Vec<str> = []
+    /// Each test that failed against it only beside the tests listed before it, with those.
+    pub beside: Vec<(str, Vec<str>)> = []
+    /// Which copy it ran in.
+    pub worker: u64 = 0
     pub tests_run: u64 = 0
     pub took_ms: u64 = 0
     /// Whether an assertion caught it, and what each whole-number input of its function was.
@@ -67,12 +77,14 @@ pub fn Num.before(a: Num, b: Num) -> bool {
 }
 
 /// How one test went, as `blood test` says it.
-struct TestSaid { name: str, path: str, stop: str, detail: str, refusal: str, stderr: str }
-priv fn TestSaid.ran(t: TestSaid) -> bool { t.stop != "" && t.stop != "Skipped" }
+pub struct TestSaid { name: str, path: str, stop: str, detail: str, refusal: str, stderr: str, tier: str }
+/// Whether Blood itself says the test reaches nothing outside it, so it does the same every run.
+priv fn TestSaid.steady(t: TestSaid) -> bool { has(["Pure", "TargetPure", "Sandboxed"], t.tier) }
+pub fn TestSaid.ran(t: TestSaid) -> bool { t.stop != "" && t.stop != "Skipped" }
 priv fn TestSaid.timed_out(t: TestSaid) -> bool { t.stop.contains("Time") || t.stop.contains("Deadline") }
-priv fn TestSaid.failed(t: TestSaid) -> bool { t.ran() && t.stop != "Complete" && !t.timed_out() }
+pub fn TestSaid.failed(t: TestSaid) -> bool { t.ran() && t.stop != "Complete" && !t.timed_out() }
 /// How it failed, without what it printed before.
-priv fn TestSaid.why(t: TestSaid) -> str {
+pub fn TestSaid.why(t: TestSaid) -> str {
     let from = t.detail.find("blood failure: ") ?? t.detail.find("blood trap: ") ?? 0
     t.detail[from..].trim().clone()
 }
@@ -80,10 +92,11 @@ priv fn TestSaid.why(t: TestSaid) -> str {
 const JOBS: str = "BLOOD_JOBS=4"
 
 /// `blood <arguments>` in the copy.
-pub fn Slot.blood(slot: Slot, arguments: [str], limit_s: u64, fresh: bool) -> Said needs { std.sys.Process } {
+pub fn Slot.blood(slot: Slot, arguments: [str], limit_s: u64, fresh: bool) -> Said needs { std.sys.Process } { slot.blood_with(JOBS, arguments, limit_s, fresh) }
+pub fn Slot.blood_with(slot: Slot, jobs: str, arguments: [str], limit_s: u64, fresh: bool) -> Said needs { std.sys.Process } {
     let cmd = std.sys.command("env")
     if fresh { std.sys.arg(mut cmd, "BLOOD_NO_VERDICT_CACHE=1") }
-    for a in ["BLOOD_TOOLCHAIN=local", JOBS, "blood", "--db"] { std.sys.arg(mut cmd, a) }
+    for a in ["BLOOD_TOOLCHAIN=local", jobs.clone(), "blood", "--db"] { std.sys.arg(mut cmd, a) }
     std.sys.arg(mut cmd, slot.store)
     for a in arguments { std.sys.arg(mut cmd, a) }
     std.sys.in_dir(mut cmd, slot.dir)
@@ -112,7 +125,7 @@ pub fn items(v: std.json.Value, key: str) -> Vec<std.json.Value> {
 
 /// Each of the package's own tests a run of `blood test` says something of: a workspace's other
 /// packages have theirs, which aren't this one's to run.
-priv fn tests_of(slot: Slot, said: Said) -> Vec<TestSaid> {
+pub fn tests_of(slot: Slot, said: Said) -> Vec<TestSaid> {
     let out: Vec<TestSaid> = []
     let .Some(json) = said.json else { return out }
     for c in items(json, "choices") {
@@ -120,7 +133,7 @@ priv fn tests_of(slot: Slot, said: Said) -> Vec<TestSaid> {
         if slot.own(path) is .None { continue }
         let seen = match c.get_view("observation") { .Some(x) => x.to_owned(), .None => std.json.Value.Null }
         out.push(TestSaid {
-            name: text_at(c, "name"), path: slot.own(path) ?? path, refusal: text_at(c, "refusal"),
+            name: text_at(c, "name"), path: slot.own(path) ?? path, refusal: text_at(c, "refusal"), tier: text_at(c, "tier"),
             stop: text_at(seen, "stop"), detail: text_at(seen, "detail"), stderr: text_at(seen, "stderr"),
         })
     }
@@ -301,10 +314,10 @@ priv fn function_at(found: Found, file: u64, at: u64) -> Option<u64> {
 }
 
 /// What one test reached: places by their number, and each function's calls.
-struct Reach { name: str, path: str, places: Set<u64>, calls: Vec<(u64, Vec<Num>)>, passed: bool, detail: str, everything: bool = false }
+struct Reach { name: str, steady: bool, path: str, places: Set<u64>, calls: Vec<(u64, Vec<Num>)>, passed: bool, detail: str, everything: bool = false }
 
 priv fn reach_of(found: Found, t: TestSaid) -> Reach {
-    let r = Reach { name: t.name.clone(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.why() }
+    let r = Reach { name: t.name.clone(), steady: t.steady(), path: t.path.clone(), places: Set.new(), calls: [], passed: !t.failed() && !t.timed_out(), detail: t.why() }
     let values: Vec<str> = []
     for line in t.stderr.lines() {
         let parts = line.split(": ")
@@ -363,6 +376,8 @@ pub struct Asked {
     pub events: bool = false
     /// Whether to say on stderr how the run goes.
     pub progress: bool = true
+    /// The last run's results, when nothing it ran has changed since, and the tests watched.
+    pub past: Past = Past {}
 }
 
 /// A whole run, as its reports have it.
@@ -379,6 +394,10 @@ pub struct Run {
     pub share: Option<Share> = .None
     /// The ignores that no longer hold, by id.
     pub stale: Vec<str> = []
+    /// What the run says of the tests themselves.
+    pub trust: Trust = Trust {}
+    /// The run against the last one.
+    pub comparison: Option<Comparison> = .None
     pub workers: u64 = 0
     pub coverage_ms: u64 = 0
     pub threshold: u64
@@ -409,8 +428,23 @@ priv fn test_time(line: str) -> Option<(str, u64)> {
 }
 
 /// How a mutant's tests are run.
-@derive(Copy)
-pub struct How { pub ceiling: Option<u64> = .None, pub confirm: bool = false, pub matrix: bool = false }
+pub struct How {
+    pub ceiling: Option<u64> = .None
+    pub confirm: bool = false
+    pub matrix: bool = false
+    /// The tests watched since a run named them: each catch by one has to repeat three times.
+    pub watched: Vec<str> = []
+    /// The tests that reach the machine they run on, so what they do can differ from run to run, and
+    /// those of them that fail when run one at a time.
+    pub varying: Vec<str> = []
+    pub suspects: Vec<str> = []
+    /// Every test the run kept, in its order.
+    pub every: Vec<str> = []
+    /// The file with the mutant in, for a run without it.
+    pub swap: Option<Swap> = .None
+}
+/// A file of a copy, as it is and with a mutant in.
+pub struct Swap { pub path: str, pub plain: str, pub mutated: str }
 
 /// The seconds each of some tests may take: five times the slowest's own time and a second, as
 /// every edition gives.
@@ -433,26 +467,36 @@ priv fn try_tests(slot: Slot, tests: Vec<str>, each: u64, ceiling: Option<u64>, 
 
 /// Whether a test that failed with a mutant in fails again on its own. One that runs out of time
 /// fails.
-priv fn repeats(slot: Slot, test_name: str, each: u64, ceiling: Option<u64>) -> bool needs { std.sys.Process } {
+pub fn repeats(slot: Slot, test_name: str, each: u64, ceiling: Option<u64>) -> bool needs { std.sys.Process } {
     let said = try_tests(slot, [test_name.clone()], each, ceiling, false, true)
     said.timed_out || (tests_of(slot, said).any { t => t.failed() || t.timed_out() })
 }
 
 /// The tests' run with a mutant in.
-priv fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: Map<str, u64>, how: How) -> Result_ needs { std.sys.Fs, std.sys.Process } {
+pub fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: Map<str, u64>, how: How) -> Result_ needs { std.sys.Fs, std.sys.Process } {
     let r = Result_ { mutant: index, status: .RuntimeError, covered_by: covering.clone() }
     let file = found.file_of(index)
     let edits = edits_for(found, [index], found.function_of(index).file)
-    let wrote = try { slot.write(file.path, edited(file.text, edits))?; true } catch { std.sys.IoError { .. } => false }
-    if wrote { against(slot, mut r, covering, each_may_take(covering, times), how) }
+    let mutated = edited(file.text, edits)
+    let wrote = try { slot.write(file.path, mutated)?; true } catch { std.sys.IoError { .. } => false }
+    let with = how.clone()
+    with.swap = .Some(Swap { path: file.path.clone(), plain: file.text.clone(), mutated })
+    if wrote { against(slot, mut r, covering, each_may_take(covering, times), with) }
     let back = try { slot.write(file.path, file.text)?; true } catch { std.sys.IoError { .. } => false }
     if !wrote || !back { r.status = .RuntimeError; r.killed_by = ""; r.reason = "couldn't write the copy" }
     r
 }
 
+/// `assertion`, or `trap: overflow`: what a test failed with.
+pub fn failure_said(why: str) -> str {
+    if why.starts_with("blood failure: assert") { return "assertion" }
+    if why.starts_with("blood trap: ") { return "trap: ${why[12..].clone().split(" ")[0].clone().split(":")[0]}" }
+    why.split(" in ")[0].clone()
+}
+
 /// Runs the tests until one catches the mutant whose edit is in the copy, or none is left. A catch
 /// that doesn't repeat, where it's to be confirmed, leaves its test out, and the rest decide.
-pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: How) needs { std.sys.Process } {
+pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: How) needs { std.sys.Fs, std.sys.Process } {
     let left = covering.clone()
     loop {
         let said = try_tests(slot, left, each, how.ceiling, how.matrix, r.unconfirmed != "")
@@ -466,22 +510,30 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
             if t.failed() { caught.push(t.clone()) }
         }
         r.tests_run += ran
-        let doubted: Vec<str> = []
-        if how.confirm { for t in caught { if !repeats(slot, t.name, each, how.ceiling) { doubted.push(t.name.clone()) } } }
+        let (doubted, dropped): (Vec<str>, Vec<str>) = ([], [])
         for t in caught {
+            // One that fails whatever the mutant does, beside the other tests, proves nothing of it.
+            if how.suspects.contains(t.name) && !repeats(slot, t.name, each, how.ceiling) { dropped.push(t.name.clone()); continue }
+            if how.varying.contains(t.name) && !owes(slot, mut r, said, t.name, each, how) { dropped.push(t.name.clone()); continue }
+            let again: u64 = if how.watched.contains(t.name) { CONFIRMATIONS } else if how.confirm { 1 } else { 0 }
+            for _ in 0..again {
+                if !repeats(slot, t.name, each, how.ceiling) { doubted.push(t.name.clone()); break }
+            }
+        }
+        for t in caught {
+            if dropped.contains(t.name) { continue }
             if doubted.contains(t.name) { r.unconfirmed = t.name.clone(); continue }
             r.killed_by_all.push(t.name.clone())
             if r.killed_by != "" { continue }
             r.killed_by = t.name.clone()
             let why = t.why()
             r.by_assertion = why.starts_with("blood failure: assert")
-            r.reason = if r.by_assertion { "assertion" } else if why.starts_with("blood trap: ") {
-                "trap: ${why[12..].clone().split(" ")[0].clone().split(":")[0]}"
-            } else { why.split(" in ")[0].clone() }
+            r.reason = failure_said(why)
         }
         if !how.matrix { r.killed_by_all = [] }
         if r.killed_by != "" { r.status = .Killed; return }
         if slow { r.status = .Timeout; return }
+        doubted.append_move(move dropped)
         if doubted.len() == 0 {
             r.status = if ran == left.len() { .Survived } else { .RuntimeError }
             if r.status is .RuntimeError { r.reason = "blood itself stopped before it said how the tests went" }
@@ -490,6 +542,33 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
         left = left.filter { t => !doubted.contains(t) }
         if left.len() == 0 { r.status = .Survived; return }
     }
+}
+
+/// The tests of `names` that fail with no mutant in the copy, run in one process.
+priv fn failing_without(slot: Slot, swap: Swap, names: Vec<str>, each: u64, how: How) -> Vec<str> needs { std.sys.Fs, std.sys.Process } {
+    if try { slot.write(swap.path, swap.plain)?; false } catch { std.sys.IoError { .. } => true } { return [] }
+    let said = try_tests(slot, names, each, how.ceiling, true, true)
+    // A copy that can't be put back fails every test after, and is named by the next write.
+    let _ = try { slot.write(swap.path, swap.mutated)?; true } catch { std.sys.IoError { .. } => false }
+    tests_of(slot, said).filter { t => t.failed() }.map { t => t.name.clone() }
+}
+
+/// Whether a test's failure is the mutant's doing: the same tests, up to it, pass without the
+/// mutant, or every test does, with it failing among them all with the mutant in. One that fails
+/// without the mutant on its own too is left for the guard, after the mutants.
+priv fn owes(slot: Slot, mut r: Result_, said: Said, name: str, each: u64, how: How) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let .Some(swap) = how.swap else { return true }
+    let before: Vec<str> = []
+    for t in tests_of(slot, said) { if t.name == name { break }; if t.ran() { before.push(t.name.clone()) } }
+    let selection = before.clone()
+    selection.push(name.clone())
+    if !failing_without(slot, swap, selection, each, how).contains(name) { return true }
+    if failing_without(slot, swap, [name.clone()], each, how).contains(name) { return true }
+    // It failed, then passed, run alone both times: nothing beside it made it.
+    if before.len() == 0 { r.unconfirmed = name.clone(); return false }
+    r.beside.push((name.clone(), before))
+    if failing_without(slot, swap, how.every, each, how).contains(name) { return false }
+    tests_of(slot, try_tests(slot, how.every, each, how.ceiling, true, true)).any { t => t.name == name && t.failed() }
 }
 
 /// The whole-number inputs a mutant's covering tests gave its function, smallest first.
@@ -606,7 +685,7 @@ priv fn refusals(workers: [Slot], found: Found, groups: Vec<Vec<u64>>) -> Map<u6
 }
 
 /// What the tests reach, and the functions the recording had to leave out.
-struct Recorded { reaches: Vec<Reach>, left_out: Set<u64>, bases: Vec<u64>, tests: Vec<str> }
+struct Recorded { reaches: Vec<Reach>, left_out: Set<u64>, bases: Vec<u64>, tests: Vec<str>, flaky: Vec<str>, varying: Vec<str> }
 
 /// Whether a test is one to leave out: named, or in a namespace that's named.
 pub fn left_out_of(excluded: [str], test_name: str) -> bool {
@@ -627,7 +706,7 @@ pub fn names_meant(word: str, tests: [str]) -> Vec<str> {
 }
 
 /// Whether a test passes on its own.
-priv fn passes(slot: Slot, name: str) -> bool needs { std.sys.Process } {
+pub fn passes(slot: Slot, name: str) -> bool needs { std.sys.Process } {
     let said = tests_of(slot, slot.blood(["--json", "test", "--exact", "-k", name.clone()], 600, true))
     said.len() > 0 && said[0].ran() && !said[0].failed() && !said[0].timed_out()
 }
@@ -648,7 +727,7 @@ priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, 
     }
     if stopped.len() == 0 { return }
     if stopped.len() == 1 && names.len() == 1 {
-        out.push(Reach { name: names[0].clone(), path: "", places: Set.new(), calls: [], passed: passes(plain_slot, names[0]), detail: "it fails on its own", everything: true })
+        out.push(Reach { name: names[0].clone(), steady: false, path: "", places: Set.new(), calls: [], passed: passes(plain_slot, names[0]), detail: "it fails on its own", everything: true })
         return
     }
     let half = std.num.max(stopped.len() / 2, 1)
@@ -696,12 +775,14 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
     // One that fails with the others and passes alone would make a mutant look caught, so it judges
     // none.
     let steady: Vec<Reach> = []
+    let flaky: Vec<str> = []
     let failing: Vec<(str, str)> = []
     for r in mut reaches {
         for t in listed { if t.name == r.name { r.path = t.path.clone() } }
         if r.passed { steady.push(r.clone()); continue }
         if passes(plain_slot, r.name) {
             std.sys.Stdio.eprintln("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
+            flaky.push(r.name.clone())
             continue
         }
         failing.push((r.name.clone(), r.detail.clone()))
@@ -711,7 +792,8 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
         let more = if failing.len() == 1 { "" } else { "\n${failing.len() - 1} more fail${if failing.len() == 2 { "s" } else { "" }} too:\n  ${std.text.join(failing.slice(1, failing.len()).map { f => f.0.clone() }, "\n  ")}" }
         fail Failed { code: "red-baseline", why: "$name fails without any mutant, so mutastic can't tell a mutant it catches from one it would fail on anyway: $detail$more\nFix it, or leave it out of the run:\n  mutastic run --exclude-tests=\"$name\"${if asked.typed == "." { "" } else { " ${asked.typed}" }}", failing }
     }
-    Recorded { reaches: steady, left_out, bases, tests }
+    let varying = steady.filter { r => !r.steady }.map { r => r.name.clone() }
+    Recorded { reaches: steady, left_out, bases, tests, flaky, varying }
 }
 
 /// The tests that reach a mutant's code.
@@ -728,10 +810,10 @@ priv fn covering(found: Found, recorded: Recorded, index: u64) -> Vec<str> {
     out
 }
 
-priv fn say(asked: Asked, event: str) needs { std.sys.Stdio } { if asked.events { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } } }
+pub fn say(asked: Asked, event: str) needs { std.sys.Stdio } { if asked.events { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } } }
 pub fn since(from_ns: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - from_ns) / 1_000_000 }
 
-priv fn tell(asked: Asked, line: str) needs { std.sys.Stdio } { if asked.progress { std.sys.Stdio.eprintln("mutastic: $line") } }
+pub fn tell(asked: Asked, line: str) needs { std.sys.Stdio } { if asked.progress { std.sys.Stdio.eprintln("mutastic: $line") } }
 
 /// Finds the package's mutants, runs those asked for, and gives how each fared.
 pub fn run(asked: Asked) -> Run
@@ -846,14 +928,26 @@ pub fn run(asked: Asked) -> Run
     }
     say(asked, phase_started("mutants"))
     for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
+    let every = recorded.reaches.map { r => r.name.clone() }
+    let how = How { ceiling: asked.ceiling, confirm: asked.confirm, matrix: asked.matrix, watched: asked.past.watched.map { w => w.0.clone() }, varying: recorded.varying.clone(), every: every.clone() }
+    if recorded.varying.len() > 0 && todo.len() > 0 {
+        // Run one at a time, some may fail for what others left: their failures prove less.
+        how.suspects = tests_of(first, first.blood_with("BLOOD_JOBS=1", ["--json", "test"], 600, true)).filter { t => t.failed() && has(recorded.varying, t.name) }.map { t => t.name.clone() }
+        let n = how.suspects.len()
+        if n > 0 { tell(asked, "tests depend on order: ${if n == 1 { "1 fails" } else { "$n fail" }} when run one at a time in declaration order (${how.suspects[0]}${if n > 1 { " and ${n - 1} more" } else { "" }}), so a catch by one of them counts only if it fails alone with the mutant too") }
+    }
     let next = std.sync.Atomic.new(0u64)
-    let ran = std.tasks.par_map_dynamic(workers, 1) { s =>
+    let places: Vec<u64> = []
+    for i in 0..workers.len() { places.push(i) }
+    let ran = std.tasks.par_map_dynamic(places, 1) { w =>
+        let s = workers[w]
         let out: Vec<Result_> = []
         loop {
             let n = next.fetch_add(1, .Relaxed)
             if n >= todo.len() { break }
             if n > 0 && n % 100 == 0 { tell(asked, "$n of ${todo.len()} run") }
-            let r = run_one(s, found, todo[n].0, todo[n].1, times, How { ceiling: asked.ceiling, confirm: asked.confirm, matrix: asked.matrix })
+            let r = run_one(s, found, todo[n].0, todo[n].1, times, how)
+            r.worker = w
             r.inputs = inputs_of(found, r.mutant, r.covered_by, recorded.reaches)
             // One missed is said once a test has been looked for.
             if !(r.status is .Survived) { say(asked, mutant_finished(found, r, asked.typed)) }
@@ -863,6 +957,9 @@ pub fn run(asked: Asked) -> Run
     }
     for part in move ran { for r in move part { results.push(move r) } }
     results.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
+    done.trust.flaky = recorded.flaky.clone()
+    let clean = Slot { dir: "$work/copies/clean", at: p.at.clone(), store: "$work/stores/clean" }
+    trusted(Runs { workers: workers.clone(), found: found.clone(), times, how, clean, project: p.clone() }, asked.past, mut results, mut done.trust)
     done.results = move results
     done.found = move found
     done.tests = recorded.reaches.map { r => (r.name.clone(), r.path.clone()) }
@@ -891,4 +988,6 @@ pub fn Run.score(r: Run) -> u64 {
     if all == 0 { 1000 } else { (caught * 2000 + all) / (all * 2) }
 }
 /// Whether no test catches it: missed, or on code no test reaches.
+/// Whether any mutant is there to score.
+pub fn Run.scored(r: Run) -> bool { r.results.any { x => x.uncaught() || x.status.detected() } }
 pub fn Result_.uncaught(r: Result_) -> bool { r.status is .Survived | .NoCoverage }

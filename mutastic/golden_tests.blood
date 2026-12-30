@@ -403,7 +403,7 @@ const PERSON: str = "
      Tests  2 on blood 0.0.26 · 2 workers
    Reports  shop/mutation.json
   Left out  shop.tests.old: until it lands
-     Score  50.0%  [FAIL] Below the threshold of 80: 2 missed, 2 not covered.  · 66.7% where tests reach
+     Score  50.0%  [FAIL] Below the threshold of 80: 2 missed, 2 not covered.  · 66.7% where tests reach  · 1 test left out
 "
 test "person" { assert person_said() == PERSON }
 
@@ -495,7 +495,7 @@ const COLOURED: str = "
  ^[2m    Tests^[0m  2 on blood 0.0.26^[2m · ^[0m2 workers
  ^[2m  Reports^[0m  ^]8;;file:///work/shop/shop/mutation.json^\\shop/mutation.json^]8;;^\\
  ^[2m Left out^[0m  shop.tests.old: until it lands
- ^[2m    Score^[0m  ^[1;31m^[1m50.0%^[0m^[0m  ^[31m^[0m^[41;30;1mFAIL^[0m^[31m^[0m ^[1;31mBelow the threshold of 80: 2 survived, 2 no coverage.^[0m^[2m  · 66.7% where tests reach^[0m
+ ^[2m    Score^[0m  ^[1;31m^[1m50.0%^[0m^[0m  ^[31m^[0m^[41;30;1mFAIL^[0m^[31m^[0m ^[1;31mBelow the threshold of 80: 2 survived, 2 no coverage.^[0m^[2m  · 66.7% where tests reach^[0m^[2m  · 1 test left out^[0m
 "
 test "coloured" { assert coloured_said() == COLOURED }
 

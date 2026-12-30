@@ -105,7 +105,7 @@ layer Lucky: std.sys.Process {
 
 priv fn tried(covering: [str], how: mutastic.How) -> mutastic.Result_ {
     let r = mutastic.Result_ { mutant: 0, status: .RuntimeError }
-    provide { Lucky } { mutastic.against(mutastic.Slot { dir: "/c", at: "", store: "/s" }, mut r, covering.to_vec(), 2, how) }
+    provide { Lucky, std.sys.MemFs } { mutastic.against(mutastic.Slot { dir: "/c", at: "", store: "/s" }, mut r, covering.to_vec(), 2, how) }
     r
 }
 

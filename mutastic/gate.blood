@@ -353,6 +353,9 @@ priv fn check_task(line: Line, p: Project, task: Task, hooked: bool) -> Answer
 /// The mutants on the task's lines, once the tests pass.
 priv fn judged_task(line: Line, p: Project, task: Task, move went: Run, older: Vec<str>) -> Answer
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    if went.trust.failing().len() > 0 {
+        return held("mutastic gate: a test that caught mutants on the lines the task changed fails on its own, with no mutant in, so its catches don't count and the task isn't done.\n\n${tests_lines(went, true).trim_end()}")
+    }
     let proposed = ids_in(p, PROPOSALS)?
     let (missed, uncovered, waiting, unjudged): (Vec<str>, Vec<str>, Vec<str>, Vec<str>) = ([], [], [], [])
     let backlog: u64 = 0

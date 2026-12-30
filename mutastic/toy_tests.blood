@@ -10,7 +10,11 @@ namespace mutastic.toy
 // - `*` doesn't compile, nor `dbg` in a function named `quiet…`
 // - code that goes on too long runs out of time, and one below 0 traps
 // - a run that prints over 60 lines stops, with no test's result, and one over 200 says nothing
-// - a test whose name has `lonely` in it fails when it isn't run alone
+// - a test whose name has `lonely` in it fails when it isn't run alone, and one with `social` when it
+//   is; one with `crowded` fails beside others unless one with `tidy` is there
+// - one with `messy` leaves a file when it fails, and fails wherever there's one
+// - one with `fickle` fails the times that /toy/fickle names, counted over every run
+// Blood says of these that they reach the machine they run on, and of the others that they don't.
 //
 // A file /toy/NAME answers in place of the command NAME, whatever it's asked: `version`, `check`,
 // `test`, `getconf`. Git says what's in /git/ARGUMENTS, with `_` for `/`, and fails where there's
@@ -247,11 +251,21 @@ priv fn Machine.wrong(m: Machine) -> Vec<str> {
 }
 
 /// Runs a test, and gives how it stopped, why, and what it printed.
-priv fn Machine.ran(mut m: Machine, c: Case, alone: bool) -> (str, str, str) {
+priv fn Machine.ran(mut m: Machine, c: Case, beside: Vec<str>, dir: str) -> (str, str, str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let alone = beside.len() == 1
+    let fails = c.name.contains("lonely") && !alone || c.name.contains("social") && alone || c.name.contains("crowded") && !alone && !(beside.any { n => n.contains("tidy") })
+    if c.name.contains("messy") { fails = std.sys.Fs.exists("$dir/left.txt")? }
+    if c.name.contains("fickle") {
+        let nth = if std.sys.Fs.exists("/toy/runs")? { std.sys.Fs.read_text("/toy/runs")?.len() } else { 0 }
+        std.sys.Fs.make_dir_all("/toy")?
+        std.sys.Fs.write("/toy/runs", std.bytes.of_str("${if nth == 0 { "" } else { std.sys.Fs.read_text("/toy/runs")? }}."))?
+        if std.sys.Fs.exists("/toy/fickle")? { fails = std.sys.Fs.read_text("/toy/fickle")?.split(" ").contains("${nth + 1}") }
+    }
     m.at = c.at; m.steps = 0; m.said = ""; m.returned = .None
     let names: Map<str, Value> = Map.new()
     let went = try { let _ = m.block(mut names, true)?; ("Complete", "") } catch { Stop { kind, why } => (kind, why) }
-    if c.name.contains("lonely") && !alone { went = ("Failed", "blood failure: assert failed in shop:${c.name}") }
+    if c.name.contains("messy") && went.0 != "Complete" { std.sys.Fs.write("$dir/left.txt", std.bytes.of_str("left"))? }
+    if fails { went = ("Failed", "blood failure: assert failed in shop:${c.name}") }
     let said = m.said.clone()
     // What a test printed comes before how it failed.
     if went.0 == "Failed" { ("Failed", "$said${went.1}\n", "") } else { (went.0.clone(), went.1.clone(), said) }
@@ -259,8 +273,10 @@ priv fn Machine.ran(mut m: Machine, c: Case, alone: bool) -> (str, str, str) {
 
 priv fn quoted(text: str) -> str { std.json.encode(text) }
 
+priv fn varies(name: str) -> bool { ["lonely", "social", "crowded", "messy", "fickle"].to_vec().any { w => name.contains(w) } }
+
 /// `blood test`, on the tests `-k` names or on all.
-priv fn Machine.test_run(mut m: Machine, args: Vec<str>) -> str {
+priv fn Machine.test_run(mut m: Machine, args: Vec<str>, dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let named: Vec<str> = []
     for i in 1..args.len() { if args[i - 1] == "-k" { named.push(args[i].clone()) } }
     let cases = m.tests.filter { c => named.len() == 0 || named.contains(c.name) }
@@ -269,7 +285,7 @@ priv fn Machine.test_run(mut m: Machine, args: Vec<str>) -> str {
     let failed = false
     for c in cases {
         if failed && args.contains("--fail-fast") { went.push(("Skipped", "", "")); continue }
-        let one = m.ran(c, cases.len() == 1)
+        let one = m.ran(c, cases.map { x => x.name.clone() }, dir)?
         failed = failed || one.0 != "Complete"
         lines += one.2.lines().len()
         went.push(one)
@@ -284,7 +300,7 @@ priv fn Machine.test_run(mut m: Machine, args: Vec<str>) -> str {
     for i in 0..cases.len() {
         let (stop, why, said) = if args.contains("--show-output") && lines > 60 { ("Gap", "", "") } else { went[i].clone() }
         let seen = if args.contains("--list") { "null" } else { "{\"stop\":${quoted(stop)},\"detail\":${quoted(why)},\"stderr\":${quoted(said)}}" }
-        out.push("{\"name\":${quoted(cases[i].name)},\"path\":${quoted(cases[i].file)},\"refusal\":\"\",\"observation\":$seen}")
+        out.push("{\"name\":${quoted(cases[i].name)},\"path\":${quoted(cases[i].file)},\"refusal\":\"\",\"tier\":\"${if varies(cases[i].name) { "HostEffectful" } else { "Pure" }}\",\"observation\":$seen}")
     }
     "{\"choices\":[${std.text.join(out, ",")}],\"ok\":${!failed}}\n"
 }
@@ -317,7 +333,7 @@ priv fn answer(program: str, args: Vec<str>, dir: str) -> Option<str> needs { st
         let (code, tests) = mutastic.sources("$dir/$at")?
         for paths in [code, tests] { for path in paths { m.read("$at$path", std.sys.Fs.read_text("$dir/$at$path")?) } }
     }
-    if verb == "test" { return .Some(m.test_run(args)) }
+    if verb == "test" { return .Some(m.test_run(args, dir)?) }
     let wrong = m.wrong()
     .Some("{\"ok\":${wrong.len() == 0},\"diagnostics\":${std.json.encode(wrong)}}\n")
 }

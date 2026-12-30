@@ -9,5 +9,5 @@ mutastic: 3 tests pass; what they reach was recorded in N s
      Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
   Left out  pricing.tests.big orders get ten percent off: until the change lands
-     Score  100.0%  [PASS] Every mutant was caught.
+     Score  100.0%  [PASS] Every mutant was caught.  ▲ 9.1 vs last run (code changed)  · 1 test left out
 exit 0

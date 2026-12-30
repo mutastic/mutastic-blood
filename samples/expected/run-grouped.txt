@@ -17,5 +17,5 @@ mutastic: 3 tests pass; what they reach was recorded in N s
   Duration N
      Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
-     Score  90.9%  [PASS] 1 survived, above the threshold of 80.
+     Score  90.9%  [PASS] 1 survived, above the threshold of 80.  = vs last run (same code)
 exit 0
