@@ -1,0 +1,43 @@
+name: Bug report
+description: mutastic did something wrong, or something it shouldn't.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what it printed, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mutastic version
+      description: "`mutastic --version`, or the commit you built it from"
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: blood
+    attributes:
+      label: Blood version
+      description: "`blood --version`: Blood changes from release to release, so this matters most"
+      placeholder: "blood 0.0.26"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system
+      placeholder: "Ubuntu 26.04 on x86-64"
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The command and its output. `--format=agent` is the most compact to paste.
+      render: text
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: A package that shows it
+      description: A link to a small package, or the code and test, if you can share one.

@@ -7,9 +7,8 @@
 
 Find out whether your tests, or your agent's, actually check anything, in Blood. Written in Blood.
 
-> **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha and changes from
-> release to release. This edition is built and tested with Blood 0.0.26 on Linux alone. Nothing
-> is released yet: build it from here.
+> **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha, and nothing is
+> released yet: see [Status](#status).
 
 This is the Blood edition of [mutastic](https://mutastic.io), a mutation-testing tool. It makes
 small changes to your code, such as `>=` to `>`, and runs your tests against each one. A change no
@@ -19,8 +18,9 @@ and gives the command that proves the fix.
 
 ## What it looks like
 
-On `samples/pricing`, the editions' shared sample, whose tests reach every line:
+In `samples/pricing`, the editions' shared sample, whose tests reach every line:
 
+<!-- output: run-full -->
 ```text
  [✗ MISSED] no test checks discount() at total == 100
     ┌─ pricing.blood:13
@@ -44,26 +44,29 @@ On `samples/pricing`, the editions' shared sample, whose tests reach every line:
             }
             check today's value is the one you intend: the test pins what the code does now
 
-    done when  mutastic verify m70d30f81 samples/pricing passes
-    reproduce  mutastic run --only=m70d30f81 samples/pricing
-    or ignore  mutastic ignore m70d30f81 --reason="<why>" samples/pricing
+    done when  mutastic verify m70d30f81 . passes
+    reproduce  mutastic run --only=m70d30f81 .
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" .
 ```
 
 Add the suggested test, once you've checked today's value is the one you want, then prove it:
 
 ```sh
-mutastic verify m70d30f81 samples/pricing
+mutastic verify m70d30f81 .
 ```
 
-## Try it
+## Install
 
-You need `blood` 0.0.26 on your PATH and [just](https://just.systems). On Linux, `just blood` puts
-that release in `.tools`.
+Until there's a release, build it from here. You need `blood` 0.0.26 on your PATH and
+[just](https://just.systems). `just blood` puts that release in `.tools`, on Linux on x86-64 and macOS on
+Apple silicon.
 
 ```sh
 just build                          # dist/mutastic
 dist/mutastic run samples/pricing
 ```
+
+## Commands
 
 | Command | What it does |
 |---|---|
@@ -161,10 +164,24 @@ and Swift editions do:
 - **Progress:** pressing `t`, or `kill -USR1`, doesn't list what each worker runs. The live block
   on a terminal shows it already.
 
-## Commit messages
+## Status
 
-[Conventional Commits](https://www.conventionalcommits.org), with a subject of at most 42 characters
-and a body wrapped at 72 that says why. `just setup` turns on the hook that checks it.
+Version 0.1.0, not released. It's built and tested with Blood 0.0.26, on Linux on x86-64 and macOS on
+Apple silicon, and a later Blood may need a later mutastic. Its words, formats, ids and exit codes are the
+other editions', held to their shared contract. [CHANGELOG.md](CHANGELOG.md) will say what each release
+changes.
+
+The pages here are its docs for now: [operators](docs/operators.md), [skipped mutants](docs/arid.md) and
+[equivalent ones](docs/equivalence.md). Once it's released they'll be at
+[docs.mutastic.io/blood](https://docs.mutastic.io/blood/), which is where cards' links to an operator
+will lead: that address answers nothing yet.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how, and
+[ARCHITECTURE.md](ARCHITECTURE.md) how it's built. For a security problem, see
+[SECURITY.md](SECURITY.md) instead, which also says what mutastic runs and how it keeps a project's text
+from reading as instructions to an agent.
 
 ## Licence
 
