@@ -119,7 +119,7 @@ A rules file adds operators on calls, as data, in the format every edition reads
 ```yaml
 # rules/strings.yaml
 - id: acme/remove-trim
-  explanation: A trim is removed. A miss means no test's text has spaces around it.
+  explanation: A trim is removed. A miss means no test's text needs trimming.
   owners: str
   methods: trim, trim_start, trim_end
   rewrite: remove
