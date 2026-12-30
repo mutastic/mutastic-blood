@@ -63,6 +63,9 @@ pub struct Mutant {
 
 pub struct Parameter { pub name: str, pub ty: str }
 
+/// `Pricing.discount`: its path without its namespace.
+pub fn Function.short(f: Function) -> str { if f.path.starts_with("${f.ns}.") { f.path[f.ns.len() + 1..].clone() } else { f.path.clone() } }
+
 pub struct Function {
     /// `discount`, `pricing.Pricing.discount` and `pricing`.
     pub name: str

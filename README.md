@@ -21,9 +21,9 @@ and gives the command that proves the fix.
 
 In `samples/pricing`, the editions' shared sample, whose tests reach every line:
 
-<!-- output: run-full -->
+<!-- output: getting-started/run -->
 ```text
- [✗ MISSED] no test checks discount() at total == 100
+  ✗ MISSED  no test checks discount() at total == 100
     ┌─ pricing.blood:13
     │
  12 │ pub fn Pricing.discount(p: Pricing, total: u64) -> u64 {
@@ -33,7 +33,7 @@ In `samples/pricing`, the editions' shared sample, whose tests reach every line:
     │
     = mutant  - if total >= 100 {
               + if total > 100 {
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = note: every test calls discount() away from the boundary
             inputs seen: 40, 250 (none is 100)
             covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)
@@ -45,15 +45,15 @@ In `samples/pricing`, the editions' shared sample, whose tests reach every line:
             }
             check today's value is the one you intend: the test pins what the code does now
 
-    done when  mutastic verify m70d30f81 . passes
-    reproduce  mutastic run --only=m70d30f81 .
-    or ignore  mutastic ignore m70d30f81 --reason="<why>" .
+    done when  mutastic verify m70d30f81 samples/pricing passes
+    reproduce  mutastic run --only=m70d30f81 samples/pricing
+    or ignore  mutastic ignore m70d30f81 --reason="<why>" samples/pricing
 ```
 
 Add the suggested test, once you've checked today's value is the one you want, then prove it:
 
 ```sh
-mutastic verify m70d30f81 .
+mutastic verify m70d30f81 samples/pricing
 ```
 
 ## Install

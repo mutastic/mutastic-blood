@@ -16,7 +16,7 @@ Next: 1 of 1 line with missed mutants in pricing
     │
     = mutant  - if total >= 100 {
               + if total > 100 {
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary · https://docs.mutastic.io/blood/operators/conditions/#boundary
     = note: every test calls discount() away from the boundary
             inputs seen: 40, 250 (none is 100)
             covered by pricing.tests.big orders get ten percent off, pricing.tests.small orders pay full price (all 2 covering tests still pass)

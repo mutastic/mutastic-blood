@@ -2,14 +2,31 @@
   "binding": {
     "name": "Blood",
     "repository": "https://github.com/mutastic/mutastic-blood",
-    "contract": { "reads": "pin", "pins": "contract/pins" },
-    "selector": { "unit": "a Blood package, or a workspace member's directory", "difference": "N1" },
-    "buildTools": ["blood"],
-    "sources": { "languages": ["Blood"], "extensions": ["blood"] },
-    "testLibraries": ["Blood's own: `test \"…\"` blocks"],
+    "contract": {
+      "reads": "pin",
+      "pins": "contract/pins"
+    },
+    "selector": {
+      "unit": "a Blood package, or a workspace member's directory",
+      "difference": "N1"
+    },
+    "buildTools": [
+      "blood"
+    ],
+    "sources": {
+      "languages": [
+        "Blood"
+      ],
+      "extensions": [
+        "blood"
+      ]
+    },
+    "testLibraries": [
+      "Blood's own: `test \"…\"` blocks"
+    ],
     "fixture": "samples/pricing",
     "subdir": ".blood",
-    "captures": "samples/expected",
+    "captures": "docs/output",
     "masks": {
       "toolchain": "blood [\\d.]+",
       "work": ".blood/mutastic",
@@ -18,39 +35,70 @@
       "tests": "\\w+_tests\\.blood",
       "failed": "failed",
       "function": "function",
-      "code": ["test \"", "assert ", "fn ", "pub ", "let ", "namespace "]
+      "code": [
+        "test \"",
+        "assert ",
+        "fn ",
+        "pub ",
+        "let ",
+        "namespace "
+      ]
     },
-    "errorNames": { "no-build-tool": "no-build-tool", "build-root": "build-root" },
+    "errorNames": {
+      "no-build-tool": "no-build-tool",
+      "build-root": "build-root"
+    },
     "arid": {
       "mutastic:debug-representations": {
-        "reasons": ["arid: `Hash.hash` may give any value consistent with `Eq`"],
+        "reasons": [
+          "arid: `Hash.hash` may give any value consistent with `Eq`"
+        ],
         "example": "impl std.Hash for Order { fn hash(v: Order) -> u64 { v.id * 31 } }"
       },
       "mutastic:output": {
-        "reasons": ["arid: only writes output", "arid: only feeds a log line", "arid: only decides whether output is written", "arid: only calls <call> (<reason>)", "arid: only calls a function that only writes output", "arid: only feeds a function that only writes output"],
+        "reasons": [
+          "arid: only writes output",
+          "arid: only feeds a log line",
+          "arid: only decides whether output is written",
+          "arid: only calls <call> (<reason>)",
+          "arid: only calls a function that only writes output",
+          "arid: only feeds a function that only writes output"
+        ],
         "example": "std.Log.info(\"saved $id\")"
       },
       "mutastic:messages": {
-        "reasons": ["arid: only an error's message"],
+        "reasons": [
+          "arid: only an error's message"
+        ],
         "example": "if id == 0 { fail Refused { why: \"no such order\" } }"
       },
       "mutastic:capacity": {
-        "reasons": ["arid: only sizes a collection's first allocation"],
+        "reasons": [
+          "arid: only sizes a collection's first allocation"
+        ],
         "example": "let names = Vec.with_capacity<str>(id * 2)"
       },
       "mutastic:wait-times": {
-        "reasons": ["arid: only sets how long to wait"],
+        "reasons": [
+          "arid: only sets how long to wait"
+        ],
         "example": "std.sys.Clock.sleep(std.time.Duration.from_millis(id * 100))"
       },
       "mutastic:waits": {
-        "reasons": ["arid: only waits"],
+        "reasons": [
+          "arid: only waits"
+        ],
         "example": "std.sys.Clock.sleep(pause)"
       }
     },
     "twins": [
       "The same code: a returned comparison, `n > 0` as a function's last expression, made `true` or `false` by mutastic/return-value and by mutastic/remove-conditional."
     ],
-    "ids": { "file": "pricing.blood", "from": "total >= 100", "to": "total\n        >= /* the threshold */ 100" },
+    "ids": {
+      "file": "pricing.blood",
+      "from": "total >= 100",
+      "to": "total\n        >= /* the threshold */ 100"
+    },
     "says": {
       "N1": "DIR itself, a Blood package or a workspace member's directory",
       "N8": "none: blood has no plugins",
@@ -94,22 +142,78 @@
       "site": "https://docs.mutastic.io/blood/",
       "pages": "docs",
       "deviations": {
-        "D6": { "kind": "engine", "does": "publishes no library: the `mutastic` command is its whole interface, so it has no API to document" },
-        "D7": { "kind": "engine", "does": "publishes no library, so it has no API reference" }
+        "D6": {
+          "kind": "engine",
+          "does": "publishes no library: the `mutastic` command is its whole interface, so it has no API to document"
+        },
+        "D7": {
+          "kind": "engine",
+          "does": "publishes no library, so it has no API reference"
+        }
       }
     }
   },
   "differences": {
-    "N31": { "kind": "engine", "does": "`copy-build-failed`" },
-    "G38": { "kind": "engine" },
-    "N36": { "kind": "engine", "does": "doesn't check `owners`, and refuses `descriptors` and `since`" },
-    "C7": { "kind": "engine", "does": "names bigdecimal, library, mutastic, optional and stream" },
-    "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" }
+    "N31": {
+      "kind": "engine",
+      "does": "`copy-build-failed`"
+    },
+    "G38": {
+      "kind": "engine"
+    },
+    "N36": {
+      "kind": "engine",
+      "does": "doesn't check `owners`, and refuses `descriptors` and `since`"
+    },
+    "C7": {
+      "kind": "engine",
+      "does": "names bigdecimal, library, mutastic, optional and stream"
+    },
+    "C8": {
+      "kind": "engine",
+      "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does"
+    },
+    "S15": {
+      "kind": "engine"
+    }
   },
   "new": [
-    {"id": "C9", "editions": {"blood": {"kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)"}}, "surface": "run", "summary": "Which tests are checked for flakiness and order", "reason": "Blood's effects say what a test can reach, so its compiler knows which tests always give one answer."},
-    {"id": "C10", "editions": {"blood": {"kind": "engine", "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens"}}, "surface": "command line", "summary": "`gate check` waits for no count of the task's tests", "reason": "A Rust test's name is known only once it's built. Blood's parser reads each `test` block's from the source."},
-    {"id": "C11", "editions": {"blood": {"kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it"}}, "surface": "human output", "summary": "`t` and SIGUSR1 list what each worker runs", "reason": "Left out for now: the live block names what each worker is on, and a log has a line at least every 30 seconds."},
+    {
+      "id": "C9",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)"
+        }
+      },
+      "surface": "run",
+      "summary": "Which tests are checked for flakiness and order",
+      "reason": "Blood's effects say what a test can reach, so its compiler knows which tests always give one answer."
+    },
+    {
+      "id": "C10",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens"
+        }
+      },
+      "surface": "command line",
+      "summary": "`gate check` waits for no count of the task's tests",
+      "reason": "A Rust test's name is known only once it's built. Blood's parser reads each `test` block's from the source."
+    },
+    {
+      "id": "C11",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it"
+        }
+      },
+      "surface": "human output",
+      "summary": "`t` and SIGUSR1 list what each worker runs",
+      "reason": "Left out for now: the live block names what each worker is on, and a log has a line at least every 30 seconds."
+    },
     {
       "id": "C12",
       "editions": {
@@ -157,6 +261,65 @@
       "surface": "errors",
       "summary": "What a fault in mutastic itself ends with",
       "reason": "A Blood program can't catch a trap."
+    },
+    {
+      "id": "C16",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "names a test by its namespace and its own words, as `blood test` does: `pricing.tests.big orders get ten percent off`; and says which file a test to add goes in"
+        }
+      },
+      "surface": "human output",
+      "summary": "How a test is named",
+      "reason": "A Blood test's name is a string, with spaces in it, and `blood test -k`, `--exclude-tests`, the report and the events take the same one. Tests are in files, not classes.",
+      "items": [
+        "capture:quickstart-run",
+        "capture:quickstart-verify",
+        "capture:format-agent",
+        "capture:test-first-run",
+        "capture:test-first-red",
+        "capture:test-first-verify",
+        "capture:test-first-agent-run",
+        "capture:test-first-refactor-red-100",
+        "capture:test-first-refactor-red-250",
+        "capture:test-first-refactor-run-100",
+        "capture:test-first-refactor-run-250",
+        "capture:test-first-refactor-verify-100",
+        "capture:test-first-refactor-verify-250"
+      ]
+    },
+    {
+      "id": "C17",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "says how to run a failing test alone with `blood test`, in the package's directory, and names no log"
+        }
+      },
+      "surface": "errors",
+      "summary": "What a red baseline says of running the test alone",
+      "reason": "`blood test` prints what a test failed on, which the message already has, and takes no directory.",
+      "items": [
+        "capture:test-first-red",
+        "capture:test-first-refactor-red-100",
+        "capture:test-first-refactor-red-250"
+      ]
+    },
+    {
+      "id": "C18",
+      "editions": {
+        "blood": {
+          "kind": "engine",
+          "does": "looks for the test of each missed mutant within the `mutants` phase, so it has no `checking` phase in the events; Duration still times it apart"
+        }
+      },
+      "surface": "events",
+      "summary": "The `checking` phase",
+      "reason": "A missed mutant's event has its test in it, and comes before the `mutants` phase ends. The Blood edition has nothing left to check after that.",
+      "items": [
+        "capture:format-jsonl"
+      ]
     }
   ]
 }

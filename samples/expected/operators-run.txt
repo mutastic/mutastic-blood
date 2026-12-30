@@ -380,9 +380,10 @@ $ mutastic run --progress=none --operators=all --no-suggestions --threshold=0 --
  hint: mutastic next --operators=all .   (the 330 missed mutants one at a time, the one most worth a test first)
 
      Files  0 clean | 1 with misses
-   Mutants  ✓ 23 caught · ✗ 330 missed · 24 not covered · 33 skipped (30 twin, 2 don't compile, 1 arid) (410)
-  Worst at  operators.mixed() 33 ✗ · operators.first_or() 26 ✗ · operators.postage() 17 ✗
+   Mutants  ✓ 23 caught · ✗ 330 missed · ○ 24 not covered · 33 skipped (30 twin, 2 don't compile, 1 arid) (410)
+  Worst at  mixed() 33 ✗ · first_or() 26 ✗ · postage() 17 ✗
  Test runs  353 (353 without coverage selection)
+  Start at N
   Duration N
      Tests  1 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html

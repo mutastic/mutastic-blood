@@ -9,6 +9,7 @@ ran       5 mutants in N s · ✓ 5 caught · ✗ 0 missed · ○ 0 not covered 
      Files  1 clean
    Mutants  ✓ 5 caught · 6 skipped (6 ignored) (11)
  Test runs  5 (15 without coverage selection)
+  Start at N
   Duration N
      Tests  3 on blood N · N workers
    Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html

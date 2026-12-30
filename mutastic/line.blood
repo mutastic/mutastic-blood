@@ -228,14 +228,13 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
         if takes is .Nothing && equals is .Some(_) { fail Failed { code: "option-value", why: "$name takes no value: ${command.synopsis}" } }
         if takes is .Value && equals is .None && i < end { value = args[i].clone(); i += 1 }
         if takes is .Value && value == "" { fail Failed { code: "option-value", why: if name == "--reason" { reason_needed(args) } else if needs(name).starts_with("one of ") { "$name needs a value, ${needs(name)}." } else { "$name needs a value: ${needs(name)}" } } }
-        let of = choices_of(name)
-        if of.len() > 0 && !of.contains(value) { fail Failed { code: "option-value", why: not_one_of(name, value, of) } }
+        let of = if name == "--format" { FORMATS.to_vec() } else { choices_of(name) }
+        if of.len() > 0 && !of.contains(value) { fail Failed { code: "option-value", why: not_one_of(name, value, of, args) } }
         line.options.push((name, value))
     }
     if command.ids {
         let ids: u64 = 0
-        while ids < words.len() && is_id(words[ids]) && (named == "verify" || ids == 0) { ids += 1 }
-        line.ids = words.slice(0, ids)
+        while ids < words.len() && are_ids(words[ids], named == "verify") && (named == "verify" || ids == 0) { for id in words[ids].split(",") { line.ids.push(id.clone()) }; ids += 1 }
         words = words.slice(ids, words.len())
         if line.ids.len() == 0 && !line.has("--prune") {
             let said = if words.len() == 0 { "" } else if words[0] == "." || words[0].contains("/") { "${words[0]} is a directory, not a mutant id. " } else { "${words[0]} isn't a mutant id. " }
@@ -247,6 +246,9 @@ pub fn read_line(args: [str]) -> Line fails { Failed } {
     if words.len() == 1 { line.dir = words[0].clone() }
     line
 }
+
+/// Whether a word is a mutant's id, or for `verify` several split by commas, as `--only` takes them.
+priv fn are_ids(word: str, several: bool) -> bool { if several { !(word.split(",").any { w => !is_id(w) }) } else { is_id(word) } }
 
 priv fn reason_needed(args: [str]) -> str {
     let kept: Vec<str> = []
@@ -287,8 +289,8 @@ pub fn choices_of(name: str) -> Vec<str> {
 }
 
 /// What's said of a value an option doesn't take: the one it's close to, or all it takes.
-pub fn not_one_of(name: str, value: str, of: Vec<str>) -> str {
-    match closest(value, of) { .Some(x) => "$name has no value $value. There's one called $x.", .None => "$name takes ${either(of)}, not $value" }
+pub fn not_one_of(name: str, value: str, of: Vec<str>, args: [str]) -> str {
+    match closest(value, of) { .Some(x) => "$name has no value $value. There's one called $x.${if args.len() == 0 { "" } else { "\n${corrected(args.to_vec().map { a => if a == "$name=$value" { "$name=$x" } else { a.clone() } }, value, x)}" }}", .None => "$name takes ${either(of)}, not $value" }
 }
 
 /// An option's whole number, between two others.

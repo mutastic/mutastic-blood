@@ -1,2 +1,2 @@
 mutastic: no mutant on pricing.blood:1; there are on 13, 14, 16, 21 and 22. To see them:
-  mutastic mutants --at=pricing.blood:13-22 .
+  mutastic mutants --at=pricing.blood:13-22 samples/pricing
