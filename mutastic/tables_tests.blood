@@ -117,6 +117,7 @@ priv fn asides_said() -> str {
     let out = ""
     for k in [("bt1_1_a_2", ""), ("bt1_1_a_0_100_7", "bt1_1_a_0_21"), ("", ""), ("bt1_1_b_0", ""), ("bt1_3_a_b_4_5_6", "")] { for name in ["a", "a_b"] { out.push("$name failed at ${k.0} then ${k.1}: ${mutation.input_of(name, k.1, k.0)}\n") } }
     out.push("${mutation.input_of("a", "bt1_1_a_0_${std.text.join(Vec.filled<str>(200, "9"), "_")}", "")}\n")
+    for zeros in ["z8", "21_z2_7", "7_z3", "0_7", "z1000000"] { out.push("$zeros is ${mutation.input_of("a", "bt1_1_a_0_$zeros", "")}\n") }
     for t in [(245_000u64, 15_400u64), (10_000, 5_000), (10_000, 5_001), (50_000, 45_000), (50_001, 45_001), (3, 9)] { out.push("${t.0} ms by the wall, ${t.1} awake: slept ${mutation.slept(t.0, t.1)}\n") }
     let code = "namespace shop\n\nconst A: u64 = 6 * 7\nconst B: bool = 1 < 2 && 3 < 4\nconst C: u64 = 1 + 2 + 3\nconst D: u64 = 9\nconst E: u64 = 2 - 1\nconst F: u64 = 2 / 1\nconst G: u64 = 5 % 2\npub struct Order { fee: u64 = add(2 * 3), kind: u64 = 1 }\nfn quiet() -> u64 { provide { std.sys.Fs.Unsafe } { 3 * 4 } }\n"
     for text in [code, "namespace shop\n\nconst A: u64 = 6 * 7\n", "namespace shop\n"] {
@@ -908,6 +909,11 @@ a_b failed at bt1_1_b_0 then :
 a failed at bt1_3_a_b_4_5_6 then : 
 a_b failed at bt1_3_a_b_4_5_6 then : seed = 4, draws = 5, 6
 seed = 0, draws = 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, …
+z8 is seed = 0, draws = 0, 0, 0, 0, 0, 0, 0, 0
+21_z2_7 is seed = 0, draws = 21, 0, 0, 7
+7_z3 is seed = 0, draws = 7, 0, 0, 0
+0_7 is seed = 0, draws = 0, 7
+z1000000 is seed = 0, draws = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, …
 245000 ms by the wall, 15400 awake: slept 229600
 10000 ms by the wall, 5000 awake: slept 5000
 10000 ms by the wall, 5001 awake: slept 0

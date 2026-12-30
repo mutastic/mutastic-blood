@@ -149,14 +149,23 @@ pub fn tests_of(slot: Slot, said: Said) -> Vec<TestSaid> {
 
 /// The input a property failed on, as small as Blood made it: `seed = 2`, or `seed = 0, draws = 21, 3`
 /// for one that draws from a tape. Blood names it by a key, `bt1_16_shop.tests.sums_0_21_3`: the
-/// name's length, the name, the seed and each draw.
+/// name's length, the name, the seed and each draw, two or more zeros in a row as `z` and how many.
 pub fn input_of(name: str, reduced: str, original: str) -> str {
     let key = if reduced == "" { original } else { reduced }
     let lead = "bt1_${name.len()}_${name}_"
     if !key.starts_with(lead) { return "" }
     let parts = key[lead.len()..].clone().split("_")
     let out = "seed = ${parts[0]}"
-    if parts.len() > 1 { out.push(", draws = ${std.text.join(parts.slice(1, parts.len()), ", ")}") }
+    for i in 1..parts.len() {
+        let zeros: Option<u64> = if parts[i].starts_with("z") { try std.num.parse_u64(parts[i][1..]) } else { .None }
+        let lead = if i == 1 { ", draws = " } else { ", " }
+        // A run can be of a million: no more of one than is shown.
+        match zeros {
+            .Some(n) => { out.push("${lead}0"); for _ in 1..std.num.min(n, 300) { out.push(", 0") } }
+            .None => out.push("$lead${parts[i]}")
+        }
+        if out.len() > 300 { break }
+    }
     if out.len() > 300 { "${out[..300]}…" } else { out }
 }
 
