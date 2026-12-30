@@ -14,6 +14,7 @@ namespace mutastic.toy
 //   is; one with `crowded` fails beside others unless one with `tidy` is there
 // - one with `messy` leaves a file when it fails, and fails wherever there's one
 // - one with `fickle` fails the times that /toy/fickle names, counted over every run
+// - /toy/processes has a dot for each time tests were run
 // Blood says of these that they reach the machine they run on, and of the others that they don't.
 //
 // A file /toy/NAME answers in place of the command NAME, whatever it's asked: `version`, `check`,
@@ -280,6 +281,10 @@ priv fn Machine.test_run(mut m: Machine, args: Vec<str>, dir: str) -> str needs 
     let named: Vec<str> = []
     for i in 1..args.len() { if args[i - 1] == "-k" { named.push(args[i].clone()) } }
     let cases = m.tests.filter { c => named.len() == 0 || named.contains(c.name) }
+    if !args.contains("--list") {
+        std.sys.Fs.make_dir_all("/toy")?
+        std.sys.Fs.write("/toy/processes", std.bytes.of_str("${if std.sys.Fs.exists("/toy/processes")? { std.sys.Fs.read_text("/toy/processes")? } else { "" }}."))?
+    }
     let went: Vec<(str, str, str)> = []
     let lines: u64 = 0
     let failed = false
@@ -300,7 +305,7 @@ priv fn Machine.test_run(mut m: Machine, args: Vec<str>, dir: str) -> str needs 
     for i in 0..cases.len() {
         let (stop, why, said) = if args.contains("--show-output") && lines > 60 { ("Gap", "", "") } else { went[i].clone() }
         let seen = if args.contains("--list") { "null" } else { "{\"stop\":${quoted(stop)},\"detail\":${quoted(why)},\"stderr\":${quoted(said)}}" }
-        out.push("{\"name\":${quoted(cases[i].name)},\"path\":${quoted(cases[i].file)},\"refusal\":\"\",\"tier\":\"${if varies(cases[i].name) { "HostEffectful" } else { "Pure" }}\",\"observation\":$seen}")
+        out.push("{\"name\":${quoted(cases[i].name)},\"path\":${quoted(cases[i].file)},\"refusal\":\"\",\"tier\":\"${if varies(cases[i].name) || args.contains("--show-output") { "HostEffectful" } else { "Pure" }}\",\"observation\":$seen}")
     }
     "{\"choices\":[${std.text.join(out, ",")}],\"ok\":${!failed}}\n"
 }
