@@ -28,6 +28,3 @@ The sections, in the order a release lists them, are the other editions':
 | `changes`           | Changes           | something that works differently                               |
 | `fixes`             | Fixes             | something that was wrong                                       |
 | `internal`          | Internal          | what only someone working on mutastic sees                     |
-
-Until the first release, one entry says what the edition is, `additions/first-release.md`: add to it
-rather than writing a fix for something no one has.

@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Nothing is released yet. Until something is, fixes land on `main`. After that they ship as a patch
-release of the latest minor version, as in every edition.
+Fixes land on `main` and ship as a patch release of the latest minor version, as in every edition.
 
 ## Reporting a vulnerability
 
