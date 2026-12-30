@@ -1,0 +1,31 @@
+# The build on macOS, on Apple silicon. A Mac's minutes cost ten of Linux's, so it runs when asked,
+# and on a pull request that changes how it's set up; CI runs the same on Linux on every change.
+name: macOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - scripts/get-blood.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      BLOOD_TOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
+        with:
+          tool: just@1.59.0
+      - run: sh scripts/get-blood.sh && echo "$PWD/.tools" >> "$GITHUB_PATH"
+      - run: just check

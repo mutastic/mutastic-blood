@@ -298,6 +298,7 @@ priv fn gate_check(line: Line, p: Project, hooked: bool, tries: u64) -> u8
             answer.text.push("\n\nThe task changed what tests that were there when it started expect, in the files below: check that's what you asked for\n\n${fenced("${std.text.join(changed, "\n")}\n", fence_of())}")
         }
     }
+    answer.text = safe(answer.text)
     std.sys.Stdio.write_out("${if hooked { hook_answer(answer) } else { answer.text.trim_end().clone() }}\n")?
     if hooked || answer.passes { 0 } else { 1 }
 }
