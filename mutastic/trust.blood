@@ -92,13 +92,14 @@ priv fn again(runs: Runs, mut results: Vec<Result_>, mut first: Vec<Result_>, na
     let next = std.sync.Atomic.new(0u64)
     let old = results.clone()
     let ran = std.tasks.par_map_dynamic(runs.workers, 1) { s =>
+        let clean = Clean {}
         let out: Vec<(u64, Result_)> = []
         loop {
             let n = next.fetch_add(1, .Relaxed)
             if n >= which.len() { break }
             let was = old[which[n]]
             let tests = was.covered_by.filter { t => !has(left_out, t) }
-            let r = if tests.len() == 0 { Result_ { mutant: was.mutant, status: .NoCoverage, reason: "no test reaches this line" } } else { run_one(s, runs.found, was.mutant, tests, runs.times, runs.how) }
+            let r = if tests.len() == 0 { Result_ { mutant: was.mutant, status: .NoCoverage, reason: "no test reaches this line" } } else { run_one(s, runs.found, was.mutant, tests, runs.times, runs.how, mut clean) }
             r.inputs = was.inputs.clone()
             r.flaky_by = was.flaky_by.clone()
             r.false_by = was.false_by.clone()

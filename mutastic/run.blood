@@ -471,6 +471,8 @@ pub struct How {
     /// those of them that fail when run one at a time.
     pub varying: Vec<str> = []
     pub suspects: Vec<str> = []
+    /// Whether the coverage pass found a test that failed, then passed.
+    pub any_flaky: bool = false
     /// Every test the run kept, in its order.
     pub every: Vec<str> = []
     /// The file with the mutant in, for a run without it.
@@ -506,7 +508,7 @@ pub fn repeats(slot: Slot, test_name: str, each: u64, ceiling: Option<u64>) -> b
 }
 
 /// The tests' run with a mutant in.
-pub fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: Map<str, u64>, how: How) -> Result_ needs { std.sys.Fs, std.sys.Process } {
+pub fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: Map<str, u64>, how: How, mut clean: Clean) -> Result_ needs { std.sys.Fs, std.sys.Process } {
     let r = Result_ { mutant: index, status: .RuntimeError, covered_by: covering.clone() }
     let file = found.file_of(index)
     let edits = edits_for(found, [index], found.function_of(index).file)
@@ -514,7 +516,7 @@ pub fn run_one(slot: Slot, found: Found, index: u64, covering: Vec<str>, times: 
     let wrote = try { slot.write(file.path, mutated)?; true } catch { std.sys.IoError { .. } => false }
     let with = how.clone()
     with.swap = .Some(Swap { path: file.path.clone(), plain: file.text.clone(), mutated })
-    if wrote { against(slot, mut r, covering, each_may_take(covering, times), with) }
+    if wrote { against(slot, mut r, covering, each_may_take(covering, times), with, mut clean) }
     let back = try { slot.write(file.path, file.text)?; true } catch { std.sys.IoError { .. } => false }
     if !wrote || !back { r.status = .RuntimeError; r.killed_by = ""; r.killed_input = ""; r.reason = "couldn't write the copy" }
     r
@@ -534,7 +536,7 @@ pub fn failure_said(why: str) -> str {
 
 /// Runs the tests until one catches the mutant whose edit is in the copy, or none is left. A catch
 /// that doesn't repeat, where it's to be confirmed, leaves its test out, and the rest decide.
-pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: How) needs { std.sys.Fs, std.sys.Process } {
+pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: How, mut clean: Clean) needs { std.sys.Fs, std.sys.Process } {
     let left = covering.clone()
     loop {
         let said = try_tests(slot, left, each, how.ceiling, how.matrix, r.unconfirmed != "")
@@ -552,7 +554,7 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
         for t in caught {
             // One that fails whatever the mutant does, beside the other tests, proves nothing of it.
             if how.suspects.contains(t.name) && !repeats(slot, t.name, each, how.ceiling) { dropped.push(t.name.clone()); continue }
-            if how.varying.contains(t.name) && !owes(slot, mut r, said, t.name, each, how) { dropped.push(t.name.clone()); continue }
+            if how.varying.contains(t.name) && !owes(slot, mut r, said, t.name, each, how, mut clean) { dropped.push(t.name.clone()); continue }
             let again: u64 = if how.watched.contains(t.name) { CONFIRMATIONS } else if how.confirm { 1 } else { 0 }
             for _ in 0..again {
                 if !repeats(slot, t.name, each, how.ceiling) { doubted.push(t.name.clone()); break }
@@ -583,30 +585,53 @@ pub fn against(slot: Slot, mut r: Result_, covering: Vec<str>, each: u64, how: H
     }
 }
 
-/// The tests of `names` that fail with no mutant in the copy, run in one process.
-priv fn failing_without(slot: Slot, swap: Swap, names: Vec<str>, each: u64, how: How) -> Vec<str> needs { std.sys.Fs, std.sys.Process } {
-    if try { slot.write(swap.path, swap.plain)?; false } catch { std.sys.IoError { .. } => true } { return [] }
-    let said = try_tests(slot, names, each, how.ceiling, true, true)
-    // A copy that can't be put back fails every test after, and is named by the next write.
-    let _ = try { slot.write(swap.path, swap.mutated)?; true } catch { std.sys.IoError { .. } => false }
-    tests_of(slot, said).filter { t => t.failed() }.map { t => t.name.clone() }
+/// The most times the same tests run with no mutant in, until the one asked of fails there, in a run
+/// whose order can change a result: one with a test that fails when run one at a time, or a likely
+/// flaky one. Any other runs them once.
+const CLEAN_RUNS: u64 = 3
+
+/// What tests did with no mutant in, by which they were: how many times they ran, and those that
+/// failed in any. So however many mutants ask of the same tests, they run no more.
+pub struct Clean { runs: Map<str, (u64, Vec<str>)> = Map.new() }
+
+/// Whether `asked` fails among `names`, run in one process with no mutant in the copy.
+priv fn fails_there(slot: Slot, swap: Swap, names: Vec<str>, asked: str, each: u64, how: How, mut clean: Clean) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let key = std.text.join(names, "\n")
+    let (ran, failed) = clean.runs.lookup(key) ?? (0, [])
+    let most: u64 = if how.suspects.len() + how.watched.len() > 0 || how.any_flaky { CLEAN_RUNS } else { 1 }
+    if ran < most && !has(failed, asked) {
+        if try { slot.write(swap.path, swap.plain)?; false } catch { std.sys.IoError { .. } => true } { return false }
+        while ran < most && !has(failed, asked) {
+            for t in tests_of(slot, try_tests(slot, names, each, how.ceiling, true, true)) { if t.failed() && !has(failed, t.name) { failed.push(t.name.clone()) } }
+            ran += 1
+        }
+        // A copy that can't be put back fails every test after, and is named by the next write.
+        let _ = try { slot.write(swap.path, swap.mutated)?; true } catch { std.sys.IoError { .. } => false }
+    }
+    let fails = has(failed, asked)
+    clean.runs.insert(key, (ran, failed))
+    fails
 }
 
 /// Whether a test's failure is the mutant's doing: the same tests, up to it, pass without the
 /// mutant, or every test does, with it failing among them all with the mutant in. One that fails
 /// without the mutant on its own too is left for the guard, after the mutants.
-priv fn owes(slot: Slot, mut r: Result_, said: Said, name: str, each: u64, how: How) -> bool needs { std.sys.Fs, std.sys.Process } {
+priv fn owes(slot: Slot, mut r: Result_, said: Said, name: str, each: u64, how: How, mut clean: Clean) -> bool needs { std.sys.Fs, std.sys.Process } {
     let .Some(swap) = how.swap else { return true }
     let before: Vec<str> = []
     for t in tests_of(slot, said) { if t.name == name { break }; if t.ran() { before.push(t.name.clone()) } }
     let selection = before.clone()
     selection.push(name.clone())
-    if !failing_without(slot, swap, selection, each, how).contains(name) { return true }
-    if failing_without(slot, swap, [name.clone()], each, how).contains(name) { return true }
-    // It failed, then passed, run alone both times: nothing beside it made it.
-    if before.len() == 0 { r.unconfirmed = name.clone(); return false }
+    if !fails_there(slot, swap, selection, name, each, how, mut clean) { return true }
+    if before.len() == 0 {
+        // Run again on its own: if it passes now, nothing but itself made it fail.
+        if fails_there(slot, swap, selection, name, each, how, mut Clean {}) { return true }
+        r.unconfirmed = name.clone()
+        return false
+    }
+    if fails_there(slot, swap, [name.clone()], name, each, how, mut clean) { return true }
     r.beside.push((name.clone(), before))
-    if failing_without(slot, swap, how.every, each, how).contains(name) { return false }
+    if fails_there(slot, swap, how.every, name, each, how, mut clean) { return false }
     tests_of(slot, try_tests(slot, how.every, each, how.ceiling, true, true)).any { t => t.name == name && t.failed() }
 }
 
@@ -1018,10 +1043,14 @@ pub fn run(asked: Asked) -> Run
     say(asked, phase_started("mutants"))
     for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
     let every = recorded.reaches.map { r => r.name.clone() }
-    let how = How { ceiling: asked.ceiling, confirm: asked.confirm, matrix: asked.matrix, watched: asked.past.watched.map { w => w.0.clone() }, varying: recorded.varying.clone(), every: every.clone() }
+    let how = How { ceiling: asked.ceiling, confirm: asked.confirm, matrix: asked.matrix, watched: asked.past.watched.map { w => w.0.clone() }, varying: recorded.varying.clone(), any_flaky: recorded.flaky.len() > 0, every: every.clone() }
     if recorded.varying.len() > 0 && todo.len() > 0 {
+        // What the recording added reaches outside every test, so only a copy without it says which
+        // of them do.
+        let plain = tests_of(first, first.blood_with("BLOOD_JOBS=1", ["--json", "test"], 600, true))
+        how.varying = recorded.varying.filter { v => !(plain.any { t => t.name == v && t.steady() }) }
         // Run one at a time, some may fail for what others left: their failures prove less.
-        how.suspects = tests_of(first, first.blood_with("BLOOD_JOBS=1", ["--json", "test"], 600, true)).filter { t => t.failed() && has(recorded.varying, t.name) }.map { t => t.name.clone() }
+        how.suspects = plain.filter { t => t.failed() && has(how.varying, t.name) }.map { t => t.name.clone() }
         let n = how.suspects.len()
         if n > 0 { Progress.said("${word("note")}tests depend on order: ${if n == 1 { "1 fails" } else { "$n fail" }} when run one at a time in declaration order (${how.suspects[0]}${if n > 1 { " and ${n - 1} more" } else { "" }}), so a catch by one of them counts only if it fails alone with the mutant too") }
     }
@@ -1046,13 +1075,14 @@ pub fn run(asked: Asked) -> Run
     for i in 0..workers.len() { places.push(i) }
     let ran = std.tasks.par_map_dynamic(places, 1) { w =>
         let s = workers[w]
+        let clean = Clean {}
         let out: Vec<Result_> = []
         loop {
             let n = next.fetch_add(1, .Relaxed)
             if n >= todo.len() { break }
             let what = running_of(found, todo[n].0, todo[n].1, times)
             Progress.starts(w, what)
-            let r = run_one(s, found, todo[n].0, todo[n].1, times, how)
+            let r = run_one(s, found, todo[n].0, todo[n].1, times, how, mut clean)
             r.worker = w
             r.inputs = inputs_of(found, r.mutant, r.covered_by, recorded.reaches)
             Progress.ends(.Some(w), what, r.status, r.took_ms)

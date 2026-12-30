@@ -124,6 +124,10 @@ priv fn unsteady_said() -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock 
     let out = ""
     let two = "namespace shop\n\npub fn price(n: u64) -> u64 { n + 1 }\n\npub fn gift(n: u64) -> bool { n == 0 }\n"
     let gift = "test \"gift\" { assert shop.gift(0) }\n"
+    // Tests that always give one answer: each mutant's run once, and nothing again without it.
+    shop("/shop", two, "namespace shop.tests\n\ntest \"price\" { assert shop.price(3) == 4 }\n$gift")?
+    out.push("${ran("run --no-suggestions --workers=1 --format=concise /shop")?}blood ran tests ${read("/toy/processes")?.len()} times\n")
+    std.sys.Fs.remove_tree("/shop")?
     for t in [
         "test \"social\" { assert shop.price(3) == 4 }\n",
         "test \"messy\" { assert shop.price(3) == 4 }\n",
@@ -146,7 +150,7 @@ priv fn unsteady_said() -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock 
     "$out${read("/shop/.blood/mutastic/last-run.tsv")?}"
 }
 /// Once without the mutant it had just caught, and once with one it had missed in the run before.
-const FICKLE: str = "14 56"
+const FICKLE: str = "14 62"
 
 /// The mutants an arid rule skips, run anyway, and what is said of one.
 priv fn audit_said() -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
@@ -1103,7 +1107,31 @@ exit 1
 "
 test "agent" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } { assert agent_said()? == AGENT } }
 
-const UNSTEADY: str = "$$ mutastic run --no-suggestions --workers=1 /shop
+const UNSTEADY: str = "$$ mutastic run --no-suggestions --workers=1 --format=concise /shop
+
+ Missed ────────────────────────────────────────────────────────────
+ ✗ shop.blood:5 no test checks gift() returning false here m49f8df31
+
+ hint: mutastic explain m49f8df31 /shop   (why no test catches it; then mutastic verify m49f8df31 /shop once one does)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 3 caught · ✗ 1 missed (4)
+  Worst at  shop.gift() 1 ✗
+ Test runs  4 (8 without coverage selection)
+  Duration  1.7s (setup 840ms, coverage 70ms, mutants 840ms)
+     Tests  2 on blood 0.0.26 · 1 worker
+   Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
+     Score  75.0%  [FAIL] Below the threshold of 80: 1 missed, 0 not covered.
+mutastic 0.1.0 · reading the Blood package…
+building  4 mutants in 1 copy · 1 worker
+built     4 mutants in 280ms · none withdrawn
+coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
+ ❯ shop.blood (4 mutants | 1 missed) 12ms
+   × gift() :5 returns true instead
+ran       4 mutants in 490ms · ✓ 3 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
+exit 1
+blood ran tests 7 times
+$$ mutastic run --no-suggestions --workers=1 /shop
 
  Missed ────────────────────────────────────────────────────────────
 
@@ -1542,7 +1570,7 @@ built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
 ran       4 mutants in 420ms · ✓ 2 caught · ✗ 2 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 1
-fickle has run 27 times
+fickle has run 29 times
 $$ mutastic run --no-suggestions --workers=1 --format=concise /shop
 
  Missed ────────────────────────────────────────────────────────────
@@ -1570,7 +1598,7 @@ coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
    × gift() :5 returns true instead
 ran       4 mutants in 490ms · ✓ 2 caught · ✗ 2 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 1
-fickle has run 38 times
+fickle has run 42 times
 $$ mutastic run --no-suggestions --workers=1 --format=agent /shop
 mutastic: FAIL · score 50.0% (threshold 80) · 2 missed, 0 not covered, 2 caught of 4 mutants
 vs last run: 50.0% → 50.0% (same code)
@@ -1612,7 +1640,7 @@ built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
 ran       4 mutants in 420ms · ✓ 2 caught · ✗ 2 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 1
-fickle has run 49 times
+fickle has run 55 times
 $$ mutastic run --no-suggestions --workers=1 --format=jsonl /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"reading\"}
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"reading\",\"durationMs\":210}
@@ -1636,7 +1664,7 @@ built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
 ran       4 mutants in 420ms · ✓ 1 caught · ✗ 1 missed · ○ 2 not covered · ⏱ 0 timed out
 exit 1
-fickle has run 58 times
+fickle has run 63 times
 $$ mutastic run --no-suggestions --workers=1 --format=agent /shop
 mutastic: FAIL · score 50.0% (threshold 80) · 2 missed, 0 not covered, 2 caught of 4 mutants
 vs last run: 25.0% → 50.0% (same code)
@@ -1678,7 +1706,7 @@ built     4 mutants in 280ms · none withdrawn
 coverage  2 tests on blood 0.0.26 in 70ms · 4 mutants
 ran       4 mutants in 420ms · ✓ 2 caught · ✗ 2 missed · ○ 0 not covered · ⏱ 0 timed out
 exit 1
-fickle has run 69 times
+fickle has run 76 times
 $$ mutastic run --no-suggestions --workers=1 --operators=stronger --format=agent /shop
 mutastic: FAIL · score 45.5% (threshold 80) · 6 missed, 0 not covered, 5 caught of 11 mutants (5 more skipped)
 vs last run: not compared with the last run, which used other operators (defaults)
