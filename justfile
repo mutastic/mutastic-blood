@@ -11,7 +11,7 @@ export BLOOD_TOOLCHAIN := "local"
 setup:
     git config core.hooksPath .githooks
 
-# Downloads the Blood release CI uses into .tools (Linux, x86-64)
+# Downloads the Blood release CI uses into .tools (Linux on x86-64, macOS on Apple silicon)
 [group('setup')]
 blood:
     sh scripts/get-blood.sh
