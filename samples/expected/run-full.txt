@@ -1,5 +1,5 @@
 $ mutastic run --format=full
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 building  11 mutants in N copies · N workers
 built     11 mutants in N s · none withdrawn
 coverage  3 tests on blood N in N s · 11 mutants

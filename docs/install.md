@@ -1,6 +1,6 @@
 # Installing mutastic for Blood
 
-> **Pre-alpha.** Each release of this edition works with one release of Blood. Version 0.1.0 works
+> **Pre-alpha.** Each release of this edition works with one release of Blood. Version 0.1.1 works
 > with Blood 0.0.26.
 
 ## What you need
@@ -13,7 +13,7 @@
 Pick your system, download the archive, check it against the release's `SHA256SUMS`, and unpack it:
 
 ```sh
-version=0.1.0 system=linux-x86_64   # or macos-arm64
+version=0.1.1 system=linux-x86_64   # or macos-arm64
 name=mutastic-blood-$version-$system
 from=https://github.com/mutastic/mutastic-blood/releases/download/v$version
 curl -fsSLO "$from/$name.tar.gz" && curl -fsSLO "$from/SHA256SUMS"

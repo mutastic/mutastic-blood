@@ -1,6 +1,6 @@
 namespace mutastic
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.1.1"
 
 priv fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
 priv fn number(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }

@@ -1,5 +1,5 @@
 $ mutastic verify m00000000
-mutastic 0.1.0 · reading the Blood package…
+mutastic 0.1.1 · reading the Blood package…
 mutastic: m00000000 isn't a mutant of pricing. To see them:
   mutastic mutants .
 exit 2
