@@ -1,0 +1,395 @@
+$ mutastic run --operators=all --no-suggestions --threshold=0 --format=grouped
+mutastic: 379 mutants to run in operators
+mutastic: 1 test passes; what it reaches was recorded in N s
+mutastic: 100 of 353 run
+mutastic: 200 of 353 run
+mutastic: 300 of 353 run
+
+ Missed ────────────────────────────────────────────────────────────
+
+ operators.blood
+   line_total() 9 missed
+     7:19   ✗ tests pass even when price is 0 from the start of line_total() m34889c79
+     7:31   ✗ tests pass even when quantity is 0 from the start of line_total() mffdcc61f
+     7:55   ✗ no test checks what line_total() returns here mf2e8b886
+     7:55   ✗ tests pass even when price * quantity becomes price in line_total() m5556c3ed
+     7:55   ✗ tests pass even when price * quantity becomes quantity in line_total() m966e7ce3
+     7:61   ✗ tests pass even when * becomes / in line_total() maffc2e17
+     7:61   ✗ tests pass even when * becomes + in line_total() mb4e78761
+     7:61   ✗ tests pass even when * becomes - in line_total() mc292ff52
+     7:61   ✗ tests pass even when * becomes % in line_total() m03914b6f
+   with_fee() 9 missed
+     8:17   ✗ tests pass even when price is 0 from the start of with_fee() m43adadfe
+     8:29   ✗ tests pass even when fee is 0 from the start of with_fee() m094c24e1
+     8:48   ✗ no test checks what with_fee() returns here m5e61f96f
+     8:48   ✗ tests pass even when price + fee becomes price in with_fee() m3ad80989
+     8:48   ✗ tests pass even when price + fee becomes fee in with_fee() mfb32399d
+     8:54   ✗ tests pass even when + becomes - in with_fee() m5503686f
+     8:54   ✗ tests pass even when + becomes * in with_fee() m6bd11c22
+     8:54   ✗ tests pass even when + becomes / in with_fee() ma33d7625
+     8:54   ✗ tests pass even when + becomes % in with_fee() m2114e74d
+   postage() 17 missed
+     9:16   ✗ tests pass even when kilos is 0 from the start of postage() m65768516
+     9:37   ✗ no test checks what postage() returns here m934632d2
+     9:37   ✗ tests pass even when 2 + kilos * 3 becomes kilos * 3 in postage() m6404835a
+     9:37   ✗ tests pass even when 2 becomes 3 in postage() m0972d721
+     9:37   ✗ tests pass even when 2 becomes 1 in postage() mca5c9a85
+     9:37   ✗ tests pass even when 2 becomes 0 in postage() md44d259c
+     9:39   ✗ tests pass even when + becomes * in postage() ma76ff923
+     9:39   ✗ tests pass even when + becomes / in postage() me32a0836
+     9:39   ✗ tests pass even when + becomes % in postage() m5a4f27e6
+     9:41   ✗ tests pass even when kilos * 3 becomes kilos in postage() m66b489d3
+     9:47   ✗ tests pass even when * becomes / in postage() mea6083b3
+     9:47   ✗ tests pass even when * becomes + in postage() m34d9f9da
+     9:47   ✗ tests pass even when * becomes % in postage() ma1bdcf08
+     9:49   ✗ tests pass even when 3 becomes 4 in postage() md606e931
+     9:49   ✗ tests pass even when 3 becomes 2 in postage() m0b452464
+     9:49   ✗ tests pass even when 3 becomes 0 in postage() mfc48e4f4
+     9:49   ✗ tests pass even when 3 becomes 1 in postage() m962d3679
+   average() 16 missed
+     10:16   ✗ tests pass even when a is 0 from the start of average() mbc14ba8a
+     10:24   ✗ tests pass even when b is 0 from the start of average() mf0e2d1b4
+     10:41   ✗ no test checks what average() returns here mb5f2241d
+     10:41   ✗ tests pass even when (a + b) / 2 becomes (a + b) in average() mbe90681a
+     10:42   ✗ tests pass even when a + b becomes a in average() m53b523ed
+     10:42   ✗ tests pass even when a + b becomes b in average() m9a2578f8
+     10:44   ✗ tests pass even when + becomes - in average() mf76c4e7f
+     10:44   ✗ tests pass even when + becomes * in average() m55eed439
+     10:44   ✗ tests pass even when + becomes / in average() md6d55db7
+     10:44   ✗ tests pass even when + becomes % in average() m50e700b7
+     10:49   ✗ tests pass even when / becomes * in average() mce6bf2a0
+     10:49   ✗ tests pass even when / becomes + in average() mb78bbd56
+     10:49   ✗ tests pass even when / becomes - in average() m4a73858f
+     10:49   ✗ tests pass even when / becomes % in average() m4714e97d
+     10:51   ✗ tests pass even when 2 becomes 3 in average() m7f2d4eca
+     10:51   ✗ tests pass even when 2 becomes 1 in average() mdcf3898b
+   reversed() 3 missed
+     11:17   ✗ tests pass even when balance is 0 from the start of reversed() m9627c8d9
+     11:40   ✗ no test checks what reversed() returns here mc1e39539
+     11:40   ✗ tests pass even when -balance becomes balance in reversed() me204017b
+   has_flag() 12 missed
+     12:17   ✗ tests pass even when flags is 0 from the start of has_flag() m94487ea7
+     12:28   ✗ tests pass even when flag is 0 from the start of has_flag() m6ff078d4
+     12:48   ✗ no test checks has_flag() returning false here m714e20d7
+     12:48   ✗ no test checks has_flag() returning true here me3dca1b9
+     12:54   ✗ tests pass even when & becomes | in has_flag() m357f79bd
+     12:54   ✗ tests pass even when & becomes ^ in has_flag() m488c7d68
+     12:61   ✗ no test checks has_flag() with flags & flag > 0 mecf6f263
+     12:61   ✗ no test checks has_flag() with flags & flag < 0 m38719753
+     12:61   ✗ has_flag() behaves the same with flags & flag != 0 reversed m344d69b5
+     12:61   ✗ tests pass even when != becomes <= in has_flag() mc990b57d
+     12:61   ✗ tests pass even when != becomes >= in has_flag() mf416e00b
+     12:64   ✗ tests pass even when 0 becomes 1 in has_flag() m1b39d09e
+   doubled() 5 missed
+     13:16   ✗ tests pass even when n is 0 from the start of doubled() me1fbbc2a
+     13:33   ✗ no test checks what doubled() returns here md8029b9e
+     13:35   ✗ tests pass even when << becomes >> in doubled() m4be92cae
+     13:38   ✗ tests pass even when 1 becomes 2 in doubled() m82b48555
+     13:38   ✗ tests pass even when 1 becomes 0 in doubled() me51b523f
+   add_points() 5 missed
+     14:19   ✗ tests pass even when points is 0 from the start of add_points() m406e9635
+     14:32   ✗ tests pass even when more is 0 from the start of add_points() m9f34b4a8
+     14:75   ✗ no test checks what add_points() returns here mb94dcae7
+     14:82   ✗ tests pass even when points.checked_add(more)? becomes points.wrapping_add(more) in add_points() m2bbb06d4
+     14:99   ✗ tests pass even when points.checked_add(more)? becomes points.checked_add(more) ?? mutastic.trap() in add_points() m621198b7
+   add_or_most() 7 missed
+     15:20   ✗ tests pass even when points is 0 from the start of add_or_most() m1ce2c0b7
+     15:33   ✗ tests pass even when more is 0 from the start of add_or_most() me2ec5f5c
+     15:53   ✗ no test checks what add_or_most() returns here m746d410e
+     15:53   ✗ tests pass even when points.checked_add(more) ?? std.u64.MAX becomes std.u64.MAX in add_or_most() mb812e16d
+     15:53   ✗ tests pass even when points.checked_add(more) ?? std.u64.MAX becomes points.checked_add(more) ?? mutastic.trap() in add_or_most() md5b7e25b
+     15:60   ✗ tests pass even when points.checked_add(more) ?? std.u64.MAX becomes points.wrapping_add(more) in add_or_most() mf49e91e7
+     15:60   ✗ tests pass even when checked_add becomes checked_sub in add_or_most() m03116e30
+   capped() 5 missed
+     16:15   ✗ tests pass even when points is 0 from the start of capped() mec096cc6
+     16:28   ✗ tests pass even when more is 0 from the start of capped() meae8efe7
+     16:48   ✗ no test checks what capped() returns here m6a24674e
+     16:55   ✗ tests pass even when saturating_add becomes saturating_sub in capped() m023cfa35
+     16:55   ✗ tests pass even when saturating_add becomes wrapping_add in capped() m8dd811e1
+   slide() 3 missed
+     17:14   ✗ tests pass even when steps is 0 from the start of slide() me9ed2806
+     17:47   ✗ no test checks what slide() returns here m41abc4e8
+     17:55   ✗ tests pass even when std.i64.rem_floor(steps, count) becomes steps % count in slide() m771ee12a
+   quantity() 10 missed
+     18:8   ✗ tests pass even when quantity() does nothing but return 0 md3978437
+     19:8   ✗ no test needs text.is_empty() to be true in quantity() m87bda7d4
+     20:35   ✗ tests pass even without .trim() in quantity() m01ab0e75
+     20:43   ✗ tests pass even when std.num.parse_u64(text.trim())? becomes std.num.parse_u64(text.trim()) ?? mutastic.trap() in quantity() m95e81ad1
+     21:8   ✗ no test needs n > 100 to be true in quantity() m816d2529
+     21:10   ✗ no test checks quantity() at n == 100 m872993ef
+     21:10   ✗ tests pass even when > becomes == in quantity() m7c6169d6
+     21:12   ✗ tests pass even when 100 becomes 101 in quantity() med4aa64e
+     21:12   ✗ tests pass even when 100 becomes 99 in quantity() ma0bcce15
+     22:5   ✗ no test checks what quantity() returns here m1a697290
+   valid_code() 15 missed
+     24:19   ✗ tests pass even when code is "" from the start of valid_code() maf05f40d
+     24:40   ✗ no test checks valid_code() returning false here m211c9187
+     24:40   ✗ no test checks valid_code() returning true here mf45056f8
+     24:51   ✗ no test checks valid_code() with code.len() < 6 m78996f61
+     24:51   ✗ no test checks valid_code() with code.len() > 6 m4e84c3c3
+     24:51   ✗ valid_code() behaves the same with code.len() == 6 reversed m60cd554c
+     24:51   ✗ tests pass even when == becomes < in valid_code() m5fb82ff4
+     24:51   ✗ tests pass even when == becomes > in valid_code() m5c2ac0ca
+     24:54   ✗ tests pass even when 6 becomes 7 in valid_code() ma2393918
+     24:54   ✗ tests pass even when 6 becomes 5 in valid_code() m2c82de81
+     24:54   ✗ tests pass even when 6 becomes 0 in valid_code() mab136206
+     24:54   ✗ tests pass even when 6 becomes 1 in valid_code() m3ef70eb6
+     24:56   ✗ no test checks valid_code() with one of code.len() == 6 and code.starts_with("A") true and the other false mcd6bc3a4
+     24:64   ✗ tests pass even when starts_with becomes ends_with in valid_code() m72ff6fb7
+     24:76   ✗ tests pass even when "A" becomes "" in valid_code() m6827b6dd
+   muted() 5 missed
+     25:48   ✗ no test checks what muted() returns here m31dba643
+     25:59   ✗ tests pass even without volume: 0 in muted() me9f3d8ad
+     25:67   ✗ tests pass even when 0 becomes 1 in muted() mc9b2ddb8
+     25:70   ✗ tests pass even without muted: true in muted() me94397c2
+     25:77   ✗ tests pass even when true becomes false in muted() m59ed2ab8
+   first_or() 26 missed
+     26:8   ✗ tests pass even when first_or() does nothing but return 0 m949dbb44
+     26:17   ✗ tests pass even when xs is [] from the start of first_or() m4ea0cf4c
+     26:28   ✗ tests pass even when other is .None from the start of first_or() m08e874cd
+     27:9   ✗ no test needs let .Some(d) = other to be true in first_or() m3ad9be81
+     29:12   ✗ no test needs x == 0 to be false in first_or() m9c93b6aa
+     29:12   ✗ no test needs x == 0 to be true in first_or() med07bf01
+     29:14   ✗ no test checks first_or() with x < 0 m7cfb0ff2
+     29:14   ✗ no test checks first_or() with x > 0 m0bafc773
+     29:14   ✗ first_or() behaves the same with x == 0 reversed m8f450ac4
+     29:14   ✗ tests pass even when == becomes < in first_or() m3a9cacda
+     29:14   ✗ tests pass even when == becomes > in first_or() m5a1224d2
+     29:17   ✗ tests pass even when 0 becomes 1 in first_or() m0b04bf90
+     29:21   ✗ tests pass even when continue becomes break in first_or() m7ac8cb1c
+     30:12   ✗ no test needs x > 50 to be false in first_or() mb0ad0e6c
+     30:12   ✗ no test needs x > 50 to be true in first_or() m16ef965b
+     30:14   ✗ no test checks first_or() at x == 50 m07528802
+     30:14   ✗ no test checks first_or() with x < 50 m1131fde6
+     30:14   ✗ first_or() behaves the same with x > 50 reversed m8896edc1
+     30:14   ✗ tests pass even when > becomes < in first_or() mc8ccd342
+     30:14   ✗ tests pass even when > becomes == in first_or() m96e6a902
+     30:16   ✗ tests pass even when 50 becomes 51 in first_or() m487e343f
+     30:16   ✗ tests pass even when 50 becomes 49 in first_or() m2acbb2b2
+     30:16   ✗ tests pass even when 50 becomes 0 in first_or() mec84d52e
+     30:16   ✗ tests pass even when 50 becomes 1 in first_or() m8307b25a
+     31:9   ✗ no test checks what d = x does in first_or() m8115a718
+     33:5   ✗ no test checks what first_or() returns here m5fbaa539
+   sum_to() 8 missed
+     35:8   ✗ tests pass even when sum_to() does nothing but return 0 m02b07a5d
+     35:15   ✗ tests pass even when n is 0 from the start of sum_to() m53a6649a
+     36:20   ✗ tests pass even when 0 becomes 1 in sum_to() me0886be2
+     37:14   ✗ tests pass even when 0 becomes 1 in sum_to() mdf2a9f79
+     37:15   ✗ no test checks sum_to() where the range's end, n, matters m16a01a74
+     37:21   ✗ no test checks what out += i does in sum_to() m816052a9
+     37:25   ✗ tests pass even when += becomes *= in sum_to() m1fc944c9
+     38:5   ✗ no test checks what sum_to() returns here mfab5f641
+   head() 5 missed
+     40:30   ✗ no test checks what head() returns here m01f94c89
+     40:32   ✗ tests pass even when 0 becomes 1 in head() me854be16
+     40:33   ✗ no test checks head() where the range's end, 1, matters m7e081e88
+     40:35   ✗ tests pass even when 1 becomes 2 in head() m7b998740
+     40:35   ✗ tests pass even when 1 becomes 0 in head() mf6421d01
+   escaped() 4 missed
+     41:16   ✗ tests pass even when text is "" from the start of escaped() mc23e6481
+     41:36   ✗ no test checks what escaped() returns here md8f90330
+     41:49   ✗ tests pass even when "<" becomes "" in escaped() mfe2f744e
+     41:54   ✗ tests pass even when "&lt;" becomes "" in escaped() mb964a2c7
+   page() 8 missed
+     42:8   ✗ tests pass even when page() does nothing but return "" mbacfb985
+     42:13   ✗ tests pass even when comment is "" from the start of page() m0207bc2e
+     42:27   ✗ tests pass even when bold is false from the start of page() m6b93eebd
+     42:56   ✗ tests pass even when escaped(comment) becomes comment in page() m85eb28fb
+     42:77   ✗ no test needs bold to be false in page() m277fc172
+     42:77   ✗ no test needs bold to be true in page() me958a1e1
+     42:77   ✗ tests pass even when bold becomes !bold in page() md720b02d
+     42:84   ✗ no test checks what page() returns here m8c75f255
+   between() 16 missed
+     43:16   ✗ tests pass even when n is 0 from the start of between() mc4cd6f73
+     43:24   ✗ tests pass even when low is 0 from the start of between() m6960aa1b
+     43:34   ✗ tests pass even when high is 0 from the start of between() mf6ca62ca
+     43:55   ✗ no test checks between() returning false here me7a659b1
+     43:55   ✗ no test checks between() returning true here macecc80b
+     43:59   ✗ no test checks between() at low == n m47f104e8
+     43:59   ✗ no test checks between() with low < n m79288f0a
+     43:59   ✗ between() behaves the same with low <= n reversed ma51ec93f
+     43:59   ✗ tests pass even when <= becomes >= in between() m620be852
+     43:59   ✗ tests pass even when <= becomes != in between() m0417cced
+     43:64   ✗ no test checks between() with one of low <= n and n < high true and the other false m5e3887ef
+     43:69   ✗ no test checks between() at n == high mbb39d8d6
+     43:69   ✗ no test checks between() with n > high mb108cd27
+     43:69   ✗ between() behaves the same with n < high reversed mabd45ced
+     43:69   ✗ tests pass even when < becomes > in between() m7eec7ad2
+     43:69   ✗ tests pass even when < becomes == in between() mdc4d185d
+   percent() 9 missed
+     44:16   ✗ tests pass even when n is 0 from the start of percent() m558e854b
+     44:34   ✗ no test checks percent() returning false here md2f46002
+     44:34   ✗ no test checks percent() returning true here me20ba99f
+     44:45   ✗ tests pass even when 0, 101 becomes 101, 0 in percent() m3026ab24
+     44:45   ✗ tests pass even when 0 becomes 1 in percent() maefd40f8
+     44:48   ✗ tests pass even when 101 becomes 102 in percent() m0cb95224
+     44:48   ✗ tests pass even when 101 becomes 100 in percent() mce4ab270
+     44:48   ✗ tests pass even when 101 becomes 0 in percent() mc9e5a95b
+     44:48   ✗ tests pass even when 101 becomes 1 in percent() md2524a20
+   days() 16 missed
+     45:8   ✗ tests pass even when days() does nothing but return 0 ma0b0c89f
+     47:9   ✗ tests pass even when days() has no arm for .Near m14d5d43f
+     47:18   ✗ no test checks what days() returns here m1580e1e8
+     48:9   ✗ tests pass even when days() has no arm for .Far | .Abroad mcf23fa84
+     48:27   ✗ no test checks what days() returns here me0d58c57
+     49:28   ✗ no test needs code > 3 to be false in days() m1106b8b6
+     49:28   ✗ no test needs code > 3 to be true in days() mb50e30ee
+     49:33   ✗ no test checks days() at code == 3 m37e0540f
+     49:33   ✗ no test checks days() with code < 3 m98163f59
+     49:33   ✗ days() behaves the same with code > 3 reversed m1ff56b50
+     49:33   ✗ tests pass even when > becomes < in days() m841cf265
+     49:33   ✗ tests pass even when > becomes == in days() m5c31e0a9
+     49:35   ✗ tests pass even when 3 becomes 4 in days() ma364ed14
+     49:35   ✗ tests pass even when 3 becomes 2 in days() md2840ce0
+     49:35   ✗ tests pass even when 3 becomes 0 in days() m266d4ea6
+     49:35   ✗ tests pass even when 3 becomes 1 in days() mfe8f0a47
+   extension() 8 missed
+     53:8   ✗ tests pass even when extension() does nothing but return "" mbf2896bc
+     53:18   ✗ tests pass even when name is "" from the start of extension() ma3dd7582
+     54:14   ✗ tests pass even when name.rfind(".") ?? 0 becomes 0 in extension() m477296b1
+     54:14   ✗ tests pass even when name.rfind(".") ?? 0 becomes name.rfind(".") ?? mutastic.trap() in extension() m415e0b52
+     54:19   ✗ tests pass even when rfind becomes find in extension() m135fed33
+     54:25   ✗ tests pass even when "." becomes "" in extension() m549d7893
+     54:33   ✗ tests pass even when 0 becomes 1 in extension() m478f9ff9
+     55:5   ✗ no test checks what extension() returns here ma643ca9e
+   newest() 10 missed
+     57:8   ✗ tests pass even when newest() does nothing but return [] m18cd408d
+     57:15   ✗ tests pass even when xs is [] from the start of newest() m14c7ace9
+     58:34   ✗ no test checks newest() at x == 0 m29b253ae
+     58:34   ✗ no test checks newest() with x < 0 m04268536
+     58:34   ✗ newest() behaves the same with x > 0 reversed m190cb764
+     58:34   ✗ tests pass even when > becomes < in newest() m3db7b0a8
+     58:34   ✗ tests pass even when > becomes == in newest() medb58a22
+     58:36   ✗ tests pass even when 0 becomes 1 in newest() m28170458
+     59:5   ✗ no test checks what out.sort_by { (a: u64, b: u64) -> Ordering => b.cmp(a) } does in newest() m300d1698
+     60:5   ✗ no test checks what newest() returns here m49bcbf50
+   any_late() 13 missed
+     62:17   ✗ tests pass even when xs is [] from the start of any_late() m30c8cdb8
+     62:38   ✗ no test checks any_late() returning false here m3403acf2
+     62:38   ✗ no test checks any_late() returning true here m1d243aa2
+     62:41   ✗ tests pass even when any becomes all in any_late() m31bf01cb
+     62:54   ✗ no test checks any_late() at x == 30 m40dd96ef
+     62:54   ✗ no test checks any_late() with x < 30 mc3cf3567
+     62:54   ✗ any_late() behaves the same with x > 30 reversed mefa440c1
+     62:54   ✗ tests pass even when > becomes < in any_late() m53a6746f
+     62:54   ✗ tests pass even when > becomes == in any_late() me0da0af6
+     62:56   ✗ tests pass even when 30 becomes 31 in any_late() mfe59bf73
+     62:56   ✗ tests pass even when 30 becomes 29 in any_late() m8c25f999
+     62:56   ✗ tests pass even when 30 becomes 0 in any_late() m0fffbabc
+     62:56   ✗ tests pass even when 30 becomes 1 in any_late() m4190853d
+   ages() 8 missed
+     63:8   ✗ tests pass even when ages() does nothing but return 0 mfbbb4a10
+     63:13   ✗ tests pass even when found is Map.new() from the start of ages() mf70fb869
+     63:35   ✗ tests pass even when name is "" from the start of ages() m4fd27e87
+     64:33   ✗ tests pass even without .filter { a => a < 150 } in ages() m03aefa64
+     65:8   ✗ no test needs age.is_none() to be false in ages() mb7349645
+     65:8   ✗ no test needs age.is_none() to be true in ages() mc3851b21
+     65:12   ✗ tests pass even when is_none becomes is_some in ages() meb222d86
+     65:31   ✗ no test checks ages() returning 0 here mb7338e59
+   known() 4 missed
+     68:14   ✗ tests pass even when o is .None from the start of known() md49e22d5
+     68:40   ✗ no test checks known() returning false here mc7211f82
+     68:40   ✗ no test checks known() returning true here mbcecc503
+     68:45   ✗ tests pass even when .Some(_) becomes .None in known() mffaf5206
+   joined() 5 missed
+     69:15   ✗ tests pass even when a is "" from the start of joined() mb9c8c939
+     69:23   ✗ tests pass even when b is "" from the start of joined() mb5e06629
+     69:40   ✗ no test checks what joined() returns here mb4bcf17c
+     69:66   ✗ tests pass even without b.clone() in joined() mb57d41a5
+     69:78   ✗ tests pass even when ", " becomes "" in joined() mac03e67f
+   shown() 5 missed
+     70:8   ✗ tests pass even when shown() does nothing but return "" m4b74569e
+     70:14   ✗ tests pass even when label is .None from the start of shown() m175aa8e6
+     70:51   ✗ tests pass even when label.clone() ?? "none" becomes "none" in shown() mb3708b22
+     70:68   ✗ tests pass even when "none" becomes "" in shown() m2f9fdb06
+     70:76   ✗ no test checks what shown() returns here md7f18632
+   boxed() 9 missed
+     71:8   ✗ tests pass even when boxed() does nothing but return 0 m568c26c8
+     71:14   ✗ tests pass even when n is 0 from the start of boxed() m8e82a9da
+     71:62   ✗ no test checks what boxed() returns here mdc8aae70
+     71:62   ✗ tests pass even when o ?? 5 becomes 5 in boxed() m5c89566e
+     71:62   ✗ tests pass even when o ?? 5 becomes o ?? mutastic.trap() in boxed() m9cd225a1
+     71:67   ✗ tests pass even when 5 becomes 6 in boxed() md53e87b0
+     71:67   ✗ tests pass even when 5 becomes 4 in boxed() m31241ba0
+     71:67   ✗ tests pass even when 5 becomes 0 in boxed() mc176e77c
+     71:67   ✗ tests pass even when 5 becomes 1 in boxed() m13faa455
+   queue_next() 2 missed
+     72:62   ✗ no test checks what queue_next() returns here mfc3eea7b
+     72:64   ✗ tests pass even when pop_front becomes pop_back in queue_next() m51b94137
+   far() 11 missed
+     73:12   ✗ tests pass even when a is 0.0 from the start of far() m4b66bb6b
+     73:29   ✗ no test checks what far() returns here m759d7bfd
+     73:29   ✗ tests pass even when std.f64.floor(a) + a.abs() becomes std.f64.floor(a) in far() m358a8b5d
+     73:29   ✗ tests pass even when std.f64.floor(a) + a.abs() becomes ({ let _ = std.f64.floor(a); a.abs() }) in far() m08933ec8
+     73:29   ✗ tests pass even when std.f64.floor(a) becomes a in far() maf216d09
+     73:37   ✗ tests pass even when floor becomes ceil in far() m45096a2d
+     73:46   ✗ tests pass even when + becomes - in far() m2a689652
+     73:46   ✗ tests pass even when + becomes * in far() mb9aad468
+     73:46   ✗ tests pass even when + becomes / in far() m8a8b2339
+     73:46   ✗ tests pass even when + becomes % in far() m9cd8d1ca
+     73:49   ✗ tests pass even without .abs() in far() ma689bed2
+   mixed() 33 missed
+     74:14   ✗ tests pass even when a is 0 from the start of mixed() mbffa3a07
+     74:22   ✗ tests pass even when b is 0 from the start of mixed() mb79c1b1a
+     74:47   ✗ no test checks what mixed() returns here m5e1a1f8e
+     74:47   ✗ tests pass even when c - a * b - (a + b) * 2 becomes c - a * b in mixed() m5f0f95d1
+     74:47   ✗ tests pass even when c - a * b - (a + b) * 2 becomes (a + b) * 2 in mixed() m7b99c3c9
+     74:47   ✗ tests pass even when c - a * b becomes c in mixed() mcb6bb432
+     74:49   ✗ tests pass even when - becomes + in mixed() m0eb87c9c
+     74:49   ✗ tests pass even when - becomes * in mixed() mb0fd6acf
+     74:49   ✗ tests pass even when - becomes / in mixed() m4b524511
+     74:51   ✗ tests pass even when a * b becomes a in mixed() me6f59072
+     74:51   ✗ tests pass even when a * b becomes b in mixed() meaed0d72
+     74:53   ✗ tests pass even when * becomes / in mixed() m2c9b1a11
+     74:53   ✗ tests pass even when * becomes + in mixed() maef04f0e
+     74:53   ✗ tests pass even when * becomes - in mixed() mcd91820f
+     74:53   ✗ tests pass even when * becomes % in mixed() mf4659e2d
+     74:57   ✗ tests pass even when - becomes + in mixed() m038e5d3f
+     74:57   ✗ tests pass even when - becomes * in mixed() m58be7517
+     74:57   ✗ tests pass even when - becomes / in mixed() mde08def2
+     74:57   ✗ tests pass even when - becomes % in mixed() m6acbc5d7
+     74:59   ✗ tests pass even when (a + b) * 2 becomes (a + b) in mixed() m72662fb6
+     74:60   ✗ tests pass even when a + b becomes a in mixed() m6f674600
+     74:60   ✗ tests pass even when a + b becomes b in mixed() m8716a4d9
+     74:62   ✗ tests pass even when + becomes - in mixed() m408d6ad9
+     74:62   ✗ tests pass even when + becomes * in mixed() m4b3c49a2
+     74:62   ✗ tests pass even when + becomes / in mixed() mc158e4fe
+     74:62   ✗ tests pass even when + becomes % in mixed() mfc4256ae
+     74:67   ✗ tests pass even when * becomes / in mixed() m6eb83b1f
+     74:67   ✗ tests pass even when * becomes + in mixed() mde2f5576
+     74:67   ✗ tests pass even when * becomes - in mixed() m4df04ba5
+     74:67   ✗ tests pass even when * becomes % in mixed() m3aaaa7df
+     74:69   ✗ tests pass even when 2 becomes 3 in mixed() m48297c87
+     74:69   ✗ tests pass even when 2 becomes 1 in mixed() mc6df6179
+     74:69   ✗ tests pass even when 2 becomes 0 in mixed() mc3e4139e
+   both() 7 missed
+     75:13   ✗ tests pass even when a is false from the start of both() m5841da8d
+     75:22   ✗ tests pass even when b is false from the start of both() m6db12131
+     75:31   ✗ tests pass even when c is false from the start of both() med857443
+     75:50   ✗ no test checks both() returning false here md3d24480
+     75:50   ✗ no test checks both() returning true here mfb5fcff8
+     75:52   ✗ no test checks both() with one of a and b true and the other false m753b513c
+     75:57   ✗ no test checks both() with one of a && b and c true and the other false m2e320573
+   made() 2 missed
+     76:55   ✗ tests pass even when true becomes false in made() m515b5ca7
+     76:63   ✗ no test checks what made() returns here mc3b07591
+
+ Not covered (no test reaches these lines)
+   ○ operators.blood:19-21 quantity() (2 mutants)
+   ○ operators.blood:27-30 first_or() (2 mutants)
+   ○ operators.blood:42 page() (1 mutant)
+   ○ operators.blood:49-50 days() (2 mutants)
+   ○ operators.blood:59 newest() (1 mutant)
+   ○ operators.blood:64-66 ages() (16 mutants)
+
+ hint: mutastic next --operators=all .   (the 354 uncaught mutants one at a time, the one most worth a test first)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 23 caught · ✗ 330 missed · 24 not covered · 33 skipped (30 twin, 2 don't compile, 1 arid) (410)
+  Worst at  operators.mixed() 33 ✗ · operators.first_or() 26 ✗ · operators.postage() 17 ✗
+ Test runs  353 (353 without coverage selection)
+  Duration N
+     Tests  1 on blood N · N workers
+   Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
+     Score  6.1%  [PASS] 330 missed, 24 not covered, with no threshold to reach.  · 6.5% where tests reach
+exit 0

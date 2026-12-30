@@ -1,39 +1,78 @@
 namespace mutastic
 
-pub const DEFAULTS: [str; 12] = [
+pub const DEFAULTS: [str; 13] = [
     "mutastic/boundary", "mutastic/remove-conditional", "mutastic/logical-connector", "mutastic/math",
-    "mutastic/return-value", "mutastic/remove-void-call", "mutastic/remove-discarded-call",
+    "mutastic/return-value", "mutastic/unwrap-try", "mutastic/remove-void-call", "mutastic/remove-discarded-call",
     "mutastic/remove-assignment", "library/swap-string", "library/swap-math", "stream/swap-match",
     "stream/remove-stage",
 ]
 
 /// Those `stronger` adds, whose mutants are more often noise.
-pub const STRONGER: [str; 8] = [
+pub const STRONGER: [str; 25] = [
     "mutastic/other-comparison", "mutastic/other-arithmetic", "mutastic/remove-field-write", "mutastic/comparison",
-    "mutastic/remove-negation", "optional/always-default", "mutastic/bitwise", "mutastic/boolean-constant",
+    "mutastic/remove-negation", "mutastic/remove-struct-field", "mutastic/null-parameter", "optional/swap-present",
+    "optional/empty", "optional/always-default", "optional/no-default", "library/unchecked-arithmetic",
+    "mutastic/bitwise", "mutastic/string-constant", "mutastic/constant-value", "mutastic/arithmetic-replacement",
+    "mutastic/keep-operand", "mutastic/omit-call", "mutastic/swap-arguments", "library/swap-index-of",
+    "library/reverse-ordering", "library/swap-ends", "library/plain-division", "mutastic/boolean-constant",
+    "mutastic/remove-switch-arm",
 ]
+
+/// Those only `extended` has: more noise, or more that don't compile, for what they find.
+pub const EXTENDED: [str; 9] = [
+    "mutastic/replace-body", "mutastic/regex-constant", "mutastic/drop-vararg",
+    "stream/remove-other-stage", "optional/remove-filter", "mutastic/default-parameter", "mutastic/swap-break",
+    "bigdecimal/remove-step", "mutastic/remove-throw",
+]
+/// Not an operator of its own: in a set, it turns on return-value's extended forms.
+pub const WIDER_RETURNS: str = "mutastic/return-value(extended)"
 
 const CAPACITY: str = "arid: only sizes a collection's first allocation"
 pub const OUTPUT: str = "arid: only writes output"
+const WAIT: str = "arid: only sets how long to wait"
+const MESSAGE: str = "arid: only an error's message"
 
 /// What the walk of one function has found so far.
-struct Walk { sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: u64 = 0 }
+struct Walk {
+    sites: Vec<Site> = [], places: Vec<Place>, returns: str = "", in_unsafe: u64 = 0
+    /// Each value the function returns: return-value's, which the operators on values leave alone.
+    returned: Vec<Span> = []
+    /// The names in the function whose type is written as an `Option`.
+    options: Vec<str> = []
+    /// The errors it fails with that name nothing local.
+    errors: Vec<str> = []
+    fails: bool = false
+}
 
 /// Where the walk is: whether a block's last value is used, the place a `dbg` for this code goes,
 /// and whether it's in a match guard, which may not print.
 @derive(Copy)
 struct At { used: bool = true, place: Option<u64> = .None, guard: bool = false }
 
+/// What the package declares of a function, by its last name: a call shows no types of its own.
+struct Declared {
+    /// What it returns, or nothing where two of the name differ.
+    returns: str
+    /// It takes one value and gives back the same type, moved in or not.
+    same: bool
+    moves: bool
+    /// How many parameters it has, when its last two are of one type; or 0.
+    swaps: u64
+}
+/// What the package's files declare that a call or a name in another can be read by.
+pub struct Facts { functions: Map<str, Declared> = Map.new(), defaults: Set<str> = Set.new(), roots: Set<str> = Set.new() }
+
 /// A file as parsed, with its text.
-struct Code { text: str, tree: blood.Surface }
+struct Code { text: str, tree: blood.Surface, facts: Facts }
 
 priv fn span_of(s: blood.TextSpan) -> Span { Span { lo: s.lo.to_u64(), hi: s.hi.to_u64() } }
-priv fn Code.span(c: Code, e: blood.SurfaceExprId) -> Span { span_of(c.tree.exprs[e.index()].span) }
-priv fn Code.kind(c: Code, e: blood.SurfaceExprId) -> view blood.SurfaceExprKind { c.tree.exprs[e.index()].kind }
-priv fn Code.of(c: Code, s: Span) -> str { c.text[s.lo..s.hi].clone() }
-priv fn Code.said(c: Code, e: blood.SurfaceExprId) -> str { c.of(c.span(e)) }
+fn Code.span(c: Code, e: blood.SurfaceExprId) -> Span { span_of(c.tree.exprs[e.index()].span) }
+fn Code.kind(c: Code, e: blood.SurfaceExprId) -> view blood.SurfaceExprKind { c.tree.exprs[e.index()].kind }
+fn Code.of(c: Code, s: Span) -> str { c.text[s.lo..s.hi].clone() }
+fn Code.type_said(c: Code, ty: blood.SurfaceTyId) -> str { plain(c.of(span_of(c.tree.types[ty.index()].span))) }
+fn Code.said(c: Code, e: blood.SurfaceExprId) -> str { c.of(c.span(e)) }
 
-priv fn Walk.place(mut w: Walk, at: At, span: Span, kind: PlaceKind) -> At {
+fn Walk.place(mut w: Walk, at: At, span: Span, kind: PlaceKind) -> At {
     if at.guard { return at }
 
     let place = Place { span, kind }
@@ -42,7 +81,7 @@ priv fn Walk.place(mut w: Walk, at: At, span: Span, kind: PlaceKind) -> At {
     At { place: .Some(w.places.len() - 1), ..at }
 }
 
-priv fn Walk.push(mut w: Walk, at: At, operator: str, range: Span, replacement: str, move change: Change) {
+fn Walk.push(mut w: Walk, at: At, operator: str, range: Span, replacement: str, move change: Change) {
     w.sites.push(Site { operator: operator.clone(), range, caret: range, replacement: replacement.clone(), change, place: at.place })
 }
 
@@ -56,7 +95,7 @@ priv fn operator_at(text: str, from: u64) -> Span {
         } else if b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == ')' { i += 1 } else { break }
     }
     let end = i
-    while end < text.len() && end - i < 2 && "<>=!&|+-*/%^".contains(text[end..end + 1]) {
+    while end < text.len() && "<>=!&|+-*/%^".contains(text[end..end + 1]) && (end - i < 2 || (end - i == 2 && text.byte(end) == '=' && has(["<<", ">>"], text[i..end]))) {
         // `a*-b`: a sign after an operator is the operand's.
         if end > i && (text.byte(end) == '-' || text.byte(end) == '!' || text.byte(end) == '*') { break }
         end += 1
@@ -64,38 +103,68 @@ priv fn operator_at(text: str, from: u64) -> Span {
     Span { lo: i, hi: end }
 }
 
-/// What each binary operator becomes: the family's table.
-priv fn swaps(op: str) -> Vec<(str, str)> {
+/// How tightly a binary operator holds its sides.
+priv fn tightness(op: str) -> u64 {
+    match op {
+        "||" => 1
+        "&&" => 2
+        "<" | "<=" | ">" | ">=" | "==" | "!=" => 3
+        "|" => 4
+        "^" => 5
+        "&" => 6
+        "<<" | ">>" => 7
+        "+" | "-" => 8
+        "*" | "/" | "%" => 9
+        _ => 0
+    }
+}
+
+/// What each binary operator becomes: the family's table. `ordered` says its sides have an order,
+/// and `sized` that one is a size and the other 0, where only its opposite is worth making.
+priv fn swaps(op: str, ordered: bool, sized: bool) -> Vec<(str, str)> {
     let boundary = "mutastic/boundary"
     let compared = "mutastic/comparison"
     let other = "mutastic/other-comparison"
     let math = "mutastic/math"
     let arithmetic = "mutastic/other-arithmetic"
+    let times = "mutastic/arithmetic-replacement"
     let bits = "mutastic/bitwise"
     let connector = "mutastic/logical-connector"
-    match op {
-        "<" => [(boundary, "<="), (compared, "!="), (other, ">=")]
-        "<=" => [(boundary, "<"), (compared, "=="), (other, ">")]
-        ">" => [(boundary, ">="), (compared, "!="), (other, "<=")]
-        ">=" => [(boundary, ">"), (compared, "=="), (other, "<")]
+    let all: Vec<(str, str)> = match op {
+        "<" => [(boundary, "<="), (compared, "!="), (other.clone(), ">="), (other.clone(), ">"), (other, "==")]
+        "<=" => [(boundary, "<"), (compared, "=="), (other.clone(), ">"), (other.clone(), ">="), (other, "!=")]
+        ">" => [(boundary, ">="), (compared, "!="), (other.clone(), "<="), (other.clone(), "<"), (other, "==")]
+        ">=" => [(boundary, ">"), (compared, "=="), (other.clone(), "<"), (other.clone(), "<="), (other, "!=")]
+        "==" if ordered => [(compared.clone(), "<="), (compared, ">="), (other.clone(), "!="), (other.clone(), "<"), (other, ">")]
+        "!=" if ordered => [(compared.clone(), "<"), (compared, ">"), (other.clone(), "=="), (other.clone(), "<="), (other, ">=")]
         "==" => [(other, "!=")]
         "!=" => [(other, "==")]
         "&&" => [(connector, "||")]
         "||" => [(connector, "&&")]
-        "+" => [(math, "-"), (arithmetic, "*")]
-        "-" => [(math, "+")]
-        "*" => [(math, "/"), (arithmetic, "+")]
-        "/" => [(math, "*"), (arithmetic, "%")]
-        "%" => [(arithmetic, "/")]
+        "+" => [(math, "-"), (times, "*"), (arithmetic.clone(), "/"), (arithmetic, "%")]
+        "-" => [(math, "+"), (arithmetic.clone(), "*"), (arithmetic.clone(), "/"), (arithmetic, "%")]
+        "*" => [(math, "/"), (arithmetic.clone(), "+"), (arithmetic.clone(), "-"), (arithmetic, "%")]
+        "/" => [(math, "*"), (arithmetic.clone(), "+"), (arithmetic.clone(), "-"), (arithmetic, "%")]
+        "%" => [(arithmetic.clone(), "*"), (arithmetic.clone(), "+"), (arithmetic.clone(), "-"), (arithmetic, "/")]
         "&" => [(bits.clone(), "|"), (bits, "^")]
         "|" => [(bits.clone(), "&"), (bits, "^")]
         "^" => [(bits.clone(), "&"), (bits, "|")]
-        "+=" => [(math, "-=")]
-        "-=" => [(math, "+=")]
-        "*=" => [(math, "/=")]
-        "/=" => [(math, "*=")]
-        _ => []
+        "<<" => [(bits, ">>")]
+        ">>" => [(bits, "<<")]
+        // On flags, `^=` toggles, which the other swap already shows.
+        "&=" => [(bits, "|=")]
+        "|=" => [(bits, "&=")]
+        _ => {
+            if op.len() < 2 || !op.ends_with("=") { return [] }
+            return swaps(op[..op.len() - 1], false, false).map { x => (x.0.clone(), "${x.1}=") }
+        }
     }
+    if !sized { return all }
+    all.filter { x => x.0 == "mutastic/boundary" || x.1 == opposite(op) }
+}
+
+priv fn opposite(op: str) -> str {
+    match op { "<" => ">=", "<=" => ">", ">" => "<=", ">=" => "<", "==" => "!=", "!=" => "==", _ => "" }
 }
 
 priv fn change_of(operator: str, was: str, becomes: str) -> Change {
@@ -103,31 +172,83 @@ priv fn change_of(operator: str, was: str, becomes: str) -> Change {
     match operator {
         "mutastic/boundary" => .Boundary { before, after }
         "mutastic/comparison" => {
-            let differs = match before { "<" | ">=" => ">", ">" | "<=" => "<", _ => "" }
+            let differs = match (before, after) {
+                ("<", _) | (">=", _) | ("==", ">=") | ("!=", "<") => ">"
+                _ => "<"
+            }
             .Compared { before, after, differs }
         }
-        "mutastic/other-comparison" => .Reversed { before, after }
+        "mutastic/other-comparison" => if opposite(before) == after { .Reversed { before, after } } else { .Swapped { before, after } }
         "mutastic/logical-connector" => .Connector { before, after }
+        "mutastic/bitwise" => .Swapped { before, after }
         _ => .Math { before, after }
     }
 }
 
-/// The operator between `left` and `right`, in the code at `whole`, to each it can become.
-priv fn swap(c: Code, mut w: Walk, at: At, whole: Span, left: Span, right: Span) {
-    let op = operator_at(c.text, left.hi)
+/// An operand as it goes beside `op`: in parentheses where it would come apart without them.
+priv fn beside(c: Code, e: blood.SurfaceExprId, op: str, right: bool) -> str {
+    let said = c.said(e)
+    let .Binary { lhs, rhs, .. } = c.kind(e) else { return said }
+    if c.span(lhs).lo != c.span(e).lo { return said }
+    let own = tightness(c.of(operator_at(c.text, c.span(lhs).hi)))
+    // Its right side may run on past it, as a closure does; only its own operator matters here.
+    let _ = rhs
+    if own < tightness(op) || (right && own == tightness(op)) { "($said)" } else { said }
+}
+
+/// Whether code at `s` stands alone, so that looser code in its place needs no parentheses.
+priv fn stands_alone(c: Code, s: Span) -> bool {
+    let hi = s.hi
+    while hi < c.text.len() && (c.text.byte(hi) == ' ' || c.text.byte(hi) == '\t') { hi += 1 }
+    let before = c.text[..s.lo].trim_end()
+    let after = hi == c.text.len() || one_of("\n,;)}]", c.text.byte(hi))
+    // A condition is alone between its `if` and its block.
+    for word in ["if", "while", "assert", "match", "in"] { if before.ends_with(" $word") || before.ends_with("\n$word") || before.ends_with("{$word") { return after || c.text.byte(hi) == '{' } }
+    if !after || before == "" { return after }
+    let last = before.byte(before.len() - 1)
+    if c.text[before.len()..s.lo].contains("\n") { return !continues(before) }
+    before.ends_with("=>") || before.ends_with("return") || one_of("({[,;:", last)
+        || (last == '=' && !before.ends_with("==") && !before.ends_with("!=") && !before.ends_with("<=") && !before.ends_with(">="))
+}
+
+/// Whether a line's end leaves an operator waiting for its other side.
+priv fn continues(before: str) -> bool { one_of("+-*/%&|^<>=!?.", before.byte(before.len() - 1)) && !before.ends_with("=>") }
+
+priv fn one_of(letters: str, b: u8) -> bool {
+    for i in 0..letters.len() { if letters.byte(i) == b { return true } }
+    false
+}
+
+/// The operator between two sides, in the code at `whole`, to each it can become.
+priv fn swap(c: Code, mut w: Walk, at: At, whole: Span, lhs: blood.SurfaceExprId, rhs: blood.SurfaceExprId) {
+    let op = operator_at(c.text, c.span(lhs).hi)
     let before = c.of(op)
-    for to in swaps(before) {
+    let operands: Vec<str> = [plain(c.said(lhs)), plain(c.said(rhs))]
+    let (a, b) = (operands[0].clone(), operands[1].clone())
+    let sized = (is_size(a) && is_zero(b)) || (is_size(b) && is_zero(a))
+    // `+= 1` is a step, not a calculation.
+    let steps = before == "+=" && has(["1", "1u64", "1i64", "1u32", "1i32"], b)
+    for to in swaps(before, is_ordered(a) || is_ordered(b), sized) {
         let (operator, after) = to.clone()
+        if steps && after == "*=" { continue }
+        let left = if after.ends_with("=") && tightness(after) == 0 { c.said(lhs) } else { beside(c, lhs, after, false) }
+        let right = beside(c, rhs, after, true)
+        let mended = "$left${c.text[c.span(lhs).hi..op.lo]}$after${c.text[op.hi..c.span(rhs).lo]}$right"
+        if tightness(after) < tightness(before) && !stands_alone(c, whole) { mended = "($mended)" }
         w.sites.push(Site {
-            operator: operator.clone(),
-            range: whole,
-            caret: op,
-            replacement: "${c.text[whole.lo..op.lo]}$after${c.text[op.hi..whole.hi]}",
-            change: change_of(operator, before, after),
-            operands: [plain(c.text[left.lo..left.hi]), plain(c.text[right.lo..right.hi])],
-            place: at.place,
+            operator: operator.clone(), range: whole, caret: op, replacement: mended,
+            change: change_of(operator, before, after), operands: operands.clone(), place: at.place,
         })
     }
+}
+
+priv fn is_size(code: str) -> bool { code.ends_with(".len()") || code.ends_with(".count()") || code.ends_with(".capacity()") }
+priv fn is_zero(code: str) -> bool { literal(code) is .Some(n) && n.size == 0 }
+/// Whether code shows its type has an order: a number, a character, a size or a conversion.
+priv fn is_ordered(code: str) -> bool {
+    if is_size(code) || (literal(code) is .Some(_)) || (code.len() > 2 && code.starts_with("'")) { return true }
+    for ty in ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64"] { if code.ends_with(".to_$ty()") { return true } }
+    false
 }
 
 /// Everything an expression holds, in source order.
@@ -277,22 +398,63 @@ priv fn condition(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, both: bo
         w.push(at, "mutastic/remove-conditional", c.span(e), to, .Always { condition: "`${plain(code)}`", truth })
         w.sites[w.sites.len() - 1].operands = operands.clone()
     }
+    if both && !bound && operands.len() == 0 { negated(c, mut w, at, e) }
+}
+
+/// The plain values of a type, other than the one `code` is: what a function that got it wrong
+/// would most likely give.
+priv fn plain_values(written: str, code: str) -> Vec<str> {
+    let ty = if written.starts_with("view ") { written[5..].clone() } else { written.clone() }
+    if ty.starts_with("std.") { ty = ty[4..].clone() }
+    let zero = match code { "0" | "0.0" | "0u8" | "0u16" | "0u32" | "0u64" | "0i8" | "0i16" | "0i32" | "0i64" => true, _ => false }
+    if whole_number(ty) { [if zero { "1" } else { "0" }] }
+    else if ty == "f32" || ty == "f64" { [if zero { "1.0" } else { "0.0" }] }
+    else if ty == "bool" { if code == "true" { ["false"] } else if code == "false" { ["true"] } else { ["true", "false"] } }
+    else if ty == "str" && code != "\"\"" { ["\"\""] }
+    else if ty == "Ordering" && !code.ends_with(".Equal") { [".Equal"] }
+    else if ty.starts_with("Option<") && !code.ends_with(".None") { [".None"] }
+    else if (ty.starts_with("Vec<") || ty.starts_with("[")) && !ty.contains(";") && code != "[]" { ["[]"] }
+    else if ty.starts_with("Map<") && code != "Map.new()" { ["Map.new()"] }
+    else if ty.starts_with("Set<") && code != "Set.new()" { ["Set.new()"] }
+    else if ty.starts_with("Result<") {
+        let inner = first_argument(ty)
+        let was = if code.starts_with(".Ok(") { code[4..code.len() - 1].clone() } else { "" }
+        if inner == "()" { if was == "()" { [] } else { [".Ok(())"] } }
+        else { plain_values(inner, was).map { v => ".Ok($v)" } }
+    } else { [] }
+}
+
+/// `Vec<u64>` of `Result<Vec<u64>, str>`.
+priv fn first_argument(ty: str) -> str {
+    let from = (ty.find("<") ?? 0) + 1
+    let depth: u64 = 0
+    for i in from..ty.len() {
+        match ty.byte(i) {
+            '<' | '(' | '[' => depth += 1
+            ')' | ']' => depth -= 1
+            '>' => { if depth == 0 { return ty[from..i].clone() }; depth -= 1 }
+            ',' => if depth == 0 { return ty[from..i].clone() }
+            _ => ()
+        }
+    }
+    ""
 }
 
 /// A returned value made each plain one of the function's type.
 priv fn returned(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
     let code = plain(c.said(e))
-    let ty = if w.returns.starts_with("view ") { w.returns[5..].clone() } else { w.returns.clone() }
-    let zero = match code { "0" | "0.0" | "0u8" | "0u16" | "0u32" | "0u64" | "0i8" | "0i16" | "0i32" | "0i64" => true, _ => false }
-    let to: Vec<str> = if whole_number(ty) { [if zero { "1" } else { "0" }] }
-        else if ty == "f32" || ty == "f64" { [if zero { "1.0" } else { "0.0" }] }
-        else if ty == "bool" { if code == "true" { ["false"] } else if code == "false" { ["true"] } else { ["true", "false"] } }
-        else if ty == "str" && code != "\"\"" { ["\"\""] }
-        else if (ty == "Ordering" || ty == "std.Ordering") && !code.ends_with(".Equal") { [".Equal"] }
-        else if ty.starts_with("Option<") && !code.ends_with(".None") { [".None"] }
-        else if ty.starts_with("Vec<") && code != "[]" { ["[]"] }
-        else { [] }
+    w.returned.push(c.span(e))
+    let to = plain_values(w.returns, code)
     for value in to { w.push(at, "mutastic/return-value", c.span(e), value, .Returns { value: value.clone() }) }
+    if to.len() == 0 && c.facts.defaults.contains(w.returns) && !code.ends_with("Default.default()") {
+        let value = "std.Default.default()"
+        w.push(at, WIDER_RETURNS, c.span(e), value, .Returns { value: value.clone() })
+    }
+    for error in w.errors.clone() {
+        let value = "fail $error"
+        let there = if stands_alone(c, c.span(e)) && !c.text[..c.span(e).lo].trim_end().ends_with("return") { value.clone() } else { "({ $value })" }
+        w.push(at, WIDER_RETURNS, c.span(e), there, .Returns { value: value.clone() })
+    }
 }
 
 /// The values a function's body gives: its last statement's, through each branch.
@@ -332,6 +494,7 @@ priv fn statement(c: Code, mut w: Walk, at: At, s: Statement) {
     match c.kind(e) {
         .Call { .. } | .DotCall { .. } => if !at.used { operator = "mutastic/remove-void-call" }
         .Assign { place, .. } => operator = write_operator(c.said(place))
+        .Fail { .. } => if !at.used { operator = "mutastic/remove-throw" }
         // `rows[next()].n += 1`: the parser takes the computed index out into a `let` first.
         .Let { .. } if !s.binds => operator = "mutastic/remove-field-write"
         .LetPat { pat, value, .. } => {
@@ -345,10 +508,13 @@ priv fn statement(c: Code, mut w: Walk, at: At, s: Statement) {
     if operator == "" { return }
     w.push(at, operator, s.span, "", .Removed { statement: code.clone() })
     let callee = code.split("(")[0]
-    let arid: Option<str> = if has(["dbg", "let _ = dbg"], callee) || callee.starts_with("std.Log.") || callee.starts_with("log.") { .Some(OUTPUT) }
+    let arid: Option<str> = if writes_output(if callee.starts_with("let _ = ") { callee[8..].clone() } else { callee.clone() }) { .Some(OUTPUT) }
         else if callee.ends_with(".reserve") { .Some(CAPACITY) } else { .None }
     w.sites[w.sites.len() - 1].skipped = arid
 }
+
+/// Whether a call by this name only tells someone something.
+priv fn writes_output(callee: str) -> bool { callee == "dbg" || callee.starts_with("std.Log.") || callee.starts_with("log.") }
 
 priv fn write_operator(place: str) -> str {
     if place == "_" { "mutastic/remove-discarded-call" }
@@ -373,37 +539,6 @@ priv fn name_of(c: Code, e: blood.SurfaceExprId) -> Option<Span> {
         }
         _ => .None
     }
-}
-
-/// A call's name to its counterpart.
-priv fn call(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId, name: Span) {
-    let whole = c.span(e)
-    let before = c.of(name)
-    let (operator, after) = match before {
-        "starts_with" => ("library/swap-string", "ends_with")
-        "ends_with" => ("library/swap-string", "starts_with")
-        "trim_start" => ("library/swap-string", "trim_end")
-        "trim_end" => ("library/swap-string", "trim_start")
-        "to_lower" => ("library/swap-string", "to_upper")
-        "to_upper" => ("library/swap-string", "to_lower")
-        "min" => ("library/swap-math", "max")
-        "max" => ("library/swap-math", "min")
-        "floor" => ("library/swap-math", "ceil")
-        "ceil" => ("library/swap-math", "floor")
-        "any" => ("stream/swap-match", "all")
-        "all" => ("stream/swap-match", "any")
-        "filter" => {
-            // `xs.filter { … }` taken out, so everything passes it.
-            let block = operator_at(c.text, name.hi)
-            if name.lo > whole.lo + 1 && c.text.byte(block.lo) == '{' {
-                let kept = c.text[whole.lo..name.lo - 1].clone()
-                w.push(at, "stream/remove-stage", whole, kept, .Replaced { before: plain(c.of(whole)), after: plain(kept) })
-            }
-            return
-        }
-        _ => return
-    }
-    w.push(at, operator, name, after, .Swapped { before, after: after.clone() })
 }
 
 priv fn walk_children(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
@@ -455,6 +590,7 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             let all = statements(c, e)
             for i in 0..all.len() {
                 let s = all[i]
+                break_swapped(c, mut w, at, s.node)
                 let inside = At { used: at.used && i + 1 == all.len(), ..w.place(at, s.span, .Statement) }
                 statement(c, mut w, inside, s)
                 if s.binds { walk_binding(c, mut w, inside, s.node) } else { walk(c, mut w, inside, s.node) }
@@ -472,12 +608,13 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
         .For { start, end, body, otherwise, .. } => {
             let used = At { used: true, ..at }
             walk(c, mut w, used, start)
-            if end is .Some(x) { walk(c, mut w, used, x) }
+            if end is .Some(x) { walk(c, mut w, used, x); range_end(c, mut w, used, start, x) }
             walk(c, mut w, At { used: false, ..at }, body)
             if otherwise is .Some(x) { walk(c, mut w, used, x) }
         }
         .Match { scrutinee, arms } => {
             walk(c, mut w, At { used: true, ..at }, scrutinee)
+            arms_removed(c, mut w, at, arms)
             walk_arms(c, mut w, at, arms)
         }
         .Try { body, arms, .. } => {
@@ -490,11 +627,12 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
         }
         .Binary { op, lhs, rhs } => {
             // An `is` pattern's names are bound only where every side of an `&&` holds.
-            if !(op is .And && binds(c, e)) { 
+            if !(op is .And && binds(c, e)) {
                 // Its own span takes in the parentheses around it.
-                let (left, right) = (c.span(lhs), c.span(rhs))
-                swap(c, mut w, at, Span { lo: left.lo, hi: right.hi }, left, right)
-             }
+                let whole = Span { lo: c.span(lhs).lo, hi: c.span(rhs).hi }
+                swap(c, mut w, at, whole, lhs, rhs)
+                kept_operand(c, mut w, at, whole, lhs, rhs)
+            }
             let used = At { used: true, ..at }
             walk(c, mut w, used, lhs)
             let right = if op is .And | .Or { w.place(used, c.span(rhs), condition_kind(c, rhs)) } else { used }
@@ -503,7 +641,10 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
         .Default { operand, fallback } => {
             if !(c.kind(fallback) is .Return { .. } | .Fail { .. } | .Break { .. } | .Recur { .. }) {
                 let after = c.said(fallback)
-                w.push(at, "optional/always-default", span, after, .Replaced { before: plain(c.of(span)), after: plain(after) })
+                let before = plain(c.of(span))
+                w.push(at, "optional/always-default", span, after, .Replaced { before, after: plain(after) })
+                trapped(c, mut w, at, "optional/no-default", e, operand)
+                unchecked(c, mut w, at, e, operand)
             }
             walk(c, mut w, At { used: true, ..at }, operand)
             walk(c, mut w, At { used: true, ..at }, fallback)
@@ -513,9 +654,10 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             let right = value
             // `a += b` is `a = a + b` to the parser: the code between says which was written.
             if c.kind(value) is .Binary { rhs, .. } && c.of(operator_at(c.text, c.span(place).hi)).len() == 2 {
-                swap(c, mut w, at, span, c.span(place), c.span(rhs))
+                swap(c, mut w, at, span, place, rhs)
                 right = rhs
             }
+            flag_flipped(c, mut w, at, right)
             walk(c, mut w, used, place)
             walk(c, mut w, used, right)
         }
@@ -525,11 +667,37 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             if after != "" && !(c.kind(operand) is .Lit { .. }) && after.split("(").len() == after.split(")").len() {
                 w.push(at, "mutastic/remove-negation", span, after, .Replaced { before: plain(c.of(span)), after: after.clone() })
             }
+            if op is .Neg && c.kind(operand) is .Lit { .. } { constant(c, mut w, at, span); return }
             walk(c, mut w, At { used: true, ..at }, operand)
         }
-        .Lit { spelling } => if (spelling == "true" || spelling == "false") && c.of(span) == spelling {
-            let after = if spelling == "true" { "false" } else { "true" }
-            w.push(at, "mutastic/boolean-constant", span, after, .Replaced { before: spelling.clone(), after: after.clone() })
+        .Lit { .. } => constant(c, mut w, at, span)
+        .Propagate { operand } => {
+            trapped(c, mut w, at, "mutastic/unwrap-try", e, operand)
+            unchecked(c, mut w, at, e, operand)
+            step_omitted(c, mut w, at, operand, span.hi)
+            walk_children(c, mut w, at, e)
+        }
+        .Is { value, pat } => {
+            present_swapped(c, mut w, at, pat)
+            walk(c, mut w, At { used: true, ..at }, value)
+        }
+        .ByteSlice { lo, hi, .. } => {
+            if lo is .Some(from) && hi is .Some(to) { range_end(c, mut w, at, from, to) }
+            walk_children(c, mut w, at, e)
+        }
+        .Comprehension { source, end, .. } => {
+            if end is .Some(x) { range_end(c, mut w, at, source, x) }
+            walk_children(c, mut w, at, e)
+        }
+        .Construct { head, fields, update } => {
+            if update is .Some(_) { fields_removed(c, mut w, at, head, fields) }
+            for f in fields { flag_flipped(c, mut w, at, f.value) }
+            walk_children(c, mut w, at, e)
+        }
+        .Fail { value } => {
+            let first = w.sites.len()
+            walk(c, mut w, At { used: true, ..at }, value)
+            messages_skipped(c, mut w, first, value)
         }
         .Call { .. } | .DotCall { .. } => {
             let name = name_of(c, e)
@@ -538,9 +706,9 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
             walk_children(c, mut w, at, e)
             let .Some(n) = name else { return }
             let said = c.text[span.lo..n.hi]
-            if said.ends_with("with_capacity") || said.ends_with(".reserve") {
-                for i in first..w.sites.len() { w.sites[i].skipped = .Some(CAPACITY) }
-            }
+            let why = if said.ends_with("with_capacity") || said.ends_with(".reserve") { CAPACITY } else if writes_output(said) { OUTPUT }
+                else if c.of(n) == "sleep" { WAIT } else { return }
+            for i in first..w.sites.len() { w.sites[i].skipped = .Some(why.clone()) }
         }
         _ => walk_children(c, mut w, at, e)
     }
@@ -550,8 +718,13 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
 priv fn walk_binding(c: Code, mut w: Walk, outer: At, e: blood.SurfaceExprId) {
     let at = At { used: true, ..outer }
     match c.kind(e) {
-        .Let { value, .. } => walk(c, mut w, at, value)
-        .LetPat { value, otherwise, .. } => {
+        .Let { name, ty, value, .. } => {
+            if ty is .Some(t) && c.type_said(t).starts_with("Option<") { w.options.push(name.clone()) }
+            flag_flipped(c, mut w, at, value)
+            walk(c, mut w, at, value)
+        }
+        .LetPat { pat, value, otherwise, .. } => {
+            if otherwise is .Some(x) { never_matched(c, mut w, at, c.span(e).lo, pat, value, x) }
             walk(c, mut w, at, value)
             if otherwise is .Some(x) { walk(c, mut w, at, x) }
         }
@@ -595,7 +768,10 @@ priv fn add_function(mut found: Found, c: Code, item: blood.SurfaceItem, ns: str
     if c.span(body).lo == c.span(body).hi { return }
     let returns = match ret { .Some(t) => { let s = span_of(c.tree.types[t.index()].span); plain(c.text[s.lo..s.hi]) }, .None => "" }
     let walked = Walk { places: std.mem.take(mut places), returns: returns.clone() }
+    if has(operators, WIDER_RETURNS) && !(fails_row is .None) { errors_of_body(c, mut walked.errors, body) }
     if returns != "" { tail(c, mut walked, At {}, body) }
+    for p in params { if c.type_said(p.ty).starts_with("Option<") { walked.options.push(p.name.clone()) } }
+    whole_function(c, mut walked, params, body, span_of(item.name_span))
     walk(c, mut walked, At { used: returns != "" }, body)
     found.in_unsafe += walked.in_unsafe
     places = std.mem.take(mut walked.places)
@@ -634,6 +810,7 @@ priv fn add_function(mut found: Found, c: Code, item: blood.SurfaceItem, ns: str
     let seen: Map<str, u64> = Map.new()
     for o in order {
         let site = sites[o.2].clone()
+        if site.operator == WIDER_RETURNS { site.operator = "mutastic/return-value" }
         let original = plain(c.text[site.range.lo..site.range.hi])
         let to = plain(site.replacement)
         let key = "${site.operator}\n$original\n$to"
@@ -663,6 +840,9 @@ priv fn rebinds(body: str, name: str) -> bool {
     false
 }
 
+/// The set that first has an operator: 0 is the defaults.
+pub fn set_of(operator: str) -> u64 { if has(DEFAULTS, operator) { 0 } else if has(STRONGER, operator) { 1 } else { 2 } }
+
 /// Skips each mutant that makes the same code as another at its place: only the first of the
 /// strongest set runs.
 priv fn mark_twins(mut found: Found) {
@@ -673,7 +853,7 @@ priv fn mark_twins(mut found: Found) {
         if m.skipped is .Some(_) { continue }
         let key = "${found.functions[m.function].file}:${m.site.range.lo}..${m.site.range.hi}:${m.site.replacement}"
         let better = match runs.lookup(key) {
-            .Some(j) => !has(DEFAULTS, found.mutants[j].site.operator) && has(DEFAULTS, m.site.operator)
+            .Some(j) => set_of(m.site.operator) < set_of(found.mutants[j].site.operator)
             .None => true
         }
         if better { runs.insert(key.clone(), i) }
@@ -689,7 +869,7 @@ priv fn mark_twins(mut found: Found) {
 /// The tests written in a file, or none when the parser refuses it.
 pub fn tests_in(text: str) -> Option<Vec<Written>> {
     let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { return .None } }
-    let c = Code { text: text.clone(), tree }
+    let c = Code { text: text.clone(), tree, facts: Facts {} }
     let out: Vec<Written> = []
     for item in c.tree.items {
         let .Test { body, .. } = item.kind else { continue }
@@ -704,19 +884,26 @@ pub fn tests_in(text: str) -> Option<Vec<Written>> {
 /// The mutants of `files`, each a path and its text.
 pub fn find(files: Vec<(str, str)>, operators: [str]) -> Found {
     let found = Found {}
+    let codes: Vec<(str, Code)> = []
     for f in files {
         let (path, text) = f.clone()
         let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { found.refused.push(path); continue } }
-        let c = Code { text: text.clone(), tree }
+        codes.push((path, Code { text, tree, facts: Facts {} }))
+    }
+    let facts = Facts {}
+    for c in codes { declared(c.1, mut facts) }
+    for each in codes {
+        let path = each.0.clone()
+        let c = each.1.clone()
+        c.facts = facts.clone()
         let file = found.files.len()
-        found.files.push(SourceFile { path, text })
+        found.files.push(SourceFile { path, text: c.text.clone() })
         let places: Vec<Place> = []
         for item in c.tree.items {
             match item.kind {
                 .Fn { .. } => add_function(mut found, c, item, item.ns, file, "", mut places, operators)
                 .Impl { for_ty, members, .. } => {
-                    let s = span_of(c.tree.types[for_ty.index()].span)
-                    let owner = plain(c.text[s.lo..s.hi]).split("<")[0].clone()
+                    let owner = c.type_said(for_ty).split("<")[0].clone()
                     for m in members { add_function(mut found, c, c.tree.members[m.index()], item.ns, file, owner, mut places, operators) }
                 }
                 _ => ()

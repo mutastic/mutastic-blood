@@ -12,8 +12,8 @@ export MUTASTIC_GITHUB=off
 unset CLAUDECODE MUTASTIC_AGENT MUTASTIC_FORMAT MUTASTIC_PROGRESS || true
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -R samples/pricing "$work/pricing"
-rm -rf "$work/pricing/.blood"
+cp -R samples/pricing samples/operators "$work"
+rm -rf "$work/pricing/.blood" "$work/operators/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
 steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
@@ -21,12 +21,13 @@ steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-
 expect() {
     name=$1; shift
     status=0
-    (cd "$work/pricing" && "$edition" "$@") > "$work/out" 2>&1 || status=$?
+    (cd "$work/$in" && "$edition" "$@") > "$work/out" 2>&1 || status=$?
     { echo "\$ mutastic $*"; steady < "$work/out"; echo "exit $status"; } > "$work/said"
     if [ "$update" = 1 ]; then cp "$work/said" "samples/expected/$name.txt"; return; fi
     if diff -u "samples/expected/$name.txt" "$work/said"; then echo "ok $name"; else echo "not as expected: $name" >&2; failed=1; fi
 }
 update=0
+in=pricing
 [ "${1:-}" != --update ] || update=1
 expect mutants mutants
 expect estimate-none mutants --operators=stronger
@@ -72,6 +73,11 @@ printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\n
 expect configured run --format=full
 printf 'rules:\n  - skip: pricing.Pricing.discount\n' > "$work/pricing/mutastic.yaml"
 expect config-refused run
+# Every operator's mutants, on a place for each: that they compile, and how each reads.
+in=operators
+expect operators mutants --operators=all
+expect operators-run run --operators=all --no-suggestions --threshold=0 --format=grouped
+in=pricing
 # An agent's task, in a repository of its own.
 rm -rf "$work/pricing"
 cp -R samples/pricing "$work/pricing"

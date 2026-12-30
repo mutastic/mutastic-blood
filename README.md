@@ -77,6 +77,9 @@ dist/mutastic run samples/pricing
 | `mutastic init --agents [DIR]` | Print notes for a coding agent's AGENTS.md, or write them with `--write` |
 | `mutastic mutants [DIR]` | List the mutants without running anything; `--estimate` says what each set of operators would take |
 
+A run makes the most telling kinds of change. `--operators=stronger` and `--operators=all` make
+more: [docs/operators.md](docs/operators.md) lists all 47.
+
 `mutastic run --since` mutates only the lines you changed, and `--report=sarif` writes a report for
 code scanning. On GitHub Actions a run marks the first misses on a pull request's lines.
 `--format=jsonl` prints an event a line, for a tool. `mutastic <command> --help` lists the options.
@@ -127,8 +130,6 @@ mutant is run against those tests alone.
 It has every command and option of the editions' shared contract, but not everything the Java, Rust
 and Swift editions do:
 
-- **Operators:** it has 20, and no `extended` set. `mutastic mutants --operators=all` lists what
-  they'd change.
 - **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
   edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
   `MUTASTIC_ARID=audit` isn't read.

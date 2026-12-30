@@ -39,7 +39,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--force-coverage", takes: .Nothing, shows: "", says: "Build and run every test even when no mutant is there to run, to check or time the suite" }
         Choice { name: "--no-suggestions", takes: .Nothing, shows: "", says: "Don't look for a test that catches each missed mutant" }
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another" }
-        Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
+        Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, extended, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
         Choice { name: "--report", takes: .Value, shows: "=KINDS", says: "The report files a full run writes in .blood/mutastic: json, html or sarif, several split by a comma, or none; json and html unless set" }
         Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT" }
         Choice { name: "--each-mutant", takes: .Nothing, shows: "", says: "A card for every missed mutant, not one for the mutants of each line" }
@@ -47,7 +47,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--color", takes: .Value, shows: "=WHEN", says: "Colour: auto, always or never; auto uses it on a terminal that wants it. Also: NO_COLOR, FORCE_COLOR" }
         Choice { name: "--hyperlinks", takes: .Value, shows: "=WHEN", says: "File locations as links a terminal can open: auto, always or never; auto uses them on a terminal" }
         Choice { name: "--progress", takes: .Value, shows: "=STYLE", says: "Progress on stderr: auto, bar, counter or none; here, lines unless none" }
-        Choice { name: "--estimate", takes: .Nothing, shows: "", says: "Run every test once, with no mutant in, and estimate what defaults, stronger and all would take" }
+        Choice { name: "--estimate", takes: .Nothing, shows: "", says: "Run every test once, with no mutant in, and estimate what each set of operators would take" }
         Choice { name: "--top", takes: .Value, shows: "=N", says: "How many of the queue next shows, at most one a function and two a file; 1 unless set, at most 25" }
         Choice { name: "--reason", takes: .Value, shows: "=WHY", says: "Why the mutant isn't worth a test: every ignore says" }
         Choice { name: "--as", takes: .Value, shows: "=KIND", says: "What sort of decision it is: equivalent, unreachable, telemetry, deprecated or accepted-risk" }
@@ -215,7 +215,7 @@ priv fn needs(name: str) -> str {
         "--at" => "a source file and a line, as --at=src/shop.blood:12, or lines, as :12-20"
         "--only" => "a mutant's id"
         "--as" => "equivalent, unreachable, telemetry, deprecated or accepted-risk"
-        "--operators" => "a set, defaults, stronger or all, or an operator's id"
+        "--operators" => "a set (defaults, stronger, extended or all), a namespace or an operator's id"
         "--format" => "one of ${either(FORMATS)}"
         "--vocabulary" | "--color" | "--hyperlinks" | "--progress" => "one of ${either(choices_of(name))}"
         "--shard" => "a share and how many, as 2/4"
@@ -276,32 +276,47 @@ pub fn places(given: str) -> Vec<Lines> fails { Failed } {
     out
 }
 
-/// The operators `--operators` chooses: a set, an id or a namespace each, with `-` to leave one out.
-pub fn operators_of(given: str) -> Vec<str> fails { Failed } {
-    let every = DEFAULTS.to_vec()
-    for o in STRONGER { every.push(o.clone()) }
-    let out: Vec<str> = []
-    for each in given.split(",") {
-        let word = each.trim().clone()
+/// Every set, as `--operators` names it.
+pub const SETS: [str; 4] = ["defaults", "stronger", "extended", "all"]
+
+priv fn set(name: str) -> Vec<str> {
+    let out = DEFAULTS.to_vec()
+    if name != "defaults" { for o in STRONGER { out.push(o.clone()) } }
+    if name == "extended" || name == "all" { for o in EXTENDED { out.push(o.clone()) }; out.push(WIDER_RETURNS.clone()) }
+    out
+}
+
+/// The operators `--operators` chooses: a set, a namespace or an id each, with `-` to leave one out.
+/// A list that only leaves some out leaves them out of the defaults.
+pub fn operators_of(given: str) -> Vec<str> fails { Failed } { operators_from(given, "--operators")? }
+
+/// The same, from a place an error can say.
+pub fn operators_from(given: str, from: str) -> Vec<str> fails { Failed } {
+    let every = set("all")
+    let words = given.split(",").map { x => x.trim().clone() }
+    let out: Vec<str> = if (words.all { x => x.starts_with("-") }) { set("defaults") } else { [] }
+    for word in words {
         let leaves = word.starts_with("-")
-        if leaves { word = word[1..].clone() }
-        let meant = match word {
-            "defaults" => DEFAULTS.to_vec()
-            "stronger" | "all" => every.clone()
-            _ => every.filter { o => o == word || o == "mutastic/$word" || o.starts_with("$word/") }
-        }
-        if meant.len() == 0 {
-            let near = closest(word, every) ?? closest(word, every.map { o => o[(o.find("/") ?? 0) + 1..].clone() }) ?? ""
-            if word == "" { word = "\"\"" }
-            let after = if near != "" { " There's one called $near." } else { " The sets are defaults, stronger and all; the operators are ${std.text.join(every, ", ")}." }
-            fail Failed { code: "option-value", why: "--operators has no operator $word.$after" }
-        }
-        if leaves {
-            if out.len() == 0 { out = DEFAULTS.to_vec() }
-            out = out.filter { o => !has(meant, o) }
-        } else { for m in meant { if !has(out, m) { out.push(m.clone()) } } }
+        let name = if leaves { word[1..].clone() } else { word.clone() }
+        let meant = if has(SETS, name) { set(name) } else { every.filter { o => o == name || (!name.contains("/") && o.starts_with("$name/")) } }
+        if meant.len() == 0 { fail Failed { code: "config", why: no_operator(from, if name == "" { "\"\"" } else { name }) } }
+        if leaves { out = out.filter { o => !has(meant, o) } }
+        else { for m in meant { if !has(out, m) { out.push(m.clone()) } } }
     }
     out
+}
+
+/// What takes an operator, for a word that names none.
+priv fn no_operator(from: str, name: str) -> str {
+    let ids = set("all").filter { o => o != WIDER_RETURNS }
+    let spaces: Vec<str> = []
+    for o in ids { let s = o.split("/")[0].clone(); if !has(spaces, s) { spaces.push(s) } }
+    spaces.sort()
+    let names = SETS.to_vec()
+    for s in spaces { names.push(s.clone()) }
+    for o in ids { names.push(o.clone()) }
+    let near = match closest(name, names) { .Some(x) => " There's one called $x.", .None => "" }
+    "$from: $name isn't an operator mutastic has.$near\nIt takes a set (${either(SETS)}), a namespace (${either(spaces)}) or an operator's id. To see each id:\n  mutastic mutants --operators=all"
 }
 
 /// Text in lines of at most 100 columns, each after the first starting `indent` in.

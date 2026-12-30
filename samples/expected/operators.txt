@@ -1,0 +1,414 @@
+$ mutastic mutants --operators=all
+m866986c2 operators.blood:7:8 mutastic/replace-body line_total() only returns 0 in operators.line_total (skipped: twin: same as mf2e8b886)
+m34889c79 operators.blood:7:19 mutastic/default-parameter price is 0 from the start of line_total() in operators.line_total
+mffdcc61f operators.blood:7:31 mutastic/default-parameter quantity is 0 from the start of line_total() in operators.line_total
+mf2e8b886 operators.blood:7:55 mutastic/return-value returns 0 instead in operators.line_total
+m5556c3ed operators.blood:7:55 mutastic/keep-operand price * quantity becomes price in operators.line_total
+m966e7ce3 operators.blood:7:55 mutastic/keep-operand price * quantity becomes quantity in operators.line_total
+maffc2e17 operators.blood:7:61 mutastic/math * becomes / in operators.line_total
+mb4e78761 operators.blood:7:61 mutastic/other-arithmetic * becomes + in operators.line_total
+mc292ff52 operators.blood:7:61 mutastic/other-arithmetic * becomes - in operators.line_total
+m03914b6f operators.blood:7:61 mutastic/other-arithmetic * becomes % in operators.line_total
+md846a488 operators.blood:8:8 mutastic/replace-body with_fee() only returns 0 in operators.with_fee (skipped: twin: same as m5e61f96f)
+m43adadfe operators.blood:8:17 mutastic/default-parameter price is 0 from the start of with_fee() in operators.with_fee
+m094c24e1 operators.blood:8:29 mutastic/default-parameter fee is 0 from the start of with_fee() in operators.with_fee
+m5e61f96f operators.blood:8:48 mutastic/return-value returns 0 instead in operators.with_fee
+m3ad80989 operators.blood:8:48 mutastic/keep-operand price + fee becomes price in operators.with_fee
+mfb32399d operators.blood:8:48 mutastic/keep-operand price + fee becomes fee in operators.with_fee
+m5503686f operators.blood:8:54 mutastic/math + becomes - in operators.with_fee
+m6bd11c22 operators.blood:8:54 mutastic/arithmetic-replacement + becomes * in operators.with_fee
+ma33d7625 operators.blood:8:54 mutastic/other-arithmetic + becomes / in operators.with_fee
+m2114e74d operators.blood:8:54 mutastic/other-arithmetic + becomes % in operators.with_fee
+mb9f12047 operators.blood:9:8 mutastic/replace-body postage() only returns 0 in operators.postage (skipped: twin: same as m934632d2)
+m65768516 operators.blood:9:16 mutastic/default-parameter kilos is 0 from the start of postage() in operators.postage
+m934632d2 operators.blood:9:37 mutastic/return-value returns 0 instead in operators.postage
+m6404835a operators.blood:9:37 mutastic/keep-operand 2 + kilos * 3 becomes kilos * 3 in operators.postage
+m0972d721 operators.blood:9:37 mutastic/constant-value 2 becomes 3 in operators.postage
+mca5c9a85 operators.blood:9:37 mutastic/constant-value 2 becomes 1 in operators.postage
+md44d259c operators.blood:9:37 mutastic/constant-value 2 becomes 0 in operators.postage
+m34f1d815 operators.blood:9:39 mutastic/math + becomes - in operators.postage
+ma76ff923 operators.blood:9:39 mutastic/arithmetic-replacement + becomes * in operators.postage
+me32a0836 operators.blood:9:39 mutastic/other-arithmetic + becomes / in operators.postage
+m5a4f27e6 operators.blood:9:39 mutastic/other-arithmetic + becomes % in operators.postage
+m66b489d3 operators.blood:9:41 mutastic/keep-operand kilos * 3 becomes kilos in operators.postage
+mea6083b3 operators.blood:9:47 mutastic/math * becomes / in operators.postage
+m34d9f9da operators.blood:9:47 mutastic/other-arithmetic * becomes + in operators.postage
+m8488b9b1 operators.blood:9:47 mutastic/other-arithmetic * becomes - in operators.postage
+ma1bdcf08 operators.blood:9:47 mutastic/other-arithmetic * becomes % in operators.postage
+md606e931 operators.blood:9:49 mutastic/constant-value 3 becomes 4 in operators.postage
+m0b452464 operators.blood:9:49 mutastic/constant-value 3 becomes 2 in operators.postage
+mfc48e4f4 operators.blood:9:49 mutastic/constant-value 3 becomes 0 in operators.postage
+m962d3679 operators.blood:9:49 mutastic/constant-value 3 becomes 1 in operators.postage
+m5e00c523 operators.blood:10:8 mutastic/replace-body average() only returns 0 in operators.average (skipped: twin: same as mb5f2241d)
+mbc14ba8a operators.blood:10:16 mutastic/default-parameter a is 0 from the start of average() in operators.average
+mf0e2d1b4 operators.blood:10:24 mutastic/default-parameter b is 0 from the start of average() in operators.average
+mb5f2241d operators.blood:10:41 mutastic/return-value returns 0 instead in operators.average
+mbe90681a operators.blood:10:41 mutastic/keep-operand (a + b) / 2 becomes (a + b) in operators.average
+m53b523ed operators.blood:10:42 mutastic/keep-operand a + b becomes a in operators.average
+m9a2578f8 operators.blood:10:42 mutastic/keep-operand a + b becomes b in operators.average
+mf76c4e7f operators.blood:10:44 mutastic/math + becomes - in operators.average
+m55eed439 operators.blood:10:44 mutastic/arithmetic-replacement + becomes * in operators.average
+md6d55db7 operators.blood:10:44 mutastic/other-arithmetic + becomes / in operators.average
+m50e700b7 operators.blood:10:44 mutastic/other-arithmetic + becomes % in operators.average
+mce6bf2a0 operators.blood:10:49 mutastic/math / becomes * in operators.average
+mb78bbd56 operators.blood:10:49 mutastic/other-arithmetic / becomes + in operators.average
+m4a73858f operators.blood:10:49 mutastic/other-arithmetic / becomes - in operators.average
+m4714e97d operators.blood:10:49 mutastic/other-arithmetic / becomes % in operators.average
+m7f2d4eca operators.blood:10:51 mutastic/constant-value 2 becomes 3 in operators.average
+mdcf3898b operators.blood:10:51 mutastic/constant-value 2 becomes 1 in operators.average
+m6ea3806b operators.blood:10:51 mutastic/constant-value 2 becomes 0 in operators.average
+m9c285ce2 operators.blood:11:8 mutastic/replace-body reversed() only returns 0 in operators.reversed (skipped: twin: same as mc1e39539)
+m9627c8d9 operators.blood:11:17 mutastic/default-parameter balance is 0 from the start of reversed() in operators.reversed
+mc1e39539 operators.blood:11:40 mutastic/return-value returns 0 instead in operators.reversed
+me204017b operators.blood:11:40 mutastic/remove-negation -balance becomes balance in operators.reversed
+m9a48ffa1 operators.blood:12:8 mutastic/replace-body has_flag() only returns true in operators.has_flag (skipped: twin: same as m714e20d7)
+mabd4085e operators.blood:12:8 mutastic/replace-body has_flag() only returns false in operators.has_flag (skipped: twin: same as me3dca1b9)
+m94487ea7 operators.blood:12:17 mutastic/default-parameter flags is 0 from the start of has_flag() in operators.has_flag
+m6ff078d4 operators.blood:12:28 mutastic/default-parameter flag is 0 from the start of has_flag() in operators.has_flag
+m714e20d7 operators.blood:12:48 mutastic/return-value returns true instead in operators.has_flag
+me3dca1b9 operators.blood:12:48 mutastic/return-value returns false instead in operators.has_flag
+m357f79bd operators.blood:12:54 mutastic/bitwise & becomes | in operators.has_flag
+m488c7d68 operators.blood:12:54 mutastic/bitwise & becomes ^ in operators.has_flag
+mecf6f263 operators.blood:12:61 mutastic/comparison != becomes < in operators.has_flag
+m38719753 operators.blood:12:61 mutastic/comparison != becomes > in operators.has_flag
+m344d69b5 operators.blood:12:61 mutastic/other-comparison != becomes == in operators.has_flag
+mc990b57d operators.blood:12:61 mutastic/other-comparison != becomes <= in operators.has_flag
+mf416e00b operators.blood:12:61 mutastic/other-comparison != becomes >= in operators.has_flag
+m1b39d09e operators.blood:12:64 mutastic/constant-value 0 becomes 1 in operators.has_flag
+mb20716ad operators.blood:13:8 mutastic/replace-body doubled() only returns 0 in operators.doubled (skipped: twin: same as md8029b9e)
+me1fbbc2a operators.blood:13:16 mutastic/default-parameter n is 0 from the start of doubled() in operators.doubled
+md8029b9e operators.blood:13:33 mutastic/return-value returns 0 instead in operators.doubled
+m4be92cae operators.blood:13:35 mutastic/bitwise << becomes >> in operators.doubled
+m82b48555 operators.blood:13:38 mutastic/constant-value 1 becomes 2 in operators.doubled
+me51b523f operators.blood:13:38 mutastic/constant-value 1 becomes 0 in operators.doubled
+m1688abc8 operators.blood:14:8 mutastic/replace-body add_points() only returns 0 in operators.add_points (skipped: twin: same as mb94dcae7)
+m406e9635 operators.blood:14:19 mutastic/default-parameter points is 0 from the start of add_points() in operators.add_points
+m9f34b4a8 operators.blood:14:32 mutastic/default-parameter more is 0 from the start of add_points() in operators.add_points
+mb94dcae7 operators.blood:14:75 mutastic/return-value returns 0 instead in operators.add_points
+m2bbb06d4 operators.blood:14:82 library/unchecked-arithmetic points.checked_add(more)? becomes points.wrapping_add(more) in operators.add_points
+m8717932d operators.blood:14:82 mutastic/math checked_add becomes checked_sub in operators.add_points
+m621198b7 operators.blood:14:99 mutastic/unwrap-try points.checked_add(more)? becomes points.checked_add(more) ?? mutastic.trap() in operators.add_points
+mdc623eb5 operators.blood:15:8 mutastic/replace-body add_or_most() only returns 0 in operators.add_or_most (skipped: twin: same as m746d410e)
+m1ce2c0b7 operators.blood:15:20 mutastic/default-parameter points is 0 from the start of add_or_most() in operators.add_or_most
+me2ec5f5c operators.blood:15:33 mutastic/default-parameter more is 0 from the start of add_or_most() in operators.add_or_most
+m746d410e operators.blood:15:53 mutastic/return-value returns 0 instead in operators.add_or_most
+mb812e16d operators.blood:15:53 optional/always-default points.checked_add(more) ?? std.u64.MAX becomes std.u64.MAX in operators.add_or_most
+md5b7e25b operators.blood:15:53 optional/no-default points.checked_add(more) ?? std.u64.MAX becomes points.checked_add(more) ?? mutastic.trap() in operators.add_or_most
+mf49e91e7 operators.blood:15:60 library/unchecked-arithmetic points.checked_add(more) ?? std.u64.MAX becomes points.wrapping_add(more) in operators.add_or_most
+m03116e30 operators.blood:15:60 mutastic/math checked_add becomes checked_sub in operators.add_or_most
+mb073487e operators.blood:16:8 mutastic/replace-body capped() only returns 0 in operators.capped (skipped: twin: same as m6a24674e)
+mec096cc6 operators.blood:16:15 mutastic/default-parameter points is 0 from the start of capped() in operators.capped
+meae8efe7 operators.blood:16:28 mutastic/default-parameter more is 0 from the start of capped() in operators.capped
+m6a24674e operators.blood:16:48 mutastic/return-value returns 0 instead in operators.capped
+m023cfa35 operators.blood:16:55 mutastic/math saturating_add becomes saturating_sub in operators.capped
+m8dd811e1 operators.blood:16:55 library/unchecked-arithmetic saturating_add becomes wrapping_add in operators.capped
+m16fefeb9 operators.blood:17:8 mutastic/replace-body slide() only returns 0 in operators.slide (skipped: twin: same as m41abc4e8)
+me9ed2806 operators.blood:17:14 mutastic/default-parameter steps is 0 from the start of slide() in operators.slide
+m56f3639b operators.blood:17:26 mutastic/default-parameter count is 0 from the start of slide() in operators.slide
+m41abc4e8 operators.blood:17:47 mutastic/return-value returns 0 instead in operators.slide
+m771ee12a operators.blood:17:55 library/plain-division std.i64.rem_floor(steps, count) becomes steps % count in operators.slide
+md3978437 operators.blood:18:8 mutastic/replace-body quantity() only returns 0 in operators.quantity
+m0b537b4c operators.blood:18:17 mutastic/default-parameter text is "" from the start of quantity() in operators.quantity
+mc0a5ee32 operators.blood:19:8 mutastic/remove-conditional text.is_empty() is always true in operators.quantity
+m87bda7d4 operators.blood:19:8 mutastic/remove-conditional text.is_empty() is always false in operators.quantity
+m4fa3da98 operators.blood:19:8 mutastic/other-comparison text.is_empty() becomes !text.is_empty() in operators.quantity
+mda8bc1f2 operators.blood:19:26 mutastic/remove-throw fail .Empty { why: "no quantity given" } is removed in operators.quantity
+md8b83151 operators.blood:19:45 mutastic/string-constant "no quantity given" becomes "" in operators.quantity (skipped: arid: only an error's message)
+m01ab0e75 operators.blood:20:35 mutastic/omit-call .trim() is left out in operators.quantity
+m95e81ad1 operators.blood:20:43 mutastic/unwrap-try std.num.parse_u64(text.trim())? becomes std.num.parse_u64(text.trim()) ?? mutastic.trap() in operators.quantity
+m231a5793 operators.blood:21:8 mutastic/remove-conditional n > 100 is always true in operators.quantity
+m816d2529 operators.blood:21:8 mutastic/remove-conditional n > 100 is always false in operators.quantity
+m872993ef operators.blood:21:10 mutastic/boundary > becomes >= in operators.quantity
+m7e914983 operators.blood:21:10 mutastic/comparison > becomes != in operators.quantity
+m04729a9c operators.blood:21:10 mutastic/other-comparison > becomes <= in operators.quantity
+m0e6d20ea operators.blood:21:10 mutastic/other-comparison > becomes < in operators.quantity
+m7c6169d6 operators.blood:21:10 mutastic/other-comparison > becomes == in operators.quantity
+med4aa64e operators.blood:21:12 mutastic/constant-value 100 becomes 101 in operators.quantity
+ma0bcce15 operators.blood:21:12 mutastic/constant-value 100 becomes 99 in operators.quantity
+md92f5a96 operators.blood:21:12 mutastic/constant-value 100 becomes 0 in operators.quantity
+m1b7838f2 operators.blood:21:12 mutastic/constant-value 100 becomes 1 in operators.quantity
+m65bffce4 operators.blood:21:18 mutastic/remove-throw fail Refused.TooMany is removed in operators.quantity
+m1a697290 operators.blood:22:5 mutastic/return-value returns 0 instead in operators.quantity
+m15ea54ca operators.blood:22:5 mutastic/return-value returns fail .Empty { why: "no quantity given" } instead in operators.quantity
+m303caf49 operators.blood:22:5 mutastic/return-value returns fail Refused.TooMany instead in operators.quantity
+ma1e344f5 operators.blood:24:8 mutastic/replace-body valid_code() only returns true in operators.valid_code (skipped: twin: same as m211c9187)
+me06eec55 operators.blood:24:8 mutastic/replace-body valid_code() only returns false in operators.valid_code (skipped: twin: same as mf45056f8)
+maf05f40d operators.blood:24:19 mutastic/default-parameter code is "" from the start of valid_code() in operators.valid_code
+m211c9187 operators.blood:24:40 mutastic/return-value returns true instead in operators.valid_code
+mf45056f8 operators.blood:24:40 mutastic/return-value returns false instead in operators.valid_code
+m78996f61 operators.blood:24:51 mutastic/comparison == becomes <= in operators.valid_code
+m4e84c3c3 operators.blood:24:51 mutastic/comparison == becomes >= in operators.valid_code
+m60cd554c operators.blood:24:51 mutastic/other-comparison == becomes != in operators.valid_code
+m5fb82ff4 operators.blood:24:51 mutastic/other-comparison == becomes < in operators.valid_code
+m5c2ac0ca operators.blood:24:51 mutastic/other-comparison == becomes > in operators.valid_code
+ma2393918 operators.blood:24:54 mutastic/constant-value 6 becomes 7 in operators.valid_code
+m2c82de81 operators.blood:24:54 mutastic/constant-value 6 becomes 5 in operators.valid_code
+mab136206 operators.blood:24:54 mutastic/constant-value 6 becomes 0 in operators.valid_code
+m3ef70eb6 operators.blood:24:54 mutastic/constant-value 6 becomes 1 in operators.valid_code
+mcd6bc3a4 operators.blood:24:56 mutastic/logical-connector && becomes || in operators.valid_code
+m72ff6fb7 operators.blood:24:64 library/swap-string starts_with becomes ends_with in operators.valid_code
+m6827b6dd operators.blood:24:76 mutastic/string-constant "A" becomes "" in operators.valid_code
+m31dba643 operators.blood:25:48 mutastic/return-value returns std.Default.default() instead in operators.muted
+me9f3d8ad operators.blood:25:59 mutastic/remove-struct-field volume: 0 is left out in operators.muted
+mc9b2ddb8 operators.blood:25:67 mutastic/constant-value 0 becomes 1 in operators.muted
+me94397c2 operators.blood:25:70 mutastic/remove-struct-field muted: true is left out in operators.muted
+m59ed2ab8 operators.blood:25:77 mutastic/boolean-constant true becomes false in operators.muted
+m949dbb44 operators.blood:26:8 mutastic/replace-body first_or() only returns 0 in operators.first_or
+m4ea0cf4c operators.blood:26:17 mutastic/default-parameter xs is [] from the start of first_or() in operators.first_or
+m08e874cd operators.blood:26:28 mutastic/null-parameter other is .None from the start of first_or() in operators.first_or
+m3ad9be81 operators.blood:27:9 mutastic/remove-conditional let .Some(d) = other is always false in operators.first_or
+mab112111 operators.blood:27:40 mutastic/return-value returns 1 instead in operators.first_or
+m9c93b6aa operators.blood:29:12 mutastic/remove-conditional x == 0 is always true in operators.first_or
+med07bf01 operators.blood:29:12 mutastic/remove-conditional x == 0 is always false in operators.first_or
+m7cfb0ff2 operators.blood:29:14 mutastic/comparison == becomes <= in operators.first_or
+m0bafc773 operators.blood:29:14 mutastic/comparison == becomes >= in operators.first_or
+m8f450ac4 operators.blood:29:14 mutastic/other-comparison == becomes != in operators.first_or
+m3a9cacda operators.blood:29:14 mutastic/other-comparison == becomes < in operators.first_or
+m5a1224d2 operators.blood:29:14 mutastic/other-comparison == becomes > in operators.first_or
+m0b04bf90 operators.blood:29:17 mutastic/constant-value 0 becomes 1 in operators.first_or
+m7ac8cb1c operators.blood:29:21 mutastic/swap-break continue becomes break in operators.first_or
+mb0ad0e6c operators.blood:30:12 mutastic/remove-conditional x > 50 is always true in operators.first_or
+m16ef965b operators.blood:30:12 mutastic/remove-conditional x > 50 is always false in operators.first_or
+m07528802 operators.blood:30:14 mutastic/boundary > becomes >= in operators.first_or
+m1131fde6 operators.blood:30:14 mutastic/comparison > becomes != in operators.first_or
+m8896edc1 operators.blood:30:14 mutastic/other-comparison > becomes <= in operators.first_or
+mc8ccd342 operators.blood:30:14 mutastic/other-comparison > becomes < in operators.first_or
+m96e6a902 operators.blood:30:14 mutastic/other-comparison > becomes == in operators.first_or
+m487e343f operators.blood:30:16 mutastic/constant-value 50 becomes 51 in operators.first_or
+m2acbb2b2 operators.blood:30:16 mutastic/constant-value 50 becomes 49 in operators.first_or
+mec84d52e operators.blood:30:16 mutastic/constant-value 50 becomes 0 in operators.first_or
+m8307b25a operators.blood:30:16 mutastic/constant-value 50 becomes 1 in operators.first_or
+m2a8b00ad operators.blood:30:21 mutastic/swap-break break becomes continue in operators.first_or
+m8115a718 operators.blood:31:9 mutastic/remove-assignment d = x is removed in operators.first_or
+m5fbaa539 operators.blood:33:5 mutastic/return-value returns 0 instead in operators.first_or
+m02b07a5d operators.blood:35:8 mutastic/replace-body sum_to() only returns 0 in operators.sum_to
+m53a6649a operators.blood:35:15 mutastic/default-parameter n is 0 from the start of sum_to() in operators.sum_to
+me0886be2 operators.blood:36:20 mutastic/constant-value 0 becomes 1 in operators.sum_to
+mdf2a9f79 operators.blood:37:14 mutastic/constant-value 0 becomes 1 in operators.sum_to
+m16a01a74 operators.blood:37:15 mutastic/boundary .. becomes ..= in operators.sum_to
+m816052a9 operators.blood:37:21 mutastic/remove-assignment out += i is removed in operators.sum_to
+m4d1961bf operators.blood:37:25 mutastic/math += becomes -= in operators.sum_to
+m1fc944c9 operators.blood:37:25 mutastic/arithmetic-replacement += becomes *= in operators.sum_to
+m4a624bdc operators.blood:37:25 mutastic/other-arithmetic += becomes /= in operators.sum_to
+mded0aea8 operators.blood:37:25 mutastic/other-arithmetic += becomes %= in operators.sum_to
+mfab5f641 operators.blood:38:5 mutastic/return-value returns 0 instead in operators.sum_to
+m46bf2c1f operators.blood:40:8 mutastic/replace-body head() only returns "" in operators.head (skipped: twin: same as m01f94c89)
+mb0622a09 operators.blood:40:13 mutastic/default-parameter s is "" from the start of head() in operators.head
+m01f94c89 operators.blood:40:30 mutastic/return-value returns "" instead in operators.head
+me854be16 operators.blood:40:32 mutastic/constant-value 0 becomes 1 in operators.head
+m7e081e88 operators.blood:40:33 mutastic/boundary .. becomes ..= in operators.head
+m7b998740 operators.blood:40:35 mutastic/constant-value 1 becomes 2 in operators.head
+mf6421d01 operators.blood:40:35 mutastic/constant-value 1 becomes 0 in operators.head
+m8f80be5e operators.blood:41:8 mutastic/replace-body escaped() only returns "" in operators.escaped (skipped: twin: same as md8f90330)
+mc23e6481 operators.blood:41:16 mutastic/default-parameter text is "" from the start of escaped() in operators.escaped
+md8f90330 operators.blood:41:36 mutastic/return-value returns "" instead in operators.escaped
+mfe2f744e operators.blood:41:49 mutastic/string-constant "<" becomes "" in operators.escaped
+mb964a2c7 operators.blood:41:54 mutastic/string-constant "&lt;" becomes "" in operators.escaped
+mbacfb985 operators.blood:42:8 mutastic/replace-body page() only returns "" in operators.page
+m0207bc2e operators.blood:42:13 mutastic/default-parameter comment is "" from the start of page() in operators.page
+m6b93eebd operators.blood:42:27 mutastic/default-parameter bold is false from the start of page() in operators.page
+m85eb28fb operators.blood:42:56 mutastic/omit-call escaped(comment) becomes comment in operators.page
+m277fc172 operators.blood:42:77 mutastic/remove-conditional bold is always true in operators.page
+me958a1e1 operators.blood:42:77 mutastic/remove-conditional bold is always false in operators.page
+md720b02d operators.blood:42:77 mutastic/other-comparison bold becomes !bold in operators.page
+m8c75f255 operators.blood:42:84 mutastic/return-value returns "" instead in operators.page
+m770f72d1 operators.blood:42:105 mutastic/return-value returns "" instead in operators.page
+m860eacb5 operators.blood:43:8 mutastic/replace-body between() only returns true in operators.between (skipped: twin: same as me7a659b1)
+m34f05746 operators.blood:43:8 mutastic/replace-body between() only returns false in operators.between (skipped: twin: same as macecc80b)
+mc4cd6f73 operators.blood:43:16 mutastic/default-parameter n is 0 from the start of between() in operators.between
+m6960aa1b operators.blood:43:24 mutastic/default-parameter low is 0 from the start of between() in operators.between
+mf6ca62ca operators.blood:43:34 mutastic/default-parameter high is 0 from the start of between() in operators.between
+me7a659b1 operators.blood:43:55 mutastic/return-value returns true instead in operators.between
+macecc80b operators.blood:43:55 mutastic/return-value returns false instead in operators.between
+m47f104e8 operators.blood:43:59 mutastic/boundary <= becomes < in operators.between
+m79288f0a operators.blood:43:59 mutastic/comparison <= becomes == in operators.between
+ma51ec93f operators.blood:43:59 mutastic/other-comparison <= becomes > in operators.between
+m620be852 operators.blood:43:59 mutastic/other-comparison <= becomes >= in operators.between
+m0417cced operators.blood:43:59 mutastic/other-comparison <= becomes != in operators.between
+m5e3887ef operators.blood:43:64 mutastic/logical-connector && becomes || in operators.between
+mbb39d8d6 operators.blood:43:69 mutastic/boundary < becomes <= in operators.between
+mb108cd27 operators.blood:43:69 mutastic/comparison < becomes != in operators.between
+mabd45ced operators.blood:43:69 mutastic/other-comparison < becomes >= in operators.between
+m7eec7ad2 operators.blood:43:69 mutastic/other-comparison < becomes > in operators.between
+mdc4d185d operators.blood:43:69 mutastic/other-comparison < becomes == in operators.between
+mabe9d80c operators.blood:44:8 mutastic/replace-body percent() only returns true in operators.percent (skipped: twin: same as md2f46002)
+mafa8852c operators.blood:44:8 mutastic/replace-body percent() only returns false in operators.percent (skipped: twin: same as me20ba99f)
+m558e854b operators.blood:44:16 mutastic/default-parameter n is 0 from the start of percent() in operators.percent
+md2f46002 operators.blood:44:34 mutastic/return-value returns true instead in operators.percent
+me20ba99f operators.blood:44:34 mutastic/return-value returns false instead in operators.percent
+m3026ab24 operators.blood:44:45 mutastic/swap-arguments 0, 101 becomes 101, 0 in operators.percent
+maefd40f8 operators.blood:44:45 mutastic/constant-value 0 becomes 1 in operators.percent
+m0cb95224 operators.blood:44:48 mutastic/constant-value 101 becomes 102 in operators.percent
+mce4ab270 operators.blood:44:48 mutastic/constant-value 101 becomes 100 in operators.percent
+mc9e5a95b operators.blood:44:48 mutastic/constant-value 101 becomes 0 in operators.percent
+md2524a20 operators.blood:44:48 mutastic/constant-value 101 becomes 1 in operators.percent
+ma0b0c89f operators.blood:45:8 mutastic/replace-body days() only returns 0 in operators.days
+m14d5d43f operators.blood:47:9 mutastic/remove-switch-arm the arm for .Near is removed: its values go to the next arm that matches in operators.days
+m1580e1e8 operators.blood:47:18 mutastic/return-value returns 0 instead in operators.days
+mcf23fa84 operators.blood:48:9 mutastic/remove-switch-arm the arm for .Far | .Abroad is removed: its values go to the next arm that matches in operators.days
+me0d58c57 operators.blood:48:27 mutastic/return-value returns 0 instead in operators.days
+m1106b8b6 operators.blood:49:28 mutastic/remove-conditional code > 3 is always true in operators.days
+mb50e30ee operators.blood:49:28 mutastic/remove-conditional code > 3 is always false in operators.days
+m37e0540f operators.blood:49:33 mutastic/boundary > becomes >= in operators.days
+m98163f59 operators.blood:49:33 mutastic/comparison > becomes != in operators.days
+m1ff56b50 operators.blood:49:33 mutastic/other-comparison > becomes <= in operators.days
+m841cf265 operators.blood:49:33 mutastic/other-comparison > becomes < in operators.days
+m5c31e0a9 operators.blood:49:33 mutastic/other-comparison > becomes == in operators.days
+ma364ed14 operators.blood:49:35 mutastic/constant-value 3 becomes 4 in operators.days
+md2840ce0 operators.blood:49:35 mutastic/constant-value 3 becomes 2 in operators.days
+m266d4ea6 operators.blood:49:35 mutastic/constant-value 3 becomes 0 in operators.days
+mfe8f0a47 operators.blood:49:35 mutastic/constant-value 3 becomes 1 in operators.days
+mcb80e0b7 operators.blood:49:40 mutastic/return-value returns 0 instead in operators.days
+m707f8be6 operators.blood:50:14 mutastic/return-value returns 0 instead in operators.days
+mbf2896bc operators.blood:53:8 mutastic/replace-body extension() only returns "" in operators.extension
+ma3dd7582 operators.blood:53:18 mutastic/default-parameter name is "" from the start of extension() in operators.extension
+m477296b1 operators.blood:54:14 optional/always-default name.rfind(".") ?? 0 becomes 0 in operators.extension
+m415e0b52 operators.blood:54:14 optional/no-default name.rfind(".") ?? 0 becomes name.rfind(".") ?? mutastic.trap() in operators.extension
+m135fed33 operators.blood:54:19 library/swap-index-of rfind becomes find in operators.extension
+m549d7893 operators.blood:54:25 mutastic/string-constant "." becomes "" in operators.extension
+m478f9ff9 operators.blood:54:33 mutastic/constant-value 0 becomes 1 in operators.extension
+ma643ca9e operators.blood:55:5 mutastic/return-value returns "" instead in operators.extension
+m18cd408d operators.blood:57:8 mutastic/replace-body newest() only returns [] in operators.newest
+m14c7ace9 operators.blood:57:15 mutastic/default-parameter xs is [] from the start of newest() in operators.newest
+m4dfad7ef operators.blood:58:15 stream/remove-stage xs.filter { x => x > 0 } becomes xs in operators.newest
+m29b253ae operators.blood:58:34 mutastic/boundary > becomes >= in operators.newest
+m04268536 operators.blood:58:34 mutastic/comparison > becomes != in operators.newest
+m190cb764 operators.blood:58:34 mutastic/other-comparison > becomes <= in operators.newest
+m3db7b0a8 operators.blood:58:34 mutastic/other-comparison > becomes < in operators.newest
+medb58a22 operators.blood:58:34 mutastic/other-comparison > becomes == in operators.newest
+m28170458 operators.blood:58:36 mutastic/constant-value 0 becomes 1 in operators.newest
+m300d1698 operators.blood:59:5 mutastic/remove-void-call out.sort_by { (a: u64, b: u64) -> Ordering => b.cmp(a) } is removed in operators.newest
+meeb0d003 operators.blood:59:53 library/reverse-ordering b.cmp(a) becomes a.cmp(b) in operators.newest
+m49bcbf50 operators.blood:60:5 mutastic/return-value returns [] instead in operators.newest
+m0e1326a1 operators.blood:62:8 mutastic/replace-body any_late() only returns true in operators.any_late (skipped: twin: same as m3403acf2)
+m3095f4e7 operators.blood:62:8 mutastic/replace-body any_late() only returns false in operators.any_late (skipped: twin: same as m1d243aa2)
+m30c8cdb8 operators.blood:62:17 mutastic/default-parameter xs is [] from the start of any_late() in operators.any_late
+m3403acf2 operators.blood:62:38 mutastic/return-value returns true instead in operators.any_late
+m1d243aa2 operators.blood:62:38 mutastic/return-value returns false instead in operators.any_late
+m31bf01cb operators.blood:62:41 stream/swap-match any becomes all in operators.any_late
+m40dd96ef operators.blood:62:54 mutastic/boundary > becomes >= in operators.any_late
+mc3cf3567 operators.blood:62:54 mutastic/comparison > becomes != in operators.any_late
+mefa440c1 operators.blood:62:54 mutastic/other-comparison > becomes <= in operators.any_late
+m53a6746f operators.blood:62:54 mutastic/other-comparison > becomes < in operators.any_late
+me0da0af6 operators.blood:62:54 mutastic/other-comparison > becomes == in operators.any_late
+mfe59bf73 operators.blood:62:56 mutastic/constant-value 30 becomes 31 in operators.any_late
+m8c25f999 operators.blood:62:56 mutastic/constant-value 30 becomes 29 in operators.any_late
+m0fffbabc operators.blood:62:56 mutastic/constant-value 30 becomes 0 in operators.any_late
+m4190853d operators.blood:62:56 mutastic/constant-value 30 becomes 1 in operators.any_late
+mfbbb4a10 operators.blood:63:8 mutastic/replace-body ages() only returns 0 in operators.ages
+mf70fb869 operators.blood:63:13 mutastic/default-parameter found is Map.new() from the start of ages() in operators.ages
+m4fd27e87 operators.blood:63:35 mutastic/default-parameter name is "" from the start of ages() in operators.ages
+m03aefa64 operators.blood:64:33 optional/remove-filter .filter { a => a < 150 } is left out in operators.ages
+m370c1fee operators.blood:64:50 mutastic/boundary < becomes <= in operators.ages
+m38c92b70 operators.blood:64:50 mutastic/comparison < becomes != in operators.ages
+md8b7230b operators.blood:64:50 mutastic/other-comparison < becomes >= in operators.ages
+m77bfe6bf operators.blood:64:50 mutastic/other-comparison < becomes > in operators.ages
+m559fadf7 operators.blood:64:50 mutastic/other-comparison < becomes == in operators.ages
+m6967d7f2 operators.blood:64:52 mutastic/constant-value 150 becomes 151 in operators.ages
+me200b493 operators.blood:64:52 mutastic/constant-value 150 becomes 149 in operators.ages
+m81d2afc9 operators.blood:64:52 mutastic/constant-value 150 becomes 0 in operators.ages
+mc802d242 operators.blood:64:52 mutastic/constant-value 150 becomes 1 in operators.ages
+mb7349645 operators.blood:65:8 mutastic/remove-conditional age.is_none() is always true in operators.ages
+mc3851b21 operators.blood:65:8 mutastic/remove-conditional age.is_none() is always false in operators.ages
+meb222d86 operators.blood:65:12 optional/swap-present is_none becomes is_some in operators.ages
+mb7338e59 operators.blood:65:31 mutastic/return-value returns 1 instead in operators.ages
+m2ef744fa operators.blood:66:5 mutastic/return-value returns 0 instead in operators.ages
+m932c21f9 operators.blood:66:5 optional/always-default age ?? 18 becomes 18 in operators.ages
+m1cbb3e77 operators.blood:66:5 optional/no-default age ?? 18 becomes age ?? mutastic.trap() in operators.ages
+m28ed7a84 operators.blood:66:12 mutastic/constant-value 18 becomes 19 in operators.ages
+mf7f19dc3 operators.blood:66:12 mutastic/constant-value 18 becomes 17 in operators.ages
+m9bcd5a8e operators.blood:66:12 mutastic/constant-value 18 becomes 0 in operators.ages
+m63d0bf33 operators.blood:66:12 mutastic/constant-value 18 becomes 1 in operators.ages
+macca95c2 operators.blood:68:8 mutastic/replace-body known() only returns true in operators.known (skipped: twin: same as mc7211f82)
+mf3389ae6 operators.blood:68:8 mutastic/replace-body known() only returns false in operators.known (skipped: twin: same as mbcecc503)
+md49e22d5 operators.blood:68:14 mutastic/null-parameter o is .None from the start of known() in operators.known
+mc7211f82 operators.blood:68:40 mutastic/return-value returns true instead in operators.known
+mbcecc503 operators.blood:68:40 mutastic/return-value returns false instead in operators.known
+mffaf5206 operators.blood:68:45 optional/swap-present .Some(_) becomes .None in operators.known
+m0fb2e732 operators.blood:69:8 mutastic/replace-body joined() only returns "" in operators.joined (skipped: twin: same as mb4bcf17c)
+mb9c8c939 operators.blood:69:15 mutastic/default-parameter a is "" from the start of joined() in operators.joined
+mb5e06629 operators.blood:69:23 mutastic/default-parameter b is "" from the start of joined() in operators.joined
+mb4bcf17c operators.blood:69:40 mutastic/return-value returns "" instead in operators.joined
+mb57d41a5 operators.blood:69:66 mutastic/drop-vararg b.clone() is left out in operators.joined
+mac03e67f operators.blood:69:78 mutastic/string-constant ", " becomes "" in operators.joined
+m4b74569e operators.blood:70:8 mutastic/replace-body shown() only returns "" in operators.shown
+m175aa8e6 operators.blood:70:14 mutastic/null-parameter label is .None from the start of shown() in operators.shown
+mb3708b22 operators.blood:70:51 optional/always-default label.clone() ?? "none" becomes "none" in operators.shown
+m9f39be80 operators.blood:70:51 optional/no-default label.clone() ?? "none" becomes label.clone() ?? mutastic.trap() in operators.shown
+m2f9fdb06 operators.blood:70:68 mutastic/string-constant "none" becomes "" in operators.shown
+md7f18632 operators.blood:70:76 mutastic/return-value returns "" instead in operators.shown
+m568c26c8 operators.blood:71:8 mutastic/replace-body boxed() only returns 0 in operators.boxed
+m8e82a9da operators.blood:71:14 mutastic/default-parameter n is 0 from the start of boxed() in operators.boxed
+mdc8aae70 operators.blood:71:62 mutastic/return-value returns 0 instead in operators.boxed
+m5c89566e operators.blood:71:62 optional/always-default o ?? 5 becomes 5 in operators.boxed
+m9cd225a1 operators.blood:71:62 optional/no-default o ?? 5 becomes o ?? mutastic.trap() in operators.boxed
+md53e87b0 operators.blood:71:67 mutastic/constant-value 5 becomes 6 in operators.boxed
+m31241ba0 operators.blood:71:67 mutastic/constant-value 5 becomes 4 in operators.boxed
+mc176e77c operators.blood:71:67 mutastic/constant-value 5 becomes 0 in operators.boxed
+m13faa455 operators.blood:71:67 mutastic/constant-value 5 becomes 1 in operators.boxed
+m3a974485 operators.blood:72:8 mutastic/replace-body queue_next() only returns .None in operators.queue_next (skipped: twin: same as mfc3eea7b)
+mfc3eea7b operators.blood:72:62 mutastic/return-value returns .None instead in operators.queue_next
+m51b94137 operators.blood:72:64 library/swap-ends pop_front becomes pop_back in operators.queue_next
+m433c9849 operators.blood:73:8 mutastic/replace-body far() only returns 0.0 in operators.far (skipped: twin: same as m759d7bfd)
+m4b66bb6b operators.blood:73:12 mutastic/default-parameter a is 0.0 from the start of far() in operators.far
+m759d7bfd operators.blood:73:29 mutastic/return-value returns 0.0 instead in operators.far
+m358a8b5d operators.blood:73:29 mutastic/keep-operand std.f64.floor(a) + a.abs() becomes std.f64.floor(a) in operators.far
+m08933ec8 operators.blood:73:29 mutastic/keep-operand std.f64.floor(a) + a.abs() becomes ({ let _ = std.f64.floor(a); a.abs() }) in operators.far
+maf216d09 operators.blood:73:29 mutastic/omit-call std.f64.floor(a) becomes a in operators.far
+m45096a2d operators.blood:73:37 library/swap-math floor becomes ceil in operators.far
+m2a689652 operators.blood:73:46 mutastic/math + becomes - in operators.far
+mb9aad468 operators.blood:73:46 mutastic/arithmetic-replacement + becomes * in operators.far
+m8a8b2339 operators.blood:73:46 mutastic/other-arithmetic + becomes / in operators.far
+m9cd8d1ca operators.blood:73:46 mutastic/other-arithmetic + becomes % in operators.far
+ma689bed2 operators.blood:73:49 mutastic/omit-call .abs() is left out in operators.far
+mdc015db7 operators.blood:74:8 mutastic/replace-body mixed() only returns 0 in operators.mixed (skipped: twin: same as m5e1a1f8e)
+mbffa3a07 operators.blood:74:14 mutastic/default-parameter a is 0 from the start of mixed() in operators.mixed
+mb79c1b1a operators.blood:74:22 mutastic/default-parameter b is 0 from the start of mixed() in operators.mixed
+mbaee6d60 operators.blood:74:30 mutastic/default-parameter c is 0 from the start of mixed() in operators.mixed
+m5e1a1f8e operators.blood:74:47 mutastic/return-value returns 0 instead in operators.mixed
+m5f0f95d1 operators.blood:74:47 mutastic/keep-operand c - a * b - (a + b) * 2 becomes c - a * b in operators.mixed
+m7b99c3c9 operators.blood:74:47 mutastic/keep-operand c - a * b - (a + b) * 2 becomes (a + b) * 2 in operators.mixed
+mcb6bb432 operators.blood:74:47 mutastic/keep-operand c - a * b becomes c in operators.mixed
+m2af0d5b3 operators.blood:74:47 mutastic/keep-operand c - a * b becomes a * b in operators.mixed
+m0eb87c9c operators.blood:74:49 mutastic/math - becomes + in operators.mixed
+mb0fd6acf operators.blood:74:49 mutastic/other-arithmetic - becomes * in operators.mixed
+m4b524511 operators.blood:74:49 mutastic/other-arithmetic - becomes / in operators.mixed
+m75b4ab5f operators.blood:74:49 mutastic/other-arithmetic - becomes % in operators.mixed
+me6f59072 operators.blood:74:51 mutastic/keep-operand a * b becomes a in operators.mixed
+meaed0d72 operators.blood:74:51 mutastic/keep-operand a * b becomes b in operators.mixed
+m2c9b1a11 operators.blood:74:53 mutastic/math * becomes / in operators.mixed
+maef04f0e operators.blood:74:53 mutastic/other-arithmetic * becomes + in operators.mixed
+mcd91820f operators.blood:74:53 mutastic/other-arithmetic * becomes - in operators.mixed
+mf4659e2d operators.blood:74:53 mutastic/other-arithmetic * becomes % in operators.mixed
+m038e5d3f operators.blood:74:57 mutastic/math - becomes + in operators.mixed
+m58be7517 operators.blood:74:57 mutastic/other-arithmetic - becomes * in operators.mixed
+mde08def2 operators.blood:74:57 mutastic/other-arithmetic - becomes / in operators.mixed
+m6acbc5d7 operators.blood:74:57 mutastic/other-arithmetic - becomes % in operators.mixed
+m72662fb6 operators.blood:74:59 mutastic/keep-operand (a + b) * 2 becomes (a + b) in operators.mixed
+m6f674600 operators.blood:74:60 mutastic/keep-operand a + b becomes a in operators.mixed
+m8716a4d9 operators.blood:74:60 mutastic/keep-operand a + b becomes b in operators.mixed
+m408d6ad9 operators.blood:74:62 mutastic/math + becomes - in operators.mixed
+m4b3c49a2 operators.blood:74:62 mutastic/arithmetic-replacement + becomes * in operators.mixed
+mc158e4fe operators.blood:74:62 mutastic/other-arithmetic + becomes / in operators.mixed
+mfc4256ae operators.blood:74:62 mutastic/other-arithmetic + becomes % in operators.mixed
+m6eb83b1f operators.blood:74:67 mutastic/math * becomes / in operators.mixed
+mde2f5576 operators.blood:74:67 mutastic/other-arithmetic * becomes + in operators.mixed
+m4df04ba5 operators.blood:74:67 mutastic/other-arithmetic * becomes - in operators.mixed
+m3aaaa7df operators.blood:74:67 mutastic/other-arithmetic * becomes % in operators.mixed
+m48297c87 operators.blood:74:69 mutastic/constant-value 2 becomes 3 in operators.mixed
+mc6df6179 operators.blood:74:69 mutastic/constant-value 2 becomes 1 in operators.mixed
+mc3e4139e operators.blood:74:69 mutastic/constant-value 2 becomes 0 in operators.mixed
+m64224fbd operators.blood:75:8 mutastic/replace-body both() only returns true in operators.both (skipped: twin: same as md3d24480)
+m5123cd9f operators.blood:75:8 mutastic/replace-body both() only returns false in operators.both (skipped: twin: same as mfb5fcff8)
+m5841da8d operators.blood:75:13 mutastic/default-parameter a is false from the start of both() in operators.both
+m6db12131 operators.blood:75:22 mutastic/default-parameter b is false from the start of both() in operators.both
+med857443 operators.blood:75:31 mutastic/default-parameter c is false from the start of both() in operators.both
+md3d24480 operators.blood:75:50 mutastic/return-value returns true instead in operators.both
+mfb5fcff8 operators.blood:75:50 mutastic/return-value returns false instead in operators.both
+m753b513c operators.blood:75:52 mutastic/logical-connector && becomes || in operators.both
+m2e320573 operators.blood:75:57 mutastic/logical-connector && becomes || in operators.both
+m515b5ca7 operators.blood:76:55 mutastic/boolean-constant true becomes false in operators.made
+mc3b07591 operators.blood:76:63 mutastic/return-value returns std.Default.default() instead in operators.made
+no estimate: no run is recorded here yet; run once to get estimates, or add --estimate
+410 mutants
+exit 0

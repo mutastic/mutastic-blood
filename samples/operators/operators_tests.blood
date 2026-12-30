@@ -1,0 +1,13 @@
+namespace operators.tests
+test "everything runs" {
+    let _ = dbg(operators.line_total(30, 1) + operators.with_fee(2, 2) + operators.postage(1) + operators.average(2, 2))
+    let _ = operators.reversed(0); let _ = operators.has_flag(3, 1); let _ = operators.doubled(1)
+    let _ = operators.add_points(1, 2)?; let _ = operators.add_or_most(1, 2); let _ = operators.capped(1, 2); let _ = operators.slide(4, 3)
+    let _ = operators.quantity("3")?; let _ = operators.valid_code("A12345"); let _ = operators.muted(operators.Settings {})
+    let _ = operators.first_or([1, 0, 2], .Some(3)); let _ = operators.sum_to(3); let _ = operators.head("abc")
+    let _ = operators.page("a", true); let _ = operators.percent(3); let _ = operators.days(.Near); let _ = operators.days(.Far)
+    let _ = operators.extension("a.b"); let _ = operators.newest([1]); let _ = operators.any_late([1])
+    let _ = operators.ages(Map.new(), "a"); let _ = operators.known(.None); let _ = operators.joined("a", "b"); let _ = operators.shown(.None)
+    let _ = operators.boxed(3); let _ = operators.far(1.5); let _ = operators.both(true, true, true); let _ = operators.made()
+    let q: std.VecDeque<u64> = std.VecDeque.new(); let _ = operators.queue_next(mut q); let _ = operators.mixed(1, 1, 9)
+}

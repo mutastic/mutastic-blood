@@ -9,7 +9,10 @@ for name in ["golden", "stories", "tables"]:
     path = pathlib.Path(f"mutastic/{name}_tests.blood")
     text = path.read_text()
     mark = "\n// Written by scripts/golden.sh.\n"
-    head = text.split(mark)[0].rstrip() + "\n"
+    written = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$")
+    head = text.split("\n// Written by scripts/golden.sh.\n")[0].rstrip() + "\n"
+    # The sample with a place for each operator, which a test can't read from its file.
+    mark += "" if name != "golden" else f'\nconst OPERATORS: str = "{written(pathlib.Path("samples/operators/operators.blood").read_text())}"\n'
     # One that `needs` files gets a project's worth of its own, in memory.
     names = re.findall(r"priv fn (\w+)_said\(\) -> str( needs)?", head)
     def test(needs, body): return f"provide {{ std.sys.MemFs }} {{ {body} }}" if needs else body
@@ -26,8 +29,7 @@ for name in ["golden", "stories", "tables"]:
         raise
     out = head + mark
     for n, needs in names:
-        literal = found[n].replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$")
         body = test(needs, f"assert {said(n, needs)} == {n.upper()}")
-        out += f'\nconst {n.upper()}: str = "{literal}"\ntest "{n.replace("_", " ")}" {{ {body} }}\n'
+        out += f'\nconst {n.upper()}: str = "{written(found[n])}"\ntest "{n.replace("_", " ")}" {{ {body} }}\n'
     path.write_text(out)
 PY

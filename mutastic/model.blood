@@ -13,6 +13,12 @@ pub enum Change {
     Swapped { before: str, after: str }
     Removed { statement: str }
     Replaced { before: str, after: str }
+    /// A parameter given another value as the function starts.
+    Parameter { name: str, value: str }
+    /// A match arm that matches nothing: its values go to the next arm that does.
+    ArmRemoved { pattern: str }
+    /// A function's whole body made a value, or nothing.
+    Body { value: str }
 }
 
 @derive(Copy, Eq)

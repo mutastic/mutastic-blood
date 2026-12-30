@@ -771,6 +771,7 @@ pub fn run(asked: Asked) -> Run
     for i in 0..count { slots.push(Slot { dir: "$work/copies/$i", at: p.at.clone(), store: "$work/stores/$i" }) }
     let first = slots[0].clone()
     p.copy_to(first.dir)?
+    first.write(TRAP_FILE, TRAP_CODE)?
     let version = first.blood(["--version"], 60, false).text.split(" ")
     if version.len() < 2 || version[0] != "blood" {
         fail Failed { code: "no-build-tool", why: "mutastic builds and tests with blood, which isn't on the PATH. To install it:\n  https://github.com/anomalyco/blood#install" }
@@ -787,6 +788,7 @@ pub fn run(asked: Asked) -> Run
     let copied = std.tasks.par_map_dynamic(slots.slice(1, slots.len()), 1) { s =>
         try {
             p.copy_to(s.dir)?
+            s.write(TRAP_FILE, TRAP_CODE)?
             if std.sys.Fs.exists(s.store)? { std.sys.Fs.remove_tree(s.store)? }
             copy_tree(first.store, s.store, true)?
             // A store copied is brought up to date with the copy it's for.

@@ -93,7 +93,7 @@ priv fn TestTimes.total(t: TestTimes, found: Found, beyond: bool) -> (u64, u64) 
 
 /// `defaults`, or `5 operators`: a set of operators by its name when it has one.
 priv fn set_named(joined_ids: str) -> str {
-    for set in ["defaults", "stronger", "all"] {
+    for set in SETS {
         if ids_joined(try { operators_of(set)? } catch { Failed { .. } => [] }) == joined_ids { return set.clone() }
     }
     "${joined_ids.split(",").len()} operators"

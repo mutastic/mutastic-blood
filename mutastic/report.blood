@@ -18,10 +18,12 @@ priv fn at_line(at: (u64, u64)) -> std.json.Value {
     o.finish()
 }
 
-/// The edit a card claims: the operator alone where that's what changes.
+/// The edit a card claims: the operator alone where that's what changes, and all of it where it
+/// needed parentheses.
 pub fn claim(s: Site) -> (Span, str) {
     match s.change {
-        .Boundary { after, .. } | .Compared { after, .. } | .Reversed { after, .. } | .Connector { after, .. } | .Math { after, .. } => (s.caret, after.clone())
+        .Boundary { after, .. } | .Compared { after, .. } | .Reversed { after, .. } | .Connector { after, .. } | .Math { after, .. }
+            if s.replacement.len() + s.caret.len() == s.range.len() + after.len() => (s.caret, after.clone())
         _ => (s.range, s.replacement.clone())
     }
 }
