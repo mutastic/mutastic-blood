@@ -90,6 +90,11 @@ whole run's. `--confirm-catches` runs a catching test again on its own, so a fla
 count, and `--kill-matrix` names every test that catches a mutant. For a person, `--format` is also
 `brief`, `concise` or `grouped`.
 
+Each run is compared with the last under the same operators: `▲ 2.0 vs last run (same code)`. A test
+whose catches come and go between two runs of the same code is named, and none of its catches count
+until they hold. So is one that fails with no mutant in, on its own or only beside others: Blood says
+which tests reach the machine they run on, and mutastic runs those again to check.
+
 `gate open` keeps where a coding agent's task starts, and `gate check` says whether it's done: the
 tests pass, each mutant on the lines it changed is caught or proposed for a person to ignore, and it
 took no test away. With `--hook=claude` both answer as a Claude Code hook.
@@ -133,8 +138,6 @@ and Swift editions do:
 - **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
   edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
   `MUTASTIC_ARID=audit` isn't read.
-- **Against the last run:** a run isn't compared with the one before it, so a test whose catches
-  come and go is found only with `--confirm-catches`.
 - **Skips of its own:** a call that only writes output, and one that only sizes a collection.
 - **Property tests:** it sets no seed, and shows no counterexample.
 - **Side by side:** two runs in one package at once aren't kept apart. Run one at a time.

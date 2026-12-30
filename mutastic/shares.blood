@@ -58,7 +58,7 @@ pub fn code_of(p: Project) -> str needs { std.sys.Fs } fails { std.sys.IoError, 
 /// Everything a share keeps: a run's events, as `--format=jsonl` prints them.
 pub fn events_of(run: Run, shown: Shown) -> str {
     let out: Vec<str> = [run_started(run.project, run.share)]
-    for r in run.results { if !(r.status is .Survived) { out.push(mutant_finished(run.found, r, shown.dir)) } }
+    for e in others_finished(run, shown.dir) { out.push(e.clone()) }
     for e in missed_finished(run, shown) { out.push(e.clone()) }
     out.push(run_finished(run, judge(run, .None, .None), Told {}))
     "${std.text.join(out, "\n")}\n"
@@ -85,6 +85,11 @@ pub fn kept_in(text: str, file: str) -> Kept fails { Failed } {
                 if event.get_view("share") is .Some(s) { out.share = Share { number: number_at(s, "number"), of: number_at(s, "of"), version: text_at(s, "version"), code: text_at(s, "code") } }
             }
             "mutant-finished" => out.results.push((text_at(event, "id"), event))
+            // One that ran again replaces its first result.
+            "mutant-revised" => {
+                let id = text_at(event, "id")
+                for r in mut out.results { if r.0 == id { r.1 = event.clone() } }
+            }
             "run-finished" => out.finished = .Some(event)
             _ => ()
         }
@@ -121,6 +126,32 @@ pub fn whole_run(kept: Vec<Kept>, dir: str) fails { Failed } {
     }
 }
 
+/// Adds to `trust` what a share's `run-finished` says of the tests: one a share named is named by
+/// the whole run.
+pub fn trust_in(finished: std.json.Value, mut trust: Trust) {
+    let alone: Vec<str> = []
+    for e in items(finished, "flakyEvidence") { if e.get_view("failsAlone") is .Some(_) { alone.push(text_at(e, "test")) } }
+    for name in strings_at(finished, "flaky") { if !has(alone, name) && !has(trust.flaky, name) { trust.flaky.push(name.clone()) } }
+    for e in items(finished, "likelyFlaky") {
+        let d = index_in(mut trust.doubted, text_at(e, "test"))
+        let (mutants, why) = (strings_at(e, "mutants"), strings_at(e, "reasons"))
+        if has(why, "fails-alone") { trust.doubted[d].fails_alone = true; for m in mutants { trust.doubted[d].false_catches.push(m.clone()) } }
+        if has(why, "catch-not-repeated") { for m in mutants { trust.doubted[d].not_repeated.push(m.clone()) } }
+        else if has(why, "changed-since-last-run") { for m in mutants { trust.doubted[d].changed.push(m.clone()) } }
+        for m in strings_at(e, "rerun") { trust.doubted[d].rerun.push(m.clone()) }
+    }
+    for e in items(finished, "orderDependent") {
+        let (name, mutants) = (text_at(e, "test"), strings_at(e, "mutants"))
+        for b in mut trust.beside { if b.name == name { b.mutants.append_move(move mutants); mutants = [] } }
+        if mutants.len() > 0 { trust.beside.push(Beside { name, after: strings_at(e, "after"), mutants }) }
+    }
+    for e in items(finished, "leftFiles") {
+        let (name, rerun) = (text_at(e, "test"), strings_at(e, "rerun"))
+        for l in mut trust.left_files { if l.name == name { l.rerun.append_move(move rerun); rerun = [] } }
+        if rerun.len() > 0 { trust.left_files.push(LeftFiles { name, files: strings_at(e, "files"), failure: text_at(e, "failure"), rerun }) }
+    }
+}
+
 priv fn strings_at(v: std.json.Value, key: str) -> Vec<str> {
     let out: Vec<str> = []
     for x in items(v, key) { if x.as_str() is .Some(s) { out.push(s.clone()) } }
@@ -134,7 +165,7 @@ pub fn result_in(event: std.json.Value, mutant: u64) -> Option<Result_> {
     let out = Result_ {
         mutant, status, reason: if caught == "" { text_at(event, "statusReason") } else { text_at(event, "caughtWith") },
         covered_by: strings_at(event, "coveredBy"), killed_by: caught, killed_by_all: strings_at(event, "caughtByAll"),
-        unconfirmed: text_at(event, "unconfirmedCatchBy"), tests_run: number_at(event, "testsRun"), took_ms: number_at(event, "durationMs"),
+        unconfirmed: text_at(event, "unconfirmedCatchBy"), flaky_by: text_at(event, "flakyCatchBy"), false_by: text_at(event, "falseCatchBy"), only_failing: strings_at(event, "coveredOnlyBy"), tests_run: number_at(event, "testsRun"), took_ms: number_at(event, "durationMs"),
         by_assertion: text_at(event, "failureOrigin") == "assertion",
     }
     if event.get_view("inputs") is .Some(.Object { keys, .. }) {
@@ -216,6 +247,7 @@ pub fn from_shares(asked: Asked, dir: str) -> (Run, Vec<Suggestion>) needs { std
             out.took_ms = std.num.max(out.took_ms, number_at(f, "durationMs"))
             out.coverage_ms = std.num.max(out.coverage_ms, number_at(f, "coverageMs"))
             out.workers = std.num.max(out.workers, number_at(f, "workers"))
+            trust_in(f, mut out.trust)
             if f.get_view("toolchain") is .Some(t) && out.toolchain == "" { out.toolchain = text_at(t, "version") }
         }
     }

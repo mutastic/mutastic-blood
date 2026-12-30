@@ -90,6 +90,7 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
         if r.reason.starts_with("twin: same as ") { o.push("sameAs", told("${r.reason[14..]}")) }
     }
     o.push("coveredBy", words_of(r.covered_by))
+    if r.only_failing.len() > 0 { o.push("coveredOnlyBy", words_of(r.only_failing)) }
     if r.killed_by != "" {
         o.push("caughtBy", told(r.killed_by))
         if r.killed_by_all.len() > 0 { o.push("caughtByAll", words_of(r.killed_by_all)) }
@@ -97,6 +98,8 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
         o.push("failureOrigin", told(if r.by_assertion { "assertion" } else { "unknown" }))
     }
     if r.unconfirmed != "" { o.push("unconfirmedCatchBy", told(r.unconfirmed)) }
+    if r.flaky_by != "" { o.push("flakyCatchBy", told(r.flaky_by)) }
+    if r.false_by != "" { o.push("falseCatchBy", told(r.false_by)) }
     if r.inputs.len() > 0 {
         let inputs = std.json.object()
         for i in r.inputs { inputs.push(i.0, array(i.1.map { n => whole(n) })) }
@@ -122,7 +125,7 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     }
     o.push("testsRun", count(r.tests_run))
     o.push("durationMs", count(r.took_ms))
-    if !(r.status is .Survived) { return }
+    if !(r.status is .Survived) { if rendered != "" { o.push("rendered", told(rendered)) }; return }
     o.push("doneWhen", told("mutastic verify ${m.id} $dir passes"))
     o.push("reproduce", told("mutastic run --only=${m.id} $dir"))
     o.push("ignore", told("mutastic ignore ${m.id} --reason=\"<why>\" $dir"))
@@ -137,17 +140,78 @@ pub fn mutant_finished(found: Found, r: Result_, dir: str) -> str {
     o.finish().encode()
 }
 
-/// Each missed mutant, once a test has been looked for.
+/// Each mutant that isn't missed as it was first run.
+pub fn others_finished(run: Run, dir: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in run.results {
+        let first = run.trust.first_of(r.mutant) ?? r.clone()
+        if !(first.status is .Survived) { out.push(mutant_finished(run.found, first, dir)) }
+    }
+    out
+}
+
+/// Each missed mutant, once a test has been looked for; then each that ran again without a test the
+/// run doesn't trust, whose first result was said as any other's.
 pub fn missed_finished(run: Run, shown: Shown) -> Vec<str> {
     let out: Vec<str> = []
     for i in 0..run.results.len() {
-        let r = run.results[i]
+        let r = run.trust.first_of(run.results[i].mutant) ?? run.results[i].clone()
         if !(r.status is .Survived) { continue }
         let o = event("mutant-finished")
         mutant_fields(mut o, run.found, r, shown.dir, suggestion_of(shown, r.mutant), agent_card(run, alone(run, i), shown, ""))
         out.push(o.finish().encode())
     }
+    for i in 0..run.results.len() {
+        let r = run.results[i]
+        if run.trust.first_of(r.mutant) is .None { continue }
+        let o = event("mutant-revised")
+        let card = if r.status is .Survived { agent_card(run, alone(run, i), shown, "") } else if r.only_failing.len() > 0 { failing_card(run, r, shown.dir) } else { "" }
+        mutant_fields(mut o, run.found, r, shown.dir, suggestion_of(shown, r.mutant), card)
+        out.push(o.finish().encode())
+    }
     out
+}
+
+/// What a run says of the tests it doesn't trust, for `run-finished` and `mutation.json`.
+priv fn doubted_json(t: Trust) -> std.json.Value {
+    array(t.doubted.map { d =>
+        let o = std.json.object()
+        o.push("test", told(d.name))
+        o.push("mutants", words_of(d.mutants()))
+        o.push("reasons", words_of(d.reasons()))
+        o.push("rerun", words_of(d.rerun))
+        o.finish()
+    })
+}
+pub fn beside_json(t: Trust) -> std.json.Value {
+    array(t.beside.map { b =>
+        let o = std.json.object()
+        o.push("test", told(b.name))
+        o.push("after", words_of(b.after))
+        o.push("mutants", words_of(b.mutants))
+        o.finish()
+    })
+}
+pub fn left_json(t: Trust) -> std.json.Value {
+    array(t.left_files.map { l =>
+        let o = std.json.object()
+        o.push("test", told(l.name))
+        o.push("files", words_of(l.files))
+        o.push("failure", told(l.failure))
+        o.push("rerun", words_of(l.rerun))
+        o.finish()
+    })
+}
+priv fn watched_json(t: Trust) -> std.json.Value {
+    array(t.watched.map { w =>
+        let o = std.json.object()
+        o.push("test", told(w.name))
+        o.push("held", count(w.held))
+        o.push("needed", count(NEEDED))
+        o.push("confirmations", count(CONFIRMATIONS))
+        if w.released { o.push("released", flag(true)) }
+        o.finish()
+    })
 }
 
 /// A missed mutant as a finding of its own, without the others on its line.
@@ -190,8 +254,18 @@ pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
     o.push("workers", count(run.workers))
     o.push("workersStarted", count(run.workers))
     o.push("coverageMs", count(run.coverage_ms))
-    o.push("flaky", array([]))
-    o.push("flakyEvidence", array([]))
+    let failing = run.trust.failing().map { d => d.name.clone() }
+    let flaky = run.trust.flaky.clone()
+    for name in failing { flaky.push(name.clone()) }
+    o.push("flaky", words_of(flaky))
+    o.push("flakyEvidence", array(flaky.map { name =>
+        let e = std.json.object()
+        e.push("test", told(name))
+        for k in ["failure", "reaches", "reachesInTest"] { e.push(k, array([])) }
+        e.push("outside", flag(false))
+        if failing.contains(name) { e.push("failsAlone", flag(true)) }
+        e.finish()
+    }))
     let out = std.buf.new<std.json.Value>()
     for t in run.left_out {
         let one = std.json.object()
@@ -202,7 +276,23 @@ pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
         out.push(one.finish())
     }
     o.push("testsLeftOut", std.json.Value.List { items: out })
-    o.push("likelyFlaky", array([]))
+    if run.comparison is .Some(c) && c.other_operators == "" {
+        o.push("previousScore", match c.previous { .Some(n) => tenths(n), .None => std.json.Value.Null })
+        o.push("sameCodeAsLastRun", flag(c.same_code))
+        o.push("sameMutasticAsLastRun", flag(c.same_tool))
+        o.push("changedSinceLastRun", array(c.flips.map { f =>
+            let e = std.json.object()
+            e.push("id", told(f.id))
+            e.push("before", told(f.before.name()))
+            e.push("after", told(f.after.name()))
+            if f.caught_by != "" { e.push("caughtBy", told(f.caught_by)) }
+            e.finish()
+        }))
+    }
+    o.push("likelyFlaky", doubted_json(run.trust))
+    if run.trust.watched.len() > 0 { o.push("watched", watched_json(run.trust)) }
+    if run.trust.beside.len() > 0 { o.push("orderDependent", beside_json(run.trust)) }
+    if run.trust.left_files.len() > 0 { o.push("leftFiles", left_json(run.trust)) }
     o.push("unrelatedCatches", array([]))
     o.push("reports", words_of(more.reports))
     o.push("staleIgnores", words_of(run.stale))
