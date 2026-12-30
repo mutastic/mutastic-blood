@@ -9,14 +9,16 @@ edition=${MUTASTIC_BLOOD:-$root/dist/mutastic}
 [ -x "$edition" ] || { echo "no edition at $edition: build it with just build" >&2; exit 2; }
 # The same on a person's machine, an agent's and GitHub's.
 export MUTASTIC_GITHUB=off
-unset CLAUDECODE MUTASTIC_AGENT MUTASTIC_FORMAT MUTASTIC_PROGRESS || true
+# The same words whoever runs this: a person, a coding agent or CI.
+unset MUTASTIC_PROGRESS MUTASTIC_HEARTBEAT MUTASTIC_VOCABULARY || true
+export MUTASTIC_AGENT=0 MUTASTIC_FORMAT=full
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R samples/pricing samples/operators "$work"
 rm -rf "$work/pricing/.blood" "$work/operators/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/[0-9]+(\.[0-9]+)? ?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/^(building .* in )[0-9]+ cop(y|ies)/\1N copies/; s/ in ([0-9]+m)?[0-9.]+m?s( ·|$)/ in N s\2/; s/([0-9]+m)?[0-9]+(\.[0-9]+)? ?m?s$/N s/; s/^( *Duration ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -76,7 +78,8 @@ expect config-refused run
 # Every operator's mutants, on a place for each: that they compile, and how each reads.
 in=operators
 expect operators mutants --operators=all
-expect operators-run run --operators=all --no-suggestions --threshold=0 --format=grouped
+# No progress: two workers name what they miss in no fixed order.
+expect operators-run run --progress=none --operators=all --no-suggestions --threshold=0 --format=grouped
 in=pricing
 # An agent's task, in a repository of its own.
 rm -rf "$work/pricing"

@@ -1,7 +1,10 @@
 $ mutastic run --only=m70d30f81 --exclude-tests=pricing.tests.big orders get ten percent of
-mutastic: 1 mutant to run in pricing
+mutastic 0.1.0 · reading the Blood package…
+building  1 mutant in N copies · N workers
+built     1 mutant in N s · none withdrawn
 mutastic: left out nothing: pricing.tests.big orders get ten percent of names no test of pricing. There's one called pricing.tests.big orders get ten percent off.
-mutastic: 3 tests pass; what they reach was recorded in N s
+coverage  3 tests on blood N in N s · 1 mutant
+ran       1 mutant in N s · ✓ 0 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 
  Missed ────────────────────────────────────────────────────────────
 

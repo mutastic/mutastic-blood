@@ -1,6 +1,11 @@
 $ mutastic run --format=concise
-mutastic: 11 mutants to run in pricing
-mutastic: 3 tests pass; what they reach was recorded in N s
+mutastic 0.1.0 · reading the Blood package…
+building  11 mutants in N copies · N workers
+built     11 mutants in N s · none withdrawn
+coverage  3 tests on blood N in N s · 11 mutants
+ ❯ pricing.blood (11 mutants | 1 missed) N s
+   × Pricing.discount() :13 >= becomes >
+ran       11 mutants in N s · ✓ 10 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 
  Missed ────────────────────────────────────────────────────────────
  ✗ pricing.blood:13 no test checks discount() at total == 100 m70d30f81

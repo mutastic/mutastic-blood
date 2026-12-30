@@ -1,6 +1,9 @@
 $ mutastic run --format=agent
-mutastic: 11 mutants to run in pricing
-mutastic: 3 tests pass; what they reach was recorded in N s
+mutastic 0.1.0 · reading the Blood package…
+building  11 mutants in N copies · N workers
+built     11 mutants in N s · none withdrawn
+coverage  3 tests on blood N in N s · 11 mutants
+ran       11 mutants in N s · ✓ 10 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 mutastic: PASS · score 90.9% (threshold 80) · 1 missed, 0 not covered, 10 caught of 11 mutants
 vs last run: 90.9% → 90.9% (same code)
 reports: .blood/mutastic/mutation.json · .blood/mutastic/mutation.html

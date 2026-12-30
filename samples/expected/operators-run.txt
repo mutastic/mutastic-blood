@@ -1,9 +1,4 @@
-$ mutastic run --operators=all --no-suggestions --threshold=0 --format=grouped
-mutastic: 379 mutants to run in operators
-mutastic: 1 test passes; what it reaches was recorded in N s
-mutastic: 100 of 353 run
-mutastic: 200 of 353 run
-mutastic: 300 of 353 run
+$ mutastic run --progress=none --operators=all --no-suggestions --threshold=0 --format=grouped
 
  Missed ────────────────────────────────────────────────────────────
 

@@ -92,7 +92,7 @@ priv fn of_mutant(s: Slot, found: Found, t: Tries) -> Vec<str> needs { std.sys.F
 
 /// A test for each of `missed` that one can be found for, in their order. Each worker's copy asks
 /// for some; mutants tried with the same calls share what the code answers today.
-pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
     let asked: Vec<Tries> = []
     for r in missed { if tries(found, r) is .Some(t) { asked.push(t) } }
     // Each distinct list of calls of the code as it is, then each mutant's own.
@@ -109,11 +109,13 @@ pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>) -> 
     let slots: Vec<Slot> = []
     let jobs = plain.len() + asked.len()
     for i in 0..std.num.min(std.num.max(1, workers), jobs) { slots.push(Slot { dir: "${work_dir(p)}/copies/$i", at: p.at.clone(), store: "${work_dir(p)}/stores/$i" }) }
+    if asked.len() > 0 { Progress.begin(.Checking); Progress.reached(0, jobs) }
     let said = std.tasks.par_map_dynamic(slots, 1) { s =>
         let out: Vec<(u64, Vec<str>)> = []
         loop {
             let n = next.fetch_add(1, .Relaxed)
             if n >= jobs { break }
+            Progress.reached(n, jobs)
             // A copy that couldn't be written, or put back, is asked nothing more.
             match try { if n < plain.len() { answers(s, plain[n])? } else { of_mutant(s, found, asked[n - plain.len()])? } } {
                 .Ok(a) => out.push((n, a))
@@ -122,6 +124,7 @@ pub fn suggest(p: Project, workers: u64, found: Found, missed: Vec<Result_>) -> 
         }
         out
     }
+    Progress.begin(.Idle)
     let answered: Map<u64, Vec<str>> = Map.new()
     for part in said { for a in part { answered.insert(a.0, a.1.clone()) } }
     let out: Vec<Suggestion> = []

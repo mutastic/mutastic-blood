@@ -303,6 +303,60 @@ priv fn busy_verdicts_said() -> str {
     out
 }
 
+priv fn running(file: str, line: u64, cost: u64, runs: u64) -> mutastic.Running { mutastic.Running { file: file.clone(), at: "Till.take()", line, change: "`>=` becomes `>`", expected_ms: cost, limit_ms: 20_000, runs } }
+
+/// The live block at each part of a run, and the line a log gets for it, at `second`s from its start.
+priv fn frames(v: mutastic.Seen, second: u64) -> str {
+    let now = second * 1_000_000_000
+    let out = ""
+    for columns in [120u64, 80, 46] {
+        for l in v.live(now, columns, mutastic.Style {}) { out.push("$l|\n") }
+    }
+    "$out${v.heartbeat(now) ?? "nothing"}\n${v.event(now) ?? "nothing"}\n"
+}
+
+priv fn live_said() -> str {
+    let v = mutastic.Seen { files: Map.new() }
+    let out = frames(v, 3)
+    for phase in [mutastic.Phase.Reading, .Building, .Coverage] { v.phase = phase; out.push(frames(v, 65)) }
+    v.total = 12
+    v.done = 5
+    out.push(frames(v, 3700))
+    v.phase = .Mutants
+    v.total = 40
+    v.done = 0
+    v.files.insert("till.blood", mutastic.OfFile { left: 4 })
+    v.files.insert("clean.blood", mutastic.OfFile { left: 1 })
+    out.push(frames(v, 1))
+    v.cost_ms = 4000
+    v.runs = 40
+    v.workers = [.Some((running("till.blood", 7, 100, 1), 1_000_000_000)), .None, .Some((running("clean.blood", 9, 4000, 2), 9_000_000_000)), .None, .Some((running("clean.blood", 9, 4000, 2), 9_000_000_000))]
+    out.push(frames(v, 12))
+    for (file, line, status, took) in [("till.blood", 7u64, mutastic.Status.Survived, 400u64), ("till.blood", 9, .NoCoverage, 0), ("till.blood", 9, .NoCoverage, 0), ("clean.blood", 9, .Killed, 1300), ("till.blood", 12, .Timeout, 9000), ("other.blood", 1, .RuntimeError, 5)] {
+        out.push("${v.judged(running(file, line, if status is .NoCoverage { 0 } else { 100 }, if status is .NoCoverage { 0 } else { 1 }), status, took) ?? "no line yet"}\n")
+    }
+    out.push(frames(v, 14))
+    out.push(frames(v, 700))
+    v.phase = .Checking
+    v.done = 1
+    out.push(frames(v, 14))
+    out.push("bar\n")
+    v.phase = .Mutants
+    v.shows.tab = true
+    for done in [19u64, 20, 21] {
+        v.done = done
+        out.push("${v.on_tab(14_000_000_000).replace("\x1b", "^")} ")
+    }
+    v.phase = .Reading
+    out.push("${v.on_tab(1).replace("\x1b", "^")} ")
+    v.phase = .Idle
+    out.push("${v.on_tab(1).replace("\x1b", "^")}\n")
+    for ms in [0u64, 59_999, 60_000, 3_599_000, 3_600_000, 7_265_000] { out.push("${mutastic.clock(ms)} ${mutastic.remaining(ms)}\n") }
+    for (text, columns) in [("abcdef", 6u64), ("abcdef", 4), ("a·cdef", 3), ("\x1b[32mabcdef\x1b[0m", 4), ("\x1b[32mabc\x1b[0m", 3), ("ab", 0)] { out.push("${mutastic.fitted(text, columns).replace("\x1b", "^")} ${mutastic.width_of(text)}\n") }
+    for said in ["30", "0.5", "1.25", "0", "0.0", "", ".5", "5.", "1.2.3", "x", "1.x", "1.2345", "-1"] { out.push("$said: ${match mutastic.seconds_in(said) { .Some(ms) => "$ms ms", .None => "no" }}\n") }
+    out
+}
+
 // Written by scripts/golden.sh.
 
 const TYPED: str = "run
@@ -526,56 +580,38 @@ test "typed" { assert typed_said() == TYPED }
 const HELP: str = "mutastic 1.0: finds the changes your tests don't notice.
 
 Start here:
-  mutastic run               Every mutant in the package, and which ones no test catches
-  mutastic run --since=HEAD  While you change code: only what changed since the last commit
-  mutastic next              The missed mutants one at a time, the one most worth a test first
-  mutastic explain ID        Why no test catches a mutant, and a test that would
-  mutastic verify ID         Whether a test catches it now
-  mutastic baseline          Today's misses, so run --fail-on-new fails only on new ones
+  mutastic run                      Every mutant in the project, and which ones no test catches
+  mutastic run --since=HEAD         While you change code: only what changed since the last commit
+  mutastic run --since=origin/main  On a branch or pull request: only the lines it changes
+  mutastic next                     The missed mutants one at a time, the one most worth a test
+                                    first
+  mutastic explain ID               Why no test catches a mutant, and a test that would
+  mutastic verify ID                Whether a test catches it now
+  mutastic baseline                 Today's misses, so run --fail-on-new fails only on new ones
+  mutastic init --agents            Notes for a coding agent's AGENTS.md; agents read --format=agent
 
 Usage:
-  mutastic run [DIR] [OPTIONS]            Mutate the package and run its tests against each mutant
-  mutastic verify ID... [DIR]             Run mutants' tests: it passes when they catch every one
-                                          not skipped
-  mutastic explain ID [DIR]               Everything known of one mutant, with its tests run
-  mutastic ignore ID [DIR] --reason=WHY   Record a decision not to test one mutant
-  mutastic next [DIR] [OPTIONS]           Show the missed mutant most worth a test first, and why
-  mutastic baseline [DIR]                 Record every mutant missed now, so later misses are told
-                                          from them
-  mutastic gate open [DIR]                Start gating a coding agent's task: keep where it starts
-  mutastic gate check [DIR]               Say whether a gated task is done: its changed lines'
-                                          mutants caught, and no test taken away
-  mutastic gate close [DIR]               Stop gating a task: forget where it started
-  mutastic mutants [DIR]                  List the mutants, without building or running anything
-  mutastic init --agents [DIR]            Print notes for a coding agent's AGENTS.md or CLAUDE.md,
-                                          and write them with --write
+  mutastic run [DIR] [OPTIONS]           Mutate the package and run its tests against each mutant
+  mutastic verify ID... [DIR]            Run mutants' tests: it passes when they catch every one not
+                                         skipped
+  mutastic explain ID [DIR]              Everything known of one mutant, with its tests run
+  mutastic ignore ID [DIR] --reason=WHY  Record a decision not to test one mutant
+  mutastic next [DIR] [OPTIONS]          Show the missed mutant most worth a test first, and why
+  mutastic baseline [DIR]                Record every mutant missed now, so later misses are told
+                                         from them
+  mutastic gate open [DIR]               Start gating a coding agent's task: keep where it starts
+  mutastic gate check [DIR]              Say whether a gated task is done: its changed lines'
+                                         mutants caught, and no test taken away
+  mutastic gate close [DIR]              Stop gating a task: forget where it started
+  mutastic mutants [DIR]                 List the mutants, without building or running anything
+  mutastic init --agents [DIR]           Print notes for a coding agent's AGENTS.md or CLAUDE.md,
+                                         and write them with --write
 
 Examples:
   mutastic run
   mutastic run samples/pricing --threshold=70
-  mutastic verify m86f9a31d samples/pricing
-
-Environment:
-  MUTASTIC_FORMAT    The format when --format isn't given
-  MUTASTIC_AGENT=1   The agent format, for coding agents
-  MUTASTIC_PROGRESS  auto or none, when --progress isn't given
-  CLAUDECODE         The agent format, for a coding agent
-
-Exit codes:
-  0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
-
-mutastic <command> --help says more about each. Docs: https://docs.mutastic.io/
-
-== run
-Usage: mutastic run [DIR] [OPTIONS]
-
-Mutate the package and run its tests against each mutant.
+  mutastic run --since=main
+  mutastic verify m86f9a31d
 
 Options:
   --threshold=N           The score a run must reach to pass, a whole number from 0 to 100; 80
@@ -583,8 +619,10 @@ Options:
   --fail-on-new           Pass when every mutant no test catches is in .mutastic/baseline.yaml, and
                           fail on one that isn't: the threshold isn't applied, unless --threshold is
                           given too
-  --since[=REF]           Mutate only the lines changed since the merge-base of HEAD and REF,
-                          uncommitted and new files included; the default branch without one
+  --since[=REF]           The fast way while you work: mutate only the lines changed since the
+                          merge-base of HEAD and REF, uncommitted and new files included; the
+                          default branch without one. With no mutant on those lines, nothing is
+                          built or run
   --only=ID               Run one mutant, or several split by commas, whatever --operators says
   --at=PATH:LINE          Only the mutants on a line of a source file, or with :FROM-TO on those
                           lines; several split by commas
@@ -607,8 +645,8 @@ Options:
                           sarif, several split by a comma, or none; json and html unless set
   --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
                           concise for a line each, grouped by function, agent for a coding agent, or
-                          jsonl for a tool, an event a line; full on a terminal unless set. Also:
-                          MUTASTIC_FORMAT, MUTASTIC_AGENT
+                          jsonl for a tool, an event a line; full on a terminal and concise
+                          elsewhere unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT
   --each-mutant           A card for every missed mutant, not one for the mutants of each line
   --vocabulary=WORDS      plain says caught and missed; classic says killed and survived. Also:
                           MUTASTIC_VOCABULARY
@@ -616,48 +654,211 @@ Options:
                           Also: NO_COLOR, FORCE_COLOR
   --hyperlinks=WHEN       File locations as links a terminal can open: auto, always or never; auto
                           uses them on a terminal
-  --progress=STYLE        Progress on stderr: auto, bar, counter or none; here, lines unless none
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
+  --estimate              Run every test once, with no mutant in, and estimate what each set of
+                          operators would take
+  --top=N                 How many of the queue next shows, at most one a function and two a file; 1
+                          unless set, at most 25
+  --reason=WHY            Why the mutant isn't worth a test: every ignore says
+  --as=KIND               What sort of decision it is: equivalent, unreachable, telemetry,
+                          deprecated or accepted-risk
+  --remove                Take the mutant's ignore, or its proposal, away, so it runs again
+  --propose               Propose the ignore for a person to accept, rather than make it: a coding
+                          agent's way
+  --accept                Accept a proposed ignore: it moves into the ignores, as proposed
+  --prune                 Take away every ignore whose line has changed; with baseline, every mutant
+                          the tests catch now
+  --hook=AGENT            Answer as a coding agent's hook does, reading its input on stdin: claude
+  --tries=N               How many times a hooked check sends the agent back before it's over to a
+                          person; 3 unless set
+  --agents                The notes for a coding agent's instructions
+  --write[=FILE]          Write the notes in DIR's AGENTS.md, or in FILE there, in place of an older
+                          version's
+  --edition=NAME          Which edition answers: blood, here
+
+Environment:
+  MUTASTIC_FORMAT         The format when --format isn't given
+  MUTASTIC_AGENT=1        The agent format, for coding agents; 0 for neither it nor an agent's
+                          progress
+  MUTASTIC_VOCABULARY     plain or classic, when --vocabulary isn't given
+  MUTASTIC_PILLS          Labels: square (the default), rounded (for a Nerd Font) or off
+  MUTASTIC_ARID=audit     Run the mutants the arid filters skip, and say what happened
+  MUTASTIC_GITHUB=off     No GitHub Actions annotations or job summary
+  MUTASTIC_GATE_BUDGET    Seconds a hooked gate check may take; 600 unless set
+  NO_COLOR                No colour
+  FORCE_COLOR             Colour even off a terminal
+  TERM=dumb               No colour, unless FORCE_COLOR is set, and progress as lines
+  MUTASTIC_PROGRESS       auto, bar, counter or none, when --progress isn't given
+  MUTASTIC_TERM_PROGRESS  true or false: whether the terminal's tab shows the run's progress
+  MUTASTIC_HEARTBEAT      Seconds a log may go without a progress line; 30 unless set
+  MUTASTIC_HINTS=0        No hints of what to run next
+  CI                      Progress as lines, not redrawn in place
+  CLAUDECODE              The agent format and progress as lines, for a coding agent; other agents'
+                          own variables do the same
+
+Exit codes:
+  0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
+
+mutastic <command> --help says more about each. Docs: https://docs.mutastic.io/blood/
+
+== run
+Usage: mutastic run [DIR] [OPTIONS]
+
+Mutate the package and run its tests against each mutant. DIR is the package's directory, here
+unless given; in a workspace, a member's. The run passes when the score reaches the threshold, or
+with --fail-on-new when every mutant no test catches is in the baseline. A full run, one without
+--only or --at, writes report files, and offers the commands to work on each missed mutant. Its
+progress goes to stderr, so stdout holds only the result. --shard runs one share of the mutants, for
+splitting a run across CI jobs, and --from-shards puts the shares back together as the whole run.
+
+Exits 0 when the score reaches the threshold, 1 when it doesn't; with --fail-on-new, 0 when every
+mutant no test catches is in the baseline, and the score reaches any --threshold given, 1 when not;
+with --only or --at, 0 when each mutant named is caught or skipped, as verify judges it, and 1 while
+one is still missed or not covered.
+
+Examples:
+  mutastic run
+  mutastic run samples/pricing --threshold=70
+  mutastic run --since=HEAD
+  mutastic run --since=main
+  mutastic run samples/pricing --at=pricing.blood:10-14
+  mutastic run --fail-on-new
+  mutastic run samples/pricing --operators=stronger
+  mutastic run --shard=2/4 --threshold=0
+  mutastic run --from-shards=shares --threshold=70
+
+Options:
+  --threshold=N           The score a run must reach to pass, a whole number from 0 to 100; 80
+                          unless set
+  --fail-on-new           Pass when every mutant no test catches is in .mutastic/baseline.yaml, and
+                          fail on one that isn't: the threshold isn't applied, unless --threshold is
+                          given too
+  --since[=REF]           The fast way while you work: mutate only the lines changed since the
+                          merge-base of HEAD and REF, uncommitted and new files included; the
+                          default branch without one. With no mutant on those lines, nothing is
+                          built or run
+  --only=ID               Run one mutant, or several split by commas, whatever --operators says
+  --at=PATH:LINE          Only the mutants on a line of a source file, or with :FROM-TO on those
+                          lines; several split by commas
+  --workers=N             How many mutants run side by side; half the cores, from 1 to 4, unless set
+  --confirm-catches       Run each catching test again on its own, to confirm the catch
+  --kill-matrix           Run every test that reaches a caught mutant, to name each that catches it,
+                          not only the first; slower
+  --shard=N/M             Run only the Nth of M shares of the mutants, to split one run across
+                          machines; it keeps its results in shares/N-of-M in .blood/mutastic
+  --from-shards=DIR       Run no mutants: put together the results every share of a split run kept,
+                          found anywhere in DIR, as the whole run
+  --force-coverage        Build and run every test even when no mutant is there to run, to check or
+                          time the suite
+  --no-suggestions        Don't look for a test that catches each missed mutant
+  --exclude-tests=TEST    A test to leave out of the run, by its name as a run shows it, or a
+                          namespace of tests; several split by commas, or give it again for another
+  --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
+                          id or namespace, split by commas, with - in front to leave one out
+  --report=KINDS          The report files a full run writes in .blood/mutastic: json, html or
+                          sarif, several split by a comma, or none; json and html unless set
+  --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
+                          concise for a line each, grouped by function, agent for a coding agent, or
+                          jsonl for a tool, an event a line; full on a terminal and concise
+                          elsewhere unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT
+  --each-mutant           A card for every missed mutant, not one for the mutants of each line
+  --vocabulary=WORDS      plain says caught and missed; classic says killed and survived. Also:
+                          MUTASTIC_VOCABULARY
+  --color=WHEN            Colour: auto, always or never; auto uses it on a terminal that wants it.
+                          Also: NO_COLOR, FORCE_COLOR
+  --hyperlinks=WHEN       File locations as links a terminal can open: auto, always or never; auto
+                          uses them on a terminal
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
   --edition=NAME          Which edition answers: blood, here
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/run/
+Docs: https://docs.mutastic.io/blood/reference/run/
 
 == verify
 Usage: mutastic verify ID... [DIR]
 
-Run mutants' tests: it passes when they catch every one not skipped.
+Run mutants' tests: it passes when they catch every one not skipped. How a fix is proved: each
+missed mutant offers it as \"done when\", and a card with several mutants names them all; the
+directory comes after them. An id names its mutant whatever options showed it, so verify needs no
+--operators to find one.
+
+Exits 0 when it catches each mutant named, or the mutant is skipped or crashed where a crash proves
+nothing; 1 while one is still missed or not covered.
+
+Examples:
+  mutastic verify m86f9a31d
+  mutastic verify m86f9a31d samples/pricing
+  mutastic verify m86f9a31d m2d0c4b7e samples/pricing
 
 Options:
   --workers=N             How many mutants run side by side; half the cores, from 1 to 4, unless set
   --confirm-catches       Run each catching test again on its own, to confirm the catch
   --exclude-tests=TEST    A test to leave out of the run, by its name as a run shows it, or a
                           namespace of tests; several split by commas, or give it again for another
-  --progress=STYLE        Progress on stderr: auto, bar, counter or none; here, lines unless none
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
   --edition=NAME          Which edition answers: blood, here
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/verify/
+Docs: https://docs.mutastic.io/blood/reference/verify/
 
 == explain
 Usage: mutastic explain ID [DIR]
 
-Everything known of one mutant, with its tests run.
+Everything known of one mutant, with its tests run. Its card when it's missed, or what became of it
+otherwise, then what the change is, its operator, how its id is made, where it is, and how the last
+run of every mutant went for it, from that run's mutation.json.
+
+Exits 0 whatever the mutant's result: it explains, it doesn't judge.
+
+Examples:
+  mutastic explain m86f9a31d
+  mutastic explain m86f9a31d samples/pricing
 
 Options:
   --workers=N             How many mutants run side by side; half the cores, from 1 to 4, unless set
@@ -667,32 +868,57 @@ Options:
                           namespace of tests; several split by commas, or give it again for another
   --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
                           concise for a line each, grouped by function, agent for a coding agent, or
-                          jsonl for a tool, an event a line; full on a terminal unless set. Also:
-                          MUTASTIC_FORMAT, MUTASTIC_AGENT
+                          jsonl for a tool, an event a line; full on a terminal and concise
+                          elsewhere unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT
   --vocabulary=WORDS      plain says caught and missed; classic says killed and survived. Also:
                           MUTASTIC_VOCABULARY
   --color=WHEN            Colour: auto, always or never; auto uses it on a terminal that wants it.
                           Also: NO_COLOR, FORCE_COLOR
   --hyperlinks=WHEN       File locations as links a terminal can open: auto, always or never; auto
                           uses them on a terminal
-  --progress=STYLE        Progress on stderr: auto, bar, counter or none; here, lines unless none
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
   --edition=NAME          Which edition answers: blood, here
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/explain/
+Docs: https://docs.mutastic.io/blood/reference/explain/
 
 == ignore
 Usage: mutastic ignore ID [DIR] --reason=WHY
 
-Record a decision not to test one mutant.
+Record a decision not to test one mutant. It goes in .mutastic/ignores.yaml in the package's
+directory with its line and the reason, to commit and review, and lapses when that line changes: the
+mutant runs again. --remove takes one back; ignore --prune takes away every one that has lapsed.
+--propose records it in .mutastic/proposals.yaml instead, for a person to accept with --accept: how
+a coding agent says a mutant isn't worth a test, since until then it still counts as missed. A
+proposal that a mutant is equivalent or unreachable says the one case where it differs, and why that
+can't happen. It runs no tests, and each step says how to undo it.
+
+Exits 0 when the decision is recorded, proposed, accepted or removed; 1 when --accept names a mutant
+that isn't proposed, or --remove one that isn't ignored.
+
+Examples:
+  mutastic ignore m86f9a31d --reason=\"totals are rounded to tens\"
+  mutastic ignore m86f9a31d --propose --as=unreachable \\
+      --reason=\"Differs only when total is 100. That can't happen because prices end in 9.\"
+  mutastic ignore --accept m86f9a31d
+  mutastic ignore --remove m86f9a31d
+  mutastic ignore --prune
 
 Options:
   --reason=WHY            Why the mutant isn't worth a test: every ignore says
@@ -708,23 +934,44 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/ignore/
+Docs: https://docs.mutastic.io/blood/reference/ignore/
 
 == next
 Usage: mutastic next [DIR] [OPTIONS]
 
-Show the missed mutant most worth a test first, and why.
+Show the missed mutant most worth a test first, and why. The missed mutants as a queue, one line's
+at a time, in the order a run ranks them: its card, why it's first, and the command that says when
+it's done. --top shows the first few, spread over the code. With a baseline, new misses come before
+the baseline's. A mutant proposed for ignoring isn't queued: it waits on a person. For an agent, one
+task, and to run next again after it.
+
+Exits 0 when nothing missed is left, or only mutants proposed for ignoring; 1 while something is
+queued.
+
+Examples:
+  mutastic next
+  mutastic next --since=origin/main
+  mutastic next --top=5
+  mutastic next --format=agent
 
 Options:
-  --since[=REF]           Mutate only the lines changed since the merge-base of HEAD and REF,
-                          uncommitted and new files included; the default branch without one
+  --since[=REF]           The fast way while you work: mutate only the lines changed since the
+                          merge-base of HEAD and REF, uncommitted and new files included; the
+                          default branch without one. With no mutant on those lines, nothing is
+                          built or run
   --workers=N             How many mutants run side by side; half the cores, from 1 to 4, unless set
   --confirm-catches       Run each catching test again on its own, to confirm the catch
   --no-suggestions        Don't look for a test that catches each missed mutant
@@ -734,34 +981,53 @@ Options:
                           id or namespace, split by commas, with - in front to leave one out
   --format=FORMAT         How the result is shown: full for a person, brief for the cards' heads,
                           concise for a line each, grouped by function, agent for a coding agent, or
-                          jsonl for a tool, an event a line; full on a terminal unless set. Also:
-                          MUTASTIC_FORMAT, MUTASTIC_AGENT
+                          jsonl for a tool, an event a line; full on a terminal and concise
+                          elsewhere unless set. Also: MUTASTIC_FORMAT, MUTASTIC_AGENT
   --vocabulary=WORDS      plain says caught and missed; classic says killed and survived. Also:
                           MUTASTIC_VOCABULARY
   --color=WHEN            Colour: auto, always or never; auto uses it on a terminal that wants it.
                           Also: NO_COLOR, FORCE_COLOR
   --hyperlinks=WHEN       File locations as links a terminal can open: auto, always or never; auto
                           uses them on a terminal
-  --progress=STYLE        Progress on stderr: auto, bar, counter or none; here, lines unless none
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
   --top=N                 How many of the queue next shows, at most one a function and two a file; 1
                           unless set, at most 25
   --edition=NAME          Which edition answers: blood, here
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/next/
+Docs: https://docs.mutastic.io/blood/reference/next/
 
 == baseline
 Usage: mutastic baseline [DIR]
 
-Record every mutant missed now, so later misses are told from them.
+Record every mutant missed now, so later misses are told from them. Runs the mutants and writes each
+one missed or not covered, by id, to .mutastic/baseline.yaml in the package's directory, to commit.
+From then on a miss that isn't in it is new: gate holds only new misses, next offers them first, and
+run --fail-on-new fails only on them. It's never rewritten to take in new misses: --prune runs the
+mutants and drops the baseline's that are caught now.
+
+Exits 0 when the baseline is written or pruned; 1 when there's one already and --prune isn't given,
+or --prune is given and there's none.
+
+Examples:
+  mutastic baseline
+  mutastic baseline --prune
 
 Options:
   --workers=N             How many mutants run side by side; half the cores, from 1 to 4, unless set
@@ -772,26 +1038,43 @@ Options:
                           namespace of tests; several split by commas, or give it again for another
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
                           id or namespace, split by commas, with - in front to leave one out
-  --progress=STYLE        Progress on stderr: auto, bar, counter or none; here, lines unless none
+  --progress=STYLE        Progress on stderr: auto, bar, counter or none; auto redraws it in place
+                          on a terminal, and gives a line every 30 s in logs, CI and agents' runs.
+                          Also: MUTASTIC_PROGRESS
   --prune                 Take away every ignore whose line has changed; with baseline, every mutant
                           the tests catch now
   --edition=NAME          Which edition answers: blood, here
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/baseline/
+Docs: https://docs.mutastic.io/blood/reference/baseline/
 
 == gate open
 Usage: mutastic gate open [DIR]
 
-Start gating a coding agent's task: keep where it starts.
+Start gating a coding agent's task: keep where it starts. Keeps the commit the task starts from, its
+ignores, and the tests it has, in .blood/mutastic, so gate check can say whether the task is done.
+With --hook, once for each of the agent's sessions; at a later prompt, it takes in the ignores made
+since the agent stopped.
+
+Exits 0 once it has kept where the task starts; 2 outside a git repository with a commit.
+
+Examples:
+  mutastic gate open
+  mutastic gate open --hook=claude
 
 Options:
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
@@ -801,19 +1084,39 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate open/
+Docs: https://docs.mutastic.io/blood/reference/gate-open/
 
 == gate check
 Usage: mutastic gate check [DIR]
 
-Say whether a gated task is done: its changed lines' mutants caught, and no test taken away.
+Say whether a gated task is done: its changed lines' mutants caught, and no test taken away. Runs
+the tests and the mutants on the lines changed since gate open: the tests run even with no mutant on
+those lines, and only a task that changed nothing skips them. The task is done when the tests pass,
+each mutant is caught or proposed for a person to ignore, no ignore was made by the task, and no
+test was taken away or skipped; until then it says what's left, as the agent format does. With
+--hook it answers as the agent's hook, and lets the agent stop, saying what's left, when it changed
+nothing since it was sent back, or after --tries.
+
+Exits 0 when the task is done, 1 when it isn't, 2 when no task is open. With --hook, 0 either way:
+the answer is what it prints, a block or a message, as the agent's hooks read it, and with nothing
+open the agent may stop.
+
+Examples:
+  mutastic gate check
+  mutastic gate check --hook=claude
 
 Options:
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
@@ -825,19 +1128,30 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate check/
+Docs: https://docs.mutastic.io/blood/reference/gate-check/
 
 == gate close
 Usage: mutastic gate close [DIR]
 
-Stop gating a task: forget where it started.
+Stop gating a task: forget where it started. The next gate open starts a new task.
+
+Exits 0 whether a task was open or not: it says which, or with --hook says nothing.
+
+Examples:
+  mutastic gate close
 
 Options:
   --hook=AGENT            Answer as a coding agent's hook does, reading its input on stdin: claude
@@ -845,19 +1159,35 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate close/
+Docs: https://docs.mutastic.io/blood/reference/gate-close/
 
 == mutants
 Usage: mutastic mutants [DIR]
 
-List the mutants, without building or running anything.
+List the mutants, without building or running anything. One line each: its id, place, operator, the
+change, and the function it's in. The last lines count what was left out. With --operators, it shows
+what those would add before a run. With --operators and a recorded run, the line before the count
+estimates what the set adds to the tests' time; --estimate measures the tests first.
+
+Exits 0 once they're listed.
+
+Examples:
+  mutastic mutants
+  mutastic mutants samples/pricing --operators=stronger
+  mutastic mutants samples/pricing --at=pricing.blood:10
 
 Options:
   --at=PATH:LINE          Only the mutants on a line of a source file, or with :FROM-TO on those
@@ -870,19 +1200,37 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/mutants/
+Docs: https://docs.mutastic.io/blood/reference/mutants/
 
 == init
 Usage: mutastic init --agents [DIR]
 
-Print notes for a coding agent's AGENTS.md or CLAUDE.md, and write them with --write.
+Print notes for a coding agent's AGENTS.md or CLAUDE.md, and write them with --write. The notes say
+how to check only the lines changed, close a miss, look into one and set up CI, for the instructions
+an agent always loads: AGENTS.md, which most agents read, or CLAUDE.md, Claude Code's. They're
+printed on stdout and nothing else, so >> AGENTS.md works. --write puts them in DIR's AGENTS.md, or
+--write=FILE in that file, in place of an older version's where there is one, else at its end. Their
+first line names the version that wrote them, so a later init tells a stale copy.
+
+Exits 0 once the notes are printed, written, or found there already.
+
+Examples:
+  mutastic init --agents
+  mutastic init --agents --write
+  mutastic init --agents --write=CLAUDE.md
 
 Options:
   --agents                The notes for a coding agent's instructions
@@ -892,19 +1240,34 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/init/
+Docs: https://docs.mutastic.io/blood/reference/init/
 
 == gate
 Usage: mutastic gate open [DIR]
 
-Start gating a coding agent's task: keep where it starts.
+Start gating a coding agent's task: keep where it starts. Keeps the commit the task starts from, its
+ignores, and the tests it has, in .blood/mutastic, so gate check can say whether the task is done.
+With --hook, once for each of the agent's sessions; at a later prompt, it takes in the ignores made
+since the agent stopped.
+
+Exits 0 once it has kept where the task starts; 2 outside a git repository with a commit.
+
+Examples:
+  mutastic gate open
+  mutastic gate open --hook=claude
 
 Options:
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
@@ -914,18 +1277,38 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate open/
+Docs: https://docs.mutastic.io/blood/reference/gate-open/
 
 Usage: mutastic gate check [DIR]
 
-Say whether a gated task is done: its changed lines' mutants caught, and no test taken away.
+Say whether a gated task is done: its changed lines' mutants caught, and no test taken away. Runs
+the tests and the mutants on the lines changed since gate open: the tests run even with no mutant on
+those lines, and only a task that changed nothing skips them. The task is done when the tests pass,
+each mutant is caught or proposed for a person to ignore, no ignore was made by the task, and no
+test was taken away or skipped; until then it says what's left, as the agent format does. With
+--hook it answers as the agent's hook, and lets the agent stop, saying what's left, when it changed
+nothing since it was sent back, or after --tries.
+
+Exits 0 when the task is done, 1 when it isn't, 2 when no task is open. With --hook, 0 either way:
+the answer is what it prints, a block or a message, as the agent's hooks read it, and with nothing
+open the agent may stop.
+
+Examples:
+  mutastic gate check
+  mutastic gate check --hook=claude
 
 Options:
   --operators=OPERATORS   Which operators run: defaults, stronger, extended, all, or an operator's
@@ -937,18 +1320,29 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate check/
+Docs: https://docs.mutastic.io/blood/reference/gate-check/
 
 Usage: mutastic gate close [DIR]
 
-Stop gating a task: forget where it started.
+Stop gating a task: forget where it started. The next gate open starts a new task.
+
+Exits 0 whether a task was open or not: it says which, or with --hook says nothing.
+
+Examples:
+  mutastic gate close
 
 Options:
   --hook=AGENT            Answer as a coding agent's hook does, reading its input on stdin: claude
@@ -956,14 +1350,20 @@ Options:
 
 Exit codes:
   0  The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant
-     named is caught or skipped; for next, nothing missed is left
-  1  The score is below the threshold, or a miss is new; for verify, a mutant named is still missed
-     or not covered; for next, something is queued; for baseline, there's one already, or none to prune
-  2  mutastic couldn't run: an unknown option, a directory with no package.blood, an id that isn't a
-     mutant of the package, or a package that doesn't compile
-  3  The tests fail without any mutant
+     named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is
+     done; for next, nothing missed is left but what's proposed for ignoring
+  1  The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant
+     named is still missed or not covered; for gate check, the task isn't done; for ignore --accept
+     or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline,
+     there's one already, or none to prune
+  2  mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no
+     package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of
+     the package, shares --from-shards can't put together as one run, --fail-on-new with no
+     baseline, or no task open for gate check
+  3  The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for
+     run and verify, a test that caught mutants fails on its own, with no mutant in
 
-Docs: https://docs.mutastic.io/reference/gate close/
+Docs: https://docs.mutastic.io/blood/reference/gate-close/
 == other
 none
 "
@@ -1381,7 +1781,7 @@ above /w/libs/a/b: /w/libs/a
 above /w: none
 above /: none
 "
-test "members" { provide { std.sys.MemFs } { assert members_said()? == MEMBERS } }
+test "members" { provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } { assert members_said()? == MEMBERS } }
 
 const DECISIONS: str = "ignores:
 => # Mutants this project has decided not to test, written by `mutastic ignore`. Commit it:
@@ -3315,3 +3715,133 @@ FAIL · score 34.2% (threshold 60; 39.1% where tests reach)
     = last run  missed: every covering test still passed
 "
 test "busy verdicts" { assert busy_verdicts_said() == BUSY_VERDICTS }
+
+const LIVE: str = "nothing
+nothing
+⠋ reading   the Blood package · 1m05s|
+⠋ reading   the Blood package · 1m05s|
+⠋ reading   the Blood package · 1m05s|
+reading   the Blood package · 1m05s
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"reading\",\"elapsedMs\":65000}
+⠋ building  blood check and test · 1m05s|
+⠋ building  blood check and test · 1m05s|
+⠋ building  blood check and test · 1m05s|
+building  blood check and test · 1m05s
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"building\",\"elapsedMs\":65000}
+⠋ coverage  listing the tests · 1m05s|
+⠋ coverage  listing the tests · 1m05s|
+⠋ coverage  listing the tests · 1m05s|
+coverage  listing the tests · 1m05s
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"coverage\",\"elapsedMs\":65000}
+⠋ coverage  ━━━━━━━━━━━━━━━━━───────────────────────  5/12 tests · 1h01m|
+⠋ coverage  ━━━━━━━━━━━━━━━━━───────────────────────  5/12 tests · 1h01m|
+⠋ coverage  ━━━━━━────────  5/12 tests · 1h01m|
+coverage  [5/12 tests] · 1h01m
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"coverage\",\"elapsedMs\":3700000,\"done\":5,\"total\":12}
+⠋ mutants   ─────────────────────────────────────  0/40 · ✓ 0 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out · 1s|
+⠋ mutants   ───────────────────  0/40 · ✓ 0 caught · ✗ 0 missed · ○ 0 · ⏱ 0 · 1s|
+⠋ mutants   ─────────  0/40 · ✓0 ✗0 ○0 ⏱0 · 1s|
+mutants   [0/40] · ✓ 0 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out · 1s
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"mutants\",\"elapsedMs\":1000,\"done\":0,\"total\":40,\"caught\":0,\"missed\":0,\"notCovered\":0,\"timedOut\":0,\"running\":0}
+⠋ mutants   ───────────────────  0% · 0/40 · ✓ 0 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out · 12s · ~10s left|
+   1 [00:00:11] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:00:03]       clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+   5 [00:00:03]       clean.blood:9 Till.take() >= becomes >|
+⠋ mutants   ─────────────────────────  0% · 0/40 · ✓0 ✗0 ○0 ⏱0 · 12s · ~10s left|
+   1 [00:00:11] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:00:03]       clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+     … and 1 more running|
+⠋ mutants   0% · 0/40 · ✓0 ✗0 ○0 ⏱0 · 12s · ~…|
+   1 [00:00:11] SLOW  till.blood:7 Till.take(…|
+   2 idle|
+   3 [00:00:03]       clean.blood:9 Till.take…|
+   4 idle|
+     … and 1 more running|
+mutants   [0/40] 0% · ✓ 0 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out · 12s · ~10s left
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"mutants\",\"elapsedMs\":12000,\"done\":0,\"total\":40,\"weighted\":0.000,\"leftMs\":9000,\"caught\":0,\"missed\":0,\"notCovered\":0,\"timedOut\":0,\"running\":3}
+no line yet
+no line yet
+no line yet
+ ✓ clean.blood (1 mutant) 1.3s
+ ❯ till.blood (4 mutants | 1 missed | 2 not covered) 9.4s
+   × Till.take() :7 >= becomes >
+   ○ Till.take() :9 no test reaches this line (2 mutants)
+ ✓ other.blood (1 mutant) 5ms
+⠋ mutants   ━━──────────────  10% · 6/40 · ✓ 1 caught · ✗ 1 missed · ○ 2 not covered · ⏱ 1 timed out · 14s · ~2m10s left|
+   1 [00:00:13] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:00:05]       clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+   5 [00:00:05]       clean.blood:9 Till.take() >= becomes >|
+⠋ mutants   ━━────────────────────  10% · 6/40 · ✓1 ✗1 ○2 ⏱1 · 14s · ~2m10s left|
+   1 [00:00:13] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:00:05]       clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+     … and 1 more running|
+⠋ mutants   10% · 6/40 · ✓1 ✗1 ○2 ⏱1 · 14s · …|
+   1 [00:00:13] SLOW  till.blood:7 Till.take(…|
+   2 idle|
+   3 [00:00:05]       clean.blood:9 Till.take…|
+   4 idle|
+     … and 1 more running|
+mutants   [6/40] 10% · ✓ 1 caught · ✗ 1 missed · ○ 2 not covered · ⏱ 1 timed out · 14s · ~2m10s left
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"mutants\",\"elapsedMs\":14000,\"done\":6,\"total\":40,\"weighted\":0.100,\"leftMs\":126000,\"caught\":1,\"missed\":1,\"notCovered\":2,\"timedOut\":1,\"running\":3}
+⠋ mutants   ━─────────────  10% · 6/40 · ✓ 1 caught · ✗ 1 missed · ○ 2 not covered · ⏱ 1 timed out · 11m40s · ~105m left|
+   1 [00:11:39] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:11:31] SLOW  clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+   5 [00:11:31] SLOW  clean.blood:9 Till.take() >= becomes >|
+⠋ mutants   ━━──────────────────  10% · 6/40 · ✓1 ✗1 ○2 ⏱1 · 11m40s · ~105m left|
+   1 [00:11:39] SLOW  till.blood:7 Till.take() >= becomes >|
+   2 idle|
+   3 [00:11:31] SLOW  clean.blood:9 Till.take() >= becomes >|
+   4 idle|
+     … and 1 more running|
+⠋ mutants   10% · 6/40 · ✓1 ✗1 ○2 ⏱1 · 11m40s…|
+   1 [00:11:39] SLOW  till.blood:7 Till.take(…|
+   2 idle|
+   3 [00:11:31] SLOW  clean.blood:9 Till.take…|
+   4 idle|
+     … and 1 more running|
+mutants   [6/40] 10% · ✓ 1 caught · ✗ 1 missed · ○ 2 not covered · ⏱ 1 timed out · 11m40s · ~105m left
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"mutants\",\"elapsedMs\":700000,\"done\":6,\"total\":40,\"weighted\":0.100,\"leftMs\":6300000,\"caught\":1,\"missed\":1,\"notCovered\":2,\"timedOut\":1,\"running\":3}
+⠋ checking  1 missed · looking for a test · 1/40 · 14s|
+⠋ checking  1 missed · looking for a test · 1/40 · 14s|
+⠋ checking  1 missed · looking for a test · 1…|
+checking  1 missed · looking for a test · 1/40 · 14s
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"progress\",\"phase\":\"mutants\",\"elapsedMs\":14000}
+bar
+^]9;4;1;10^\\ ^]9;4;1;10^\\ ^]9;4;2;10^\\ ^]9;4;3;0^\\ ^]9;4;0;0^\\
+0s ~5s left
+59s ~60s left
+1m00s ~1m00s left
+59m59s ~60m left
+1h00m ~60m left
+2h01m ~121m left
+abcdef 6
+abc… 6
+a·… 6
+^[32mabc…^[0m 6
+^[32mabc^[0m 3
+… 2
+30: 30000 ms
+0.5: 500 ms
+1.25: 1250 ms
+0: no
+0.0: no
+: no
+.5: no
+5.: no
+1.2.3: no
+x: no
+1.x: no
+1.2345: no
+-1: no
+"
+test "live" { assert live_said() == LIVE }

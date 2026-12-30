@@ -1,0 +1,67 @@
+namespace mutastic
+
+// The variables mutastic reads: who runs it, and how a value it doesn't take is refused.
+
+/// What coding agents' harnesses set in the shells they run commands in.
+const HARNESSES: [str; 12] = ["CLAUDECODE", "CLAUDE_CODE", "AI_AGENT", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "OPENCODE", "CURSOR_AGENT", "COPILOT_AGENT", "COPILOT_CLI", "AUGMENT_AGENT", "JUNIE_DATA"]
+/// What an agent sets where a person may type too: these change only progress.
+const MAYBE_AGENT: [str; 2] = ["REPL_ID", "GOOSE_PROVIDER"]
+/// Services that build, some of which pretend to be a terminal.
+const BUILDERS: [str; 7] = ["TF_BUILD", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TEAMCITY_VERSION", "CIRCLECI"]
+
+priv fn set_in(names: [str]) -> bool needs { std.sys.Env } {
+    for n in names { if std.sys.Env.var(n) is .Some(_) { return true } }
+    false
+}
+
+/// A variable's value, unless it's empty.
+pub fn variable(name: str) -> Option<str> needs { std.sys.Env } {
+    let said = std.sys.Env.var(name) ?? ""
+    if said == "" { .None } else { .Some(said) }
+}
+
+/// Whether a coding agent runs mutastic, so the result is for it.
+pub fn agent_runs() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var("MUTASTIC_AGENT") { .Some("1") => true, .Some("0") => false, _ => set_in(HARNESSES) }
+}
+
+/// Whether progress is for an agent, which reads lines.
+pub fn agent_watches() -> bool needs { std.sys.Env } {
+    agent_runs() || (std.sys.Env.var("MUTASTIC_AGENT") != .Some("0") && set_in(MAYBE_AGENT))
+}
+
+pub fn in_ci() -> bool needs { std.sys.Env } {
+    let ci = std.sys.Env.var("CI") ?? ""
+    !(ci == "" || ci == "false" || ci == "0") || set_in(BUILDERS)
+}
+
+/// A number of seconds above 0, in milliseconds: `30`, `0.5`.
+pub fn seconds_in(said: str) -> Option<u64> {
+    let parts = said.split(".")
+    if parts.len() > 2 || parts[0] == "" { return .None }
+    let whole: Option<u64> = try std.num.parse_u64(parts[0])
+    let part = if parts.len() == 2 { parts[1].clone() } else { "0" }
+    if part == "" || part.len() > 3 { return .None }
+    let rest: Option<u64> = try std.num.parse_u64(part)
+    let (.Some(w), .Some(r)) = (whole, rest) else { return .None }
+    let ms = w * 1000 + r * (match part.len() { 1 => 100, 2 => 10, _ => 1 })
+    if ms == 0 || w > 1_000_000 { .None } else { .Some(ms) }
+}
+
+/// Refuses a value the command would read and doesn't take, before anything runs. One it wouldn't
+/// read is let be.
+pub fn check_environment(line: Line) needs { std.sys.Env } fails { Failed } {
+    let takes: Vec<str> = []
+    for c in commands() { if c.name == line.command { takes = c.options.clone() } }
+    for (name, option, of) in [
+        ("MUTASTIC_FORMAT", "--format", FORMATS.to_vec())
+        ("MUTASTIC_VOCABULARY", "--vocabulary", choices_of("--vocabulary"))
+        ("MUTASTIC_PROGRESS", "--progress", choices_of("--progress"))
+    ] {
+        if !has(takes, option) || line.has(option) { continue }
+        if variable(name) is .Some(said) && !has(of, said) { fail Failed { code: "environment", why: "$name: $said isn't one of ${either(of)}" } }
+    }
+    if variable("MUTASTIC_PILLS") is .Some(said) && !has(["square", "rounded", "off"], said) { fail Failed { code: "environment", why: "MUTASTIC_PILLS: $said isn't one of square, rounded or off" } }
+    if line.command == "gate check" { let _ = seconds_allowed()? }
+    if has(takes, "--progress") && variable("MUTASTIC_HEARTBEAT") is .Some(said) && seconds_in(said) is .None { fail Failed { code: "environment", why: "MUTASTIC_HEARTBEAT: $said isn't a number of seconds above 0" } }
+}

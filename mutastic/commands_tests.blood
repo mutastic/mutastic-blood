@@ -24,8 +24,9 @@ priv fn shops() needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 /// What a command line says on stdout, then what it exits with, or why it's refused.
-priv fn says(args: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic } {
+priv fn says(args: [str]) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    mutastic.toy.holds()
+    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutastic.Progress.Live } {
         // What prints is run as native code, not in Blood's interpreter: quicker by a hundred times.
         let _ = dbg(std.text.join(args.to_vec(), " "))
         let status = try { "${mutastic.command(args.to_vec())?}" } catch { mutastic.Failed { code, why, .. } => "$code: $why", _ => ? }
@@ -34,7 +35,7 @@ priv fn says(args: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, s
 }
 
 test "a package in a workspace is found with what it needs, and no more" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         let p = mutastic.project("/w/apps/shop/deep")?
         assert p.root == "/w" && p.at == "apps/shop" && p.name == "shop"
@@ -47,7 +48,7 @@ test "a package in a workspace is found with what it needs, and no more" {
 }
 
 test "a copy has the packages needed, and a workspace of those alone" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         mutastic.project("/w/apps/shop")?.copy_to("/copy")?
         assert std.sys.Fs.read_text("/copy/workspace.blood")? == "Workspace {\n    members: [\"apps/shop\", \"core\"]\n}\n"
@@ -58,7 +59,7 @@ test "a copy has the packages needed, and a workspace of those alone" {
 }
 
 test "a directory that isn't a package is refused, with what to type" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         assert says(["mutants", "/nowhere"])?.starts_with("no-directory: there's no directory /nowhere in ")
         assert says(["mutants", "/w"])? == "build-root: /w is a workspace's root, and mutastic tests one package at a time.\nIt has 3 packages. To test one:\n  mutastic run /w/apps/other\n  mutastic run /w/apps/shop\n  mutastic run /w/core"
@@ -68,7 +69,7 @@ test "a directory that isn't a package is refused, with what to type" {
 }
 
 test "mutants lists them, those of a line, and those the project's operators choose" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         let all = says(["mutants", "/w/apps/shop"])?
         assert all.contains(" shop.blood:4:10 mutastic/boundary >= becomes > in shop.price\n")
@@ -90,7 +91,7 @@ test "mutants lists them, those of a line, and those the project's operators cho
 }
 
 test "an ignore is proposed, accepted, holds, and is removed" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         let id = says(["mutants", "--operators=mutastic/boundary", "/w/apps/shop"])?.split(" ")[0].clone()
         let because = "--reason=Differs only when n is 10. That can't happen because no price is."
@@ -116,7 +117,7 @@ test "an ignore is proposed, accepted, holds, and is removed" {
 }
 
 test "help and the version are said without a project" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         assert says(["--version"])? == "mutastic-blood ${mutastic.VERSION}\n0"
         for c in mutastic.commands() {
             assert says(["--help"])?.contains(c.name)
@@ -131,8 +132,9 @@ test "help and the version are said without a project" {
 }
 
 /// What `attempt` leaves on stdout, on stderr, and as its exit status.
-priv fn attempted(args: [str]) -> (str, str, u8) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic } {
+priv fn attempted(args: [str]) -> (str, str, u8) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    mutastic.toy.holds()
+    provide { std.sys.Stdio.Capture, std.sys.Process.Test, std.sys.Env.Test, std.sys.Clock.Test, std.tasks.Tasks.Deterministic, mutastic.Progress.Live } {
         let _ = dbg(std.text.join(args.to_vec(), " "))
         let status = mutastic.attempt(args.to_vec())?
         (std.text.from_utf8(std.sys.Stdio.CaptureControl.stdout_bytes())?.clone(), std.text.from_utf8(std.sys.Stdio.CaptureControl.stderr_bytes())?.clone(), status)
@@ -140,7 +142,7 @@ priv fn attempted(args: [str]) -> (str, str, u8) needs { std.sys.Fs } fails { st
 }
 
 test "a command that can't run says why on stderr, and as an event where one is read" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         let person = attempted(["run", "--format=full", "/w"])?
         assert person.0 == "" && person.2 == 2
@@ -157,7 +159,7 @@ test "a command that can't run says why on stderr, and as an event where one is 
 }
 
 test "the agent notes are printed, written once, and replaced where older" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
         shops()?
         let notes = mutastic.agent_notes(mutastic.VERSION)
         assert says(["init", "/w/core"])?.starts_with("option-value: init needs --agents")

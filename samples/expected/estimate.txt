@@ -1,5 +1,5 @@
 $ mutastic mutants --estimate
-mutastic: 3 tests pass; what they reach was recorded in N s
+coverage  3 tests on blood N in N s
 mff112643 pricing.blood:13:8 mutastic/remove-conditional total >= 100 is always true in pricing.Pricing.discount
 mecf765b9 pricing.blood:13:8 mutastic/remove-conditional total >= 100 is always false in pricing.Pricing.discount
 m70d30f81 pricing.blood:13:14 mutastic/boundary >= becomes > in pricing.Pricing.discount
