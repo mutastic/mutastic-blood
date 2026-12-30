@@ -38,6 +38,11 @@ test: build
     blood test mutastic
     sh scripts/samples.sh
 
+# Checks docs/ against the command: `just docs --write` writes what it says there
+[group('check')]
+docs *args: build
+    node scripts/docs.mjs {{args}}
+
 # Everything CI runs
 [group('check')]
-check: lint test
+check: lint test docs

@@ -55,7 +55,8 @@ just build && sh scripts/samples.sh --update     # write samples/expected again
   both again with the scripts above, and read the diff as code.
 - **Docs:** a change someone using mutastic would notice updates the README or a page in `docs/`. A block
   of output in the README follows a marker naming its file in `samples/expected`, and holds that
-  file's lines.
+  file's lines, and so in `docs/`. `just docs --write` writes the command reference and the coloured
+  outputs there again, from the command itself; it needs `node`.
 - **The changelog:** such a change gets an entry too, a file of its own in `changes/<section>/`
   ([changes/README.md](changes/README.md)). Don't edit `CHANGELOG.md`: a release gathers the files.
 - **A mutant's id never changes** while its function's code doesn't.
