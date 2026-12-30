@@ -7,8 +7,9 @@
 
 Find out whether your tests, or your agent's, actually check anything, in Blood. Written in Blood.
 
-> **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha, and nothing is
-> released yet: see [Status](#status).
+> **Pre-alpha.** [Blood](https://github.com/anomalyco/blood) is itself pre-alpha and changes from release
+> to release, so expect this edition to change with it, and to break. Each release works with one release
+> of Blood: this one with 0.0.26. See [Status](#status).
 
 This is the Blood edition of [mutastic](https://mutastic.io), a mutation-testing tool. It makes
 small changes to your code, such as `>=` to `>`, and runs your tests against each one. A change no
@@ -57,9 +58,24 @@ mutastic verify m70d30f81 .
 
 ## Install
 
-Until there's a release, build it from here. You need `blood` 0.0.26 on your PATH and
-[just](https://just.systems). `just blood` puts that release in `.tools`, on Linux on x86-64 and macOS on
-Apple silicon.
+You need `blood` 0.0.26 on your PATH, on Linux on x86-64 or macOS on Apple silicon. Download a release,
+check it, and unpack it:
+
+```sh
+version=0.1.0 system=linux-x86_64   # or macos-arm64
+name=mutastic-blood-$version-$system
+from=https://github.com/mutastic/mutastic-blood/releases/download/v$version
+curl -fsSLO "$from/$name.tar.gz" && curl -fsSLO "$from/SHA256SUMS"
+grep "$name" SHA256SUMS | shasum -a 256 -c -
+tar -xzf "$name.tar.gz"
+"$name/mutastic" run path/to/your/package
+```
+
+The command is `mutastic`, as every edition's is. If you have the `mutastic` that runs the other editions,
+keep this one off your PATH and run it by its path: that one doesn't know Blood yet.
+
+To build it instead, you need [just](https://just.systems) too. `just blood` puts the right `blood` in
+`.tools`.
 
 ```sh
 just build                          # dist/mutastic
@@ -166,15 +182,15 @@ and Swift editions do:
 
 ## Status
 
-Version 0.1.0, not released. It's built and tested with Blood 0.0.26, on Linux on x86-64 and macOS on
-Apple silicon, and a later Blood may need a later mutastic. Its words, formats, ids and exit codes are the
-other editions', held to their shared contract. [CHANGELOG.md](CHANGELOG.md) will say what each release
+Version 0.1.0, the first, and pre-alpha as Blood is. It's built and tested with Blood 0.0.26, on Linux on
+x86-64 and macOS on Apple silicon, and a later Blood will likely need a later mutastic. Its words, formats, ids and exit codes are the
+other editions', held to their shared contract. [CHANGELOG.md](CHANGELOG.md) says what each release
 changes.
 
 The pages here are its docs for now: [operators](docs/operators.md), [skipped mutants](docs/arid.md) and
-[equivalent ones](docs/equivalence.md). Once it's released they'll be at
-[docs.mutastic.io/blood](https://docs.mutastic.io/blood/), which is where cards' links to an operator
-will lead: that address answers nothing yet.
+[equivalent ones](docs/equivalence.md). They'll be at
+[docs.mutastic.io/blood](https://docs.mutastic.io/blood/), where cards' links to an operator lead: that
+address answers nothing yet.
 
 ## Contributing
 
