@@ -201,5 +201,6 @@ from reading as instructions to an agent.
 
 ## Licence
 
-Apache 2.0. `vendor/syntax` is Blood's own parser, under its MIT licence, and the HTML report's fonts are
-under the SIL Open Font License: see [NOTICE](NOTICE).
+[Apache 2.0](LICENSE) or [MIT](LICENSE-MIT), whichever suits you. `vendor/syntax` is Blood's own parser,
+under its MIT licence, and the HTML report's fonts are under the SIL Open Font License: see
+[NOTICE](NOTICE).

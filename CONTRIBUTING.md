@@ -115,5 +115,6 @@ what the change does about it.
 
 ## Licence
 
-mutastic is under the [Apache License 2.0](LICENSE). Contributions are accepted under the same licence:
-by opening a pull request, you agree yours is offered under it.
+mutastic for Blood is under the [Apache License 2.0](LICENSE) or the [MIT License](LICENSE-MIT), at the
+user's choice. Contributions are accepted under the same terms: by opening a pull request, you agree yours
+is offered under both.

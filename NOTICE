@@ -1,5 +1,8 @@
 mutastic for Blood
 
+Licensed under the Apache License 2.0 (LICENSE) or the MIT License (LICENSE-MIT), at your choice, but for
+what is named here, which keeps its own licence.
+
 vendor/syntax is the parser of Blood, https://github.com/anomalyco/blood, at c464f85: the files of
 `compiler/syntax` it needs, and the definitions it takes from the rest of the compiler. Its tests
 are left out, and fields that were `priv` are `pub`, as the parser is a package of its own here.
