@@ -8,7 +8,9 @@ authors:
     given-names: Brian
 repository-code: "https://github.com/mutastic/mutastic-blood"
 url: "https://mutastic.io"
-license: Apache-2.0
+license:
+  - Apache-2.0
+  - MIT
 keywords:
   - mutation testing
   - software testing

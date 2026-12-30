@@ -15,7 +15,7 @@ case "$said" in *"$version"*) ;; *) echo "package: dist/mutastic says $said, not
 name=mutastic-blood-$version-$system
 rm -rf "dist/$name"
 mkdir -p "dist/$name/licenses/blood"
-cp dist/mutastic README.md CHANGELOG.md LICENSE NOTICE "dist/$name/"
+cp dist/mutastic README.md CHANGELOG.md LICENSE LICENSE-MIT NOTICE "dist/$name/"
 cp licenses/*.txt "dist/$name/licenses/"
 cp vendor/syntax/LICENSE "dist/$name/licenses/blood/LICENSE"
 blood=$(command -v blood)

@@ -101,7 +101,7 @@ jobs:
           tar -xzf mutastic-blood-*-${{ matrix.system }}.tar.gz
           mv mutastic-blood-*-${{ matrix.system }}/ mutastic
           ls -R mutastic
-          for file in LICENSE NOTICE licenses/OFL-bricolage-grotesque.txt licenses/OFL-jetbrains-mono.txt licenses/blood/LICENSE licenses/blood/THIRD-PARTY-NOTICES.md licenses/blood/UNICODE-LICENSE.txt; do
+          for file in LICENSE LICENSE-MIT NOTICE licenses/OFL-bricolage-grotesque.txt licenses/OFL-jetbrains-mono.txt licenses/blood/LICENSE licenses/blood/THIRD-PARTY-NOTICES.md licenses/blood/UNICODE-LICENSE.txt; do
             test -s "mutastic/$file"
           done
           ./mutastic/mutastic --version
