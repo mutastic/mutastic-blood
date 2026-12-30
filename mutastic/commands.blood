@@ -105,6 +105,7 @@ priv fn usual_workers() -> u64 needs { std.sys.Process } {
 pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
     let config = read_config(p)?
     let out = Asked {
+        audit: std.sys.Env.var("MUTASTIC_ARID") == .Some("audit"),
         project: p.clone(),
         typed: shell(line.dir),
         operators: operators_for(line, config)?,

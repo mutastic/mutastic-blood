@@ -13,6 +13,8 @@ just test      # the edition's tests, then each command on samples/pricing
 ## Where things are
 
 - `mutastic/find.blood`: the mutants of a file, from Blood's own parser. `model.blood`: their types.
+- `mutastic/arid.blood`, `equal.blood`: which mutants are skipped, as not worth a test or as
+  equivalent. `last.blood`, `trust.blood`: a run against the last, and tests that can't be trusted.
 - `mutastic/project.blood`: the package, its workspace, and the copies a run is made in.
 - `mutastic/run.blood`: what each test reaches, then a run of each mutant.
 - `mutastic/words.blood`, `suggest.blood`, `cards.blood`: what is said of a missed mutant.

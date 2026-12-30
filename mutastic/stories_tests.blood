@@ -142,6 +142,14 @@ priv fn unsteady_said() -> str needs { std.sys.Fs } fails { std.sys.IoError, std
 /// Once without the mutant it had just caught, and once with one it had missed in the run before.
 const FICKLE: str = "14 56"
 
+/// The mutants an arid rule skips, run anyway, and what is said of one.
+priv fn audit_said() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    shop("/shop", "namespace shop\n\npub fn price(n: u64) -> u64 { n + 1 }\n\nfn note(n: u64) { std.Log.info(\"$$n\") }\n\nimpl std.Hash for Order { fn hash(v: Order) -> u64 { 7 } }\n", "namespace shop.tests\n\ntest \"price\" { assert shop.price(3) == 4 }\ntest \"hash\" { assert shop.hash(3) == 7 }\n")?
+    let out = ""
+    for format in ["full", "jsonl"] { out.push(with([("MUTASTIC_ARID", "audit")], "", "run --no-suggestions --workers=1 --format=$format /shop")?) }
+    "$out${ran("explain md7fa0707 /shop")?}${ran("explain md7fa0707 --format=jsonl /shop")?}"
+}
+
 priv fn events_said() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     shop("/shop", SHOP, TESTS)?
     all(["run --format=jsonl --workers=1 /shop", "run --format=jsonl --workers=1 --only=mde5b074d,m657ffe70 /shop", "next --format=jsonl --top=2 --workers=1 /shop", "explain mde5b074d --format=jsonl /shop", "explain m657ffe70 --format=jsonl /shop"])?
@@ -1451,7 +1459,7 @@ mutastic: 2 tests pass; what they reach was recorded in 0 s
 exit 1
 fickle has run 69 times
 $$ mutastic run --no-suggestions --workers=1 --operators=stronger --format=agent /shop
-mutastic: FAIL · score 46.7% (threshold 80) · 8 missed, 0 not covered, 7 caught of 15 mutants (1 more skipped)
+mutastic: FAIL · score 45.5% (threshold 80) · 6 missed, 0 not covered, 5 caught of 11 mutants (5 more skipped)
 vs last run: not compared with the last run, which used other operators (defaults)
 reports: /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
 watched: shop.tests.fickle, likely flaky in an earlier run: each catch it made had to repeat 3 times; 2 of 3 runs held
@@ -1465,16 +1473,12 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    - pub fn gift(n: u64) -> bool { n == 0 }
    + pub fn gift(n: u64) -> bool { true }
    operator: mutastic/return-value
-   also missed m1aba64da: no test checks `gift()` with `n < 0`
-     + pub fn gift(n: u64) -> bool { n <= 0 }
-   also missed m5fd9bfee: no test checks `gift()` with `n > 0`
-     + pub fn gift(n: u64) -> bool { n >= 0 }
    covered by: shop.tests.gift; all still pass with the change
    evidence: tests reach this return, but none fails when it returns `true`
    evidence: inputs seen: n = 0
    fix: add a test where `gift()` returns `false` here, and assert it
-   done when: mutastic verify m49f8df31 m1aba64da m5fd9bfee /shop passes
-   reproduce: mutastic run --only=m49f8df31,m1aba64da,m5fd9bfee /shop
+   done when: mutastic verify m49f8df31 /shop passes
+   reproduce: mutastic run --only=m49f8df31 /shop
    or propose: mutastic ignore m49f8df31 --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 2. missed m9deba14f: tests pass even when `n + 1` becomes `n` in `price()`
    at shop.blood:3
@@ -1496,8 +1500,8 @@ tasks: first make a task list with one item per mutant, grouped by file; then ta
    reproduce: mutastic run --only=m9deba14f,m97bb35ac,mdc11921d,m5c35fa8a,m23052b67 /shop
    or propose: mutastic ignore m9deba14f --propose --as=<equivalent|unreachable|…> --reason=\"Differs only when <case>. That can't happen because <why>.\" /shop
 <<end mutastic-data 845cc5ca>>
-hint: `mutastic next --operators=stronger /shop` (the 8 uncaught mutants one at a time, the one most worth a test first)
-mutastic: 16 mutants to run in shop
+hint: `mutastic next --operators=stronger /shop` (the 6 uncaught mutants one at a time, the one most worth a test first)
+mutastic: 12 mutants to run in shop
 mutastic: 2 tests pass; what they reach was recorded in 0 s
 exit 1
 $$ mutastic verify --workers=1 m97bb35ac /shop
@@ -1512,25 +1516,87 @@ project	/shop
 operators	library/plain-division,library/reverse-ordering,library/swap-ends,library/swap-index-of,library/swap-math,library/swap-string,library/unchecked-arithmetic,mutastic/arithmetic-replacement,mutastic/bitwise,mutastic/boolean-constant,mutastic/boundary,mutastic/comparison,mutastic/constant-value,mutastic/keep-operand,mutastic/logical-connector,mutastic/math,mutastic/null-parameter,mutastic/omit-call,mutastic/other-arithmetic,mutastic/other-comparison,mutastic/remove-assignment,mutastic/remove-conditional,mutastic/remove-discarded-call,mutastic/remove-field-write,mutastic/remove-negation,mutastic/remove-struct-field,mutastic/remove-switch-arm,mutastic/remove-void-call,mutastic/return-value,mutastic/string-constant,mutastic/swap-arguments,mutastic/unwrap-try,optional/always-default,optional/empty,optional/no-default,optional/swap-present,stream/remove-stage,stream/swap-match
 code	9be7a677c2cb929c
 tool	a7eba0fd1ca75d97
-score	46.7
-m1aba64da	Survived	-
+score	45.5
+m1aba64da	Ignored	-
 m21a04df3	Killed	shop.tests.gift
 m23052b67	Survived	-
 m49f8df31	Survived	-
 m5c35fa8a	Survived	-
-m5fd9bfee	Survived	-
+m5fd9bfee	Ignored	-
 m8401692f	Killed	shop.tests.gift
-m85a6ed95	Killed	shop.tests.gift
+m85a6ed95	Ignored	-
 m97bb35ac	Survived	-
 m9deba14f	Survived	-
 mb94c5861	Ignored	-
-mc7546f17	Killed	shop.tests.gift
+mc7546f17	Ignored	-
 mc88cbc97	Killed	shop.tests.gift
 mcc27f132	Killed	shop.tests.fickle
 mdbbf30ce	Killed	shop.tests.fickle
 mdc11921d	Survived	-
 "
 test "unsteady" { provide { std.sys.MemFs } { assert unsteady_said()? == UNSTEADY } }
+
+const AUDIT: str = "$$ mutastic run --no-suggestions --workers=1 --format=full /shop
+
+      Files  1 clean
+    Mutants  ✓ 2 caught · 2 skipped (2 arid) (4)
+ Arid audit  2 ran anyway: 1 caught (1 by an assertion), 0 missed, 1 not covered; checked in shop.Order.hash()
+             a test checks what they do: to run them, add to mutastic.yaml
+               rules:
+                 - mutate: shop.Order.hash
+                   arid: [mutastic:debug-representations]
+                   reason: <why a test should check it>
+  Test runs  2 (4 without coverage selection)
+   Duration  490ms (setup 350ms, coverage 70ms, mutants 70ms)
+      Tests  2 on blood 0.0.26 · 1 worker
+    Reports  /shop/.blood/mutastic/mutation.json · /shop/.blood/mutastic/mutation.html
+      Score  100.0%  [PASS] Every mutant was caught.
+mutastic: 4 mutants to run in shop
+mutastic: 2 tests pass; what they reach was recorded in 0 s
+exit 0
+$$ mutastic run --no-suggestions --workers=1 --format=jsonl /shop
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"reading\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"reading\",\"durationMs\":70}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"building\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"building\",\"durationMs\":70}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"coverage\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"coverage\",\"durationMs\":70}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"mutants\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mbb276bfa\",\"fingerprint\":\"bb276bfaf2ed4ca0\",\"status\":\"Ignored\",\"operator\":\"mutastic/remove-void-call\",\"location\":{\"file\":\"shop.blood\",\"line\":5,\"column\":19,\"class\":\"shop\",\"method\":\"note\"},\"mutation\":{\"original\":\"std.Log.info(\\\"$$n\\\")\",\"replacement\":\"\",\"description\":\"`std.Log.info(\\\"$$n\\\")` is removed\",\"applied\":{\"level\":\"source\",\"text\":\"std.Log.info(\\\"$$n\\\") -> \"}},\"statusReason\":\"arid: only writes output\",\"skipKind\":\"arid\",\"skipRule\":\"mutastic:output\",\"coveredBy\":[],\"testsRun\":0,\"durationMs\":0}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"md7fa0707\",\"fingerprint\":\"d7fa07072203aad3\",\"status\":\"Ignored\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":7,\"column\":54,\"class\":\"shop.Order\",\"method\":\"hash\"},\"mutation\":{\"original\":\"7\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"7 -> 0\"}},\"statusReason\":\"arid: `Hash.hash` may give any value consistent with `Eq`\",\"skipKind\":\"arid\",\"skipRule\":\"mutastic:debug-representations\",\"coveredBy\":[],\"testsRun\":0,\"durationMs\":0}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"mdbbf30ce\",\"fingerprint\":\"dbbf30ceffb32eed\",\"status\":\"Killed\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":3,\"column\":31,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"n + 1\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"n + 1 -> 0\"}},\"coveredBy\":[\"shop.tests.price\"],\"caughtBy\":\"shop.tests.price\",\"caughtWith\":\"assertion\",\"failureOrigin\":\"assertion\",\"inputs\":{\"n\":[3]},\"testsRun\":1,\"durationMs\":3}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"m97bb35ac\",\"fingerprint\":\"97bb35acc201d429\",\"status\":\"Killed\",\"operator\":\"mutastic/math\",\"location\":{\"file\":\"shop.blood\",\"line\":3,\"column\":33,\"class\":\"shop\",\"method\":\"price\"},\"mutation\":{\"original\":\"+\",\"replacement\":\"-\",\"description\":\"`+` becomes `-`\",\"applied\":{\"level\":\"source\",\"text\":\"n + 1 -> n - 1\"}},\"coveredBy\":[\"shop.tests.price\"],\"caughtBy\":\"shop.tests.price\",\"caughtWith\":\"assertion\",\"failureOrigin\":\"assertion\",\"inputs\":{\"n\":[3]},\"testsRun\":1,\"durationMs\":3}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-finished\",\"phase\":\"mutants\",\"durationMs\":70}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"0.0.26\"},\"mutants\":4,\"killed\":2,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":2,\"runtimeError\":0,\"notReached\":0,\"score\":100.0,\"threshold\":80,\"passed\":true,\"coveredScore\":100.0,\"aridAudit\":{\"ran\":2,\"caught\":1,\"caughtByAssertion\":1,\"missed\":0,\"notCovered\":1,\"checkedIn\":[\"shop.Order.hash()\"],\"bringBack\":\"rules:\\n  - mutate: shop.Order.hash\\n    arid: [mutastic:debug-representations]\\n    reason: <why a test should check it>\\n\"},\"tests\":2,\"workers\":1,\"workersStarted\":1,\"coverageMs\":70,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"previousScore\":100.0,\"sameCodeAsLastRun\":true,\"sameMutasticAsLastRun\":true,\"changedSinceLastRun\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[\"/shop/.blood/mutastic/mutation.json\",\"/shop/.blood/mutastic/mutation.html\"],\"staleIgnores\":[],\"hints\":[],\"durationMs\":490}
+mutastic: 4 mutants to run in shop
+mutastic: 2 tests pass; what they reach was recorded in 0 s
+exit 0
+$$ mutastic explain md7fa0707 /shop
+
+ About this mutant ────────────────────────────────────────────────────────────
+    = change    7 → 0
+    = operator  mutastic/return-value: A function returns a fixed value instead. A miss means no test checks what it returns.
+    = arid      mutastic:debug-representations: An `impl std.Hash`. A `std.Show` stays counted: its text is for people, and `\"$$x\"` writes it.
+                docs: https://docs.mutastic.io/reference/arid/#debug-representations
+                to run it, add to mutastic.yaml:
+                  rules:
+                    - mutate: shop.Order.hash
+                      arid: [mutastic:debug-representations]
+                      reason: <why a test should check it>
+    = id        md7fa0707: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
+                no line number goes in, so the id stays the same when code above it moves
+    = site      shop.Order.hash, shop.blood:7:54
+    = last run  skipped: arid: `Hash.hash` may give any value consistent with `Eq`
+exit 0
+$$ mutastic explain md7fa0707 --format=jsonl /shop
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-started\",\"project\":\"shop\",\"rule\":\"add or change tests only; never change production code to make a mutant go away: tell the person\",\"decline\":\"if a mutant's case can't happen in practice, or the change is one no caller can see, don't contrive a test: propose ignoring it, for a person to accept, as the kind it is (equivalent, unreachable, telemetry, deprecated or accepted-risk), with the reason in two sentences: the one case where it differs, and why that can't happen\"}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-finished\",\"id\":\"md7fa0707\",\"fingerprint\":\"d7fa07072203aad3\",\"status\":\"Ignored\",\"operator\":\"mutastic/return-value\",\"location\":{\"file\":\"shop.blood\",\"line\":7,\"column\":54,\"class\":\"shop.Order\",\"method\":\"hash\"},\"mutation\":{\"original\":\"7\",\"replacement\":\"0\",\"description\":\"returns `0` instead\",\"applied\":{\"level\":\"source\",\"text\":\"7 -> 0\"}},\"statusReason\":\"arid: `Hash.hash` may give any value consistent with `Eq`\",\"skipKind\":\"arid\",\"skipRule\":\"mutastic:debug-representations\",\"coveredBy\":[],\"testsRun\":0,\"durationMs\":0}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"run-finished\",\"toolchain\":{\"name\":\"blood\",\"version\":\"\"},\"mutants\":1,\"killed\":0,\"survived\":0,\"timeout\":0,\"noCoverage\":0,\"ignored\":1,\"runtimeError\":0,\"notReached\":0,\"score\":null,\"threshold\":80,\"passed\":true,\"only\":\"md7fa0707\",\"coveredScore\":null,\"tests\":0,\"workers\":0,\"workersStarted\":0,\"coverageMs\":0,\"flaky\":[],\"flakyEvidence\":[],\"testsLeftOut\":[],\"likelyFlaky\":[],\"unrelatedCatches\":[],\"reports\":[],\"staleIgnores\":[],\"hints\":[],\"durationMs\":0}
+{\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"mutant-explained\",\"id\":\"md7fa0707\",\"applied\":{\"level\":\"source\",\"text\":\"7 -> 0\",\"original\":\"7\",\"replacement\":\"0\",\"description\":\"the code this mutant puts in place of the original, in a copy of the package\"},\"operator\":{\"id\":\"mutastic/return-value\",\"description\":\"A function returns a fixed value instead. A miss means no test checks what it returns.\"},\"fingerprint\":\"d7fa07072203aad3\",\"idDescription\":\"md7fa0707: `m` and the first 8 hex digits of its fingerprint, d7fa07072203aad3, a SHA-256 of the file, function, operator, site and change\",\"idNote\":\"no line number goes in, so the id stays the same when code above it moves\",\"site\":{\"ordinal\":1,\"method\":\"shop.Order.hash\",\"description\":\"`7` in shop.Order.hash, line 7, column 54\"},\"arid\":{\"id\":\"mutastic:debug-representations\",\"description\":\"An `impl std.Hash`. A `std.Show` stays counted: its text is for people, and `\\\"$$x\\\"` writes it.\",\"docs\":\"https://docs.mutastic.io/reference/arid/#debug-representations\",\"bringBack\":\"rules:\\n  - mutate: shop.Order.hash\\n    arid: [mutastic:debug-representations]\\n    reason: <why a test should check it>\\n\"},\"lastRun\":{\"status\":\"Ignored\",\"description\":\"skipped: arid: `Hash.hash` may give any value consistent with `Eq`\"}}
+exit 0
+"
+test "audit" { provide { std.sys.MemFs } { assert audit_said()? == AUDIT } }
 
 const EVENTS: str = "$$ mutastic run --format=jsonl --workers=1 /shop
 {\"schema\":\"mutastic.events/v1\",\"edition\":\"blood\",\"reason\":\"phase-started\",\"phase\":\"reading\"}
@@ -1674,7 +1740,7 @@ const EXPLAIN: str = "$$ mutastic explain mde5b074d /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    n >= 10 → n > 10
-    = operator  mutastic/boundary
+    = operator  mutastic/boundary: `<` becomes `<=`, and `>=` becomes `>`. A miss means no test uses the value at the edge.
     = id        mde5b074d: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.price, shop.blood:4:10
@@ -1686,7 +1752,7 @@ $$ mutastic explain m657ffe70 /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    n - 1 → 0
-    = operator  mutastic/return-value
+    = operator  mutastic/return-value: A function returns a fixed value instead. A miss means no test checks what it returns.
     = id        m657ffe70: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.price, shop.blood:4:25
@@ -1698,7 +1764,7 @@ $$ mutastic explain m697e9d50 /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    n -= 1 → (removed)
-    = operator  mutastic/remove-assignment
+    = operator  mutastic/remove-assignment: An assignment is removed. A miss means no test checks what it changes.
     = id        m697e9d50: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.down, shop.blood:16:19
@@ -1710,7 +1776,7 @@ $$ mutastic explain me73790c7 /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    n + 7 → 0
-    = operator  mutastic/return-value
+    = operator  mutastic/return-value: A function returns a fixed value instead. A miss means no test checks what it returns.
     = id        me73790c7: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.spare, shop.blood:10:31
@@ -1722,7 +1788,7 @@ $$ mutastic explain m886486ea /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    2 → 0
-    = operator  mutastic/return-value
+    = operator  mutastic/return-value: A function returns a fixed value instead. A miss means no test checks what it returns.
     = id        m886486ea: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.kind, shop.blood:25:14
@@ -2293,7 +2359,7 @@ $$ mutastic explain m94f61c10 /shop
 
  About this mutant ────────────────────────────────────────────────────────────
     = change    n + 7 → n - 7
-    = operator  mutastic/math
+    = operator  mutastic/math: An arithmetic operator becomes another one. A miss means no test checks the result.
     = id        m94f61c10: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change
                 no line number goes in, so the id stays the same when code above it moves
     = site      shop.spare, shop.blood:10:33

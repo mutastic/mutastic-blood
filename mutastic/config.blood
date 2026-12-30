@@ -41,7 +41,6 @@ const SECTIONS: [str; 9] = ["extends", "rules", "plugins", "filters", "operators
 /// The sections the other editions read, and this one doesn't.
 const NOT_HERE: [str; 3] = ["plugins", "filters", "build"]
 const GATE_SHAPE: str = "gate: takes operators:, a list under it:\n  gate:\n    operators:\n      - stronger"
-const ARID: [str; 2] = ["mutastic:capacity", "mutastic:output"]
 
 /// Whether `text` is what `pattern` names: `**` is any depth, `*` one name.
 pub fn matches(pattern: str, text: str) -> bool {
@@ -148,8 +147,9 @@ priv fn not_a_section(line: str) -> str {
 
 /// Adds an arid rule's id to a `mutate:` rule.
 priv fn add_arid(mut rule: Rule, id: str, at: str) fails { Failed } {
-    if !has(ARID, id) {
-        let after = match closest(id, ARID.to_vec()) { .Some(x) => ". There's one called $x.", .None => "; the rules are mutastic:capacity and mutastic:output" }
+    let known = arid_rules().map { r => r.id.clone() }
+    if !known.contains(id) {
+        let after = match closest(id, known) { .Some(x) => ". There's one called $x.", .None => "; the rules are ${std.text.join(known.slice(0, known.len() - 1), ", ")} and ${known[known.len() - 1]}" }
         fail Failed { code: "config", why: "$at: ${if id == "" { "\"\"" } else { id }} isn't an arid rule$after" }
     }
     rule.arid.push(id.clone())
@@ -342,7 +342,7 @@ pub fn Config.apply(config: Config, mut found: Found) {
             if r.output || !r.covers(path) { continue }
             if !r.mutate { found.mutants[i].skipped = .Some("user: ${r.reason} (rule `${r.written()}`)"); break }
             if !why.starts_with("arid") { continue }
-            let id = arid_rule(why) ?? ""
+            let id = match arid_rule(why) { .Some(x) => x.id.clone(), .None => "" }
             if r.arid.len() == 0 || r.arid.contains(id) { found.mutants[i].skipped = .None; break }
         }
     }

@@ -378,6 +378,9 @@ pub struct Asked {
     pub progress: bool = true
     /// The last run's results, when nothing it ran has changed since, and the tests watched.
     pub past: Past = Past {}
+    /// Whether the mutants mutastic's own arid rules skip run too, beside the score:
+    /// `MUTASTIC_ARID=audit`.
+    pub audit: bool = false
 }
 
 /// A whole run, as its reports have it.
@@ -398,6 +401,8 @@ pub struct Run {
     pub trust: Trust = Trust {}
     /// The run against the last one.
     pub comparison: Option<Comparison> = .None
+    /// What became of the arid mutants run anyway, in an audit.
+    pub audited: Vec<Result_> = []
     pub workers: u64 = 0
     pub coverage_ms: u64 = 0
     pub threshold: u64
@@ -596,8 +601,9 @@ pub fn read_package(p: Project, operators: [str]) -> (Found, Vec<SourceFile>) ne
     for path in code { files.push((path.clone(), std.sys.Fs.read_text(std.path.join(p.dir(), path))?)) }
     let tests: Vec<SourceFile> = []
     for path in test_paths { tests.push(SourceFile { path: path.clone(), text: std.sys.Fs.read_text(std.path.join(p.dir(), path))? }) }
-    let found = find(files, operators)
-    read_config(p)?.apply(mut found)
+    let config = read_config(p)?
+    let found = find(files, operators, [r.target.clone() for r in config.rules if r.output])
+    config.apply(mut found)
     skip_ignored(p.dir(), mut found)?
     (found, tests)
 }
@@ -830,10 +836,13 @@ pub fn run(asked: Asked) -> Run
         project: p.clone(), found: Found {}, results: [], tests: [], test_files, left_out: asked.left_out.clone(), share: asked.share.clone(), threshold: asked.threshold, setup_ms: 0, took_ms: 0, toolchain: "", started,
     }
     let results: Vec<Result_> = []
-    let live: Vec<u64> = []
+    let (live, beside): (Vec<u64>, Vec<u64>) = ([], [])
     for i in among {
         if found.mutants[i].skipped is .Some(why) { results.push(Result_ { mutant: i, status: .Ignored, reason: why.clone() }) } else { live.push(i) }
+        if asked.audit && !(arid_rule(found.mutants[i].skipped ?? "") is .None) { beside.push(i) }
     }
+    // An arid mutant is built and run as if it weren't skipped, and counted apart.
+    for i in beside { live.push(i) }
     done.stale = read_entries(p.dir(), IGNORES)?.filter { e => !holds(found, e) }.map { e => e.id.clone() }
     if live.len() == 0 && !asked.tests_always && !asked.measure {
         say(asked, run_started(p, asked.share))
@@ -919,9 +928,11 @@ pub fn run(asked: Asked) -> Run
 
     let todo: Vec<(u64, Vec<str>)> = []
     for i in live {
+        if refused.lookup(i) is .Some(_) && beside.contains(i) { continue }
         if refused.lookup(i) is .Some(why) { results.push(Result_ { mutant: i, status: .Ignored, reason: "unviable: $why" }); continue }
         let tests = covering(found, recorded, i)
-        if tests.len() == 0 { results.push(Result_ { mutant: i, status: .NoCoverage, reason: "no test reaches this line" }) } else { todo.push((i, tests)) }
+        if tests.len() == 0 && beside.contains(i) { done.audited.push(Result_ { mutant: i, status: .NoCoverage }) }
+        else if tests.len() == 0 { results.push(Result_ { mutant: i, status: .NoCoverage, reason: "no test reaches this line" }) } else { todo.push((i, tests)) }
     }
     if todo.len() == 0 && asked.only.len() == 0 && asked.lines is .None && asked.share is .None && (results.any { r => r.status is .NoCoverage }) {
         fail Failed { code: "nothing-covered", why: "${if recorded.reaches.len() == 1 { "1 test" } else { "${recorded.reaches.len()} tests" }} ran and passed in ${p.name}, but reached none of its code with mutants, so a score would measure nothing: every mutant would read as reached by no test. Write a test that calls this code" }
@@ -950,12 +961,13 @@ pub fn run(asked: Asked) -> Run
             r.worker = w
             r.inputs = inputs_of(found, r.mutant, r.covered_by, recorded.reaches)
             // One missed is said once a test has been looked for.
-            if !(r.status is .Survived) { say(asked, mutant_finished(found, r, asked.typed)) }
+            if !(r.status is .Survived || beside.contains(r.mutant)) { say(asked, mutant_finished(found, r, asked.typed)) }
             out.push(r)
         }
         out
     }
-    for part in move ran { for r in move part { results.push(move r) } }
+    for part in move ran { for r in move part { if beside.contains(r.mutant) { done.audited.push(move r) } else { results.push(move r) } } }
+    done.audited.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     results.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     done.trust.flaky = recorded.flaky.clone()
     let clean = Slot { dir: "$work/copies/clean", at: p.at.clone(), store: "$work/stores/clean" }

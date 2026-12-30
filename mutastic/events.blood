@@ -46,13 +46,8 @@ pub fn run_started(p: Project, share: Option<Share>) -> str {
 
 /// Why a mutant wasn't run, as the kind the schema names.
 priv fn skip_kind(reason: str) -> str {
-    for kind in ["twin", "arid", "unviable"] { if reason.starts_with(kind) { return kind.clone() } }
+    for kind in ["twin", "arid", "equivalent", "unviable"] { if reason.starts_with(kind) { return kind.clone() } }
     "user"
-}
-
-/// The rule that skips code no test should check, by its id.
-pub fn arid_rule(reason: str) -> Option<str> {
-    if reason == OUTPUT || reason.starts_with("arid: only calls ") { .Some("mutastic:output") } else if reason.starts_with("arid") { .Some("mutastic:capacity") } else { .None }
 }
 
 /// One mutant, as it finishes, and as `next` offers it. A missed one says what to do in `rendered`,
@@ -86,7 +81,7 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     if r.status is .Ignored | .RuntimeError | .NoCoverage && r.reason != "" { o.push("statusReason", told(r.reason)) }
     if r.status is .Ignored {
         o.push("skipKind", told(skip_kind(r.reason)))
-        if arid_rule(r.reason) is .Some(rule) { o.push("skipRule", told(rule)) }
+        if arid_rule(r.reason) is .Some(rule) { o.push("skipRule", told(rule.id)) }
         if r.reason.starts_with("twin: same as ") { o.push("sameAs", told("${r.reason[14..]}")) }
     }
     o.push("coveredBy", words_of(r.covered_by))
@@ -250,6 +245,7 @@ pub fn run_finished(run: Run, v: Verdict, more: Told) -> str {
     }
     if more.at != "" { o.push("at", words_of(more.at.split(",").map { x => x.trim().clone() })) } else if more.only != "" { o.push("only", told(more.only)) }
     o.push("coveredScore", if reached == 0 { std.json.Value.Null } else { tenths((caught * 2000 + reached) / (reached * 2)) })
+    if audit_of(run) is .Some(audit) { o.push("aridAudit", audit.event()) }
     o.push("tests", count(run.tests.len()))
     o.push("workers", count(run.workers))
     o.push("workersStarted", count(run.workers))
@@ -404,6 +400,14 @@ pub fn explained(run: Run, r: Result_) -> str {
     site.push("method", told(f.path))
     site.push("description", told("`$was` in ${f.path}, line ${m.line}, column ${m.column}"))
     o.push("site", site.finish())
+    if arid_rule(m.skipped ?? "") is .Some(rule) {
+        let arid = std.json.object()
+        arid.push("id", told(rule.id))
+        arid.push("description", told(rule.description))
+        arid.push("docs", told(rule.url()))
+        arid.push("bringBack", told(rule.bring_back(f.path)))
+        o.push("arid", arid.finish())
+    }
     let last = std.json.object()
     last.push("status", told(r.status.name()))
     last.push("description", told(last_run(r)))

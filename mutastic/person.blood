@@ -349,6 +349,12 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
     if with_misses.len() > 0 { parts.push(s.red(s.bold("${with_misses.len()} with ${if s.classic { "survivors" } else { "misses" }}"))) }
     let total = if clean > 0 && with_misses.len() > 0 { s.dim(" (${files.len()})") } else { "" }
     let out: Vec<(str, str)> = [("Files", "${std.text.join(parts, s.dim(" | "))}$total"), ("Mutants", "${std.text.join(counts, dot)}${s.dim(" (${run.results.len()})")}")]
+    if audit_of(run) is .Some(audit) {
+        let rules = audit.rules()
+        out.push(("Arid audit", audit.summary()))
+        if rules.len() > 0 { out.push(("", "a test checks what they do: to run them, add to mutastic.yaml")) }
+        for line in rules { out.push(("", "  $line")) }
+    }
     let worst = worst_at(run)
     if worst != "" { out.push(("Worst at", worst)) }
     let ran = run.results.len() - run.count(.Ignored) - run.count(.NoCoverage)
@@ -428,17 +434,18 @@ priv fn fate(run: Run, r: Result_, shown: Shown) -> str {
 
 /// Why the skipped mutants are: `2 twin, 1 ignored, 4 don't compile`.
 pub fn skips(run: Run) -> str {
-    let (twins, ignored, broken, arid): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    let (twins, ignored, broken, arid, equal): (u64, u64, u64, u64, u64) = (0, 0, 0, 0, 0)
     for r in run.results {
         if !(r.status is .Ignored) { continue }
         if r.reason.starts_with("twin") { twins += 1 } else if r.reason.starts_with("user") { ignored += 1 }
-        else if r.reason.starts_with("unviable") { broken += 1 } else { arid += 1 }
+        else if r.reason.starts_with("equivalent") { equal += 1 } else if r.reason.starts_with("unviable") { broken += 1 } else { arid += 1 }
     }
     let out: Vec<str> = []
     if twins > 0 { out.push("$twins twin") }
     if ignored > 0 { out.push("$ignored ignored") }
     if broken > 0 { out.push("$broken don't compile") }
     if arid > 0 { out.push("$arid arid") }
+    if equal > 0 { out.push("$equal equivalent") }
     std.text.join(out, ", ")
 }
 
@@ -449,5 +456,10 @@ pub fn about(run: Run, r: Result_, s: Style) -> str {
     let source = run.found.file_of(r.mutant)
     let was = safe(plain(source.text[m.site.range.lo..m.site.range.hi]))
     let equals = s.dim("=")
-    "\n${s.bold(" About this mutant ")}${s.dim(HEAD)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${m.site.operator}\n    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
+    let arid = ""
+    if arid_rule(m.skipped ?? "") is .Some(rule) {
+        arid.push("    $equals arid      ${rule.id}: ${rule.description}\n                docs: ${rule.url()}\n                to run it, add to mutastic.yaml:\n")
+        for line in rule.bring_back(f.path).lines() { arid.push("                  $line\n") }
+    }
+    "\n${s.bold(" About this mutant ")}${s.dim(HEAD)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${m.site.operator}: ${explains(m.site.operator)}\n$arid    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
 }
