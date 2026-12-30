@@ -146,7 +146,7 @@ pub fn json_of(run: Run, suggestions: Vec<Suggestion>) -> std.json.Value {
     }
     o.push("testFiles", test_files.finish())
     let framework = std.json.object()
-    framework.push("name", text("mutastic"))
+    framework.push("name", text(brand.NAME))
     framework.push("version", text(VERSION))
     o.push("framework", framework.finish())
     let times = std.json.object()
@@ -157,9 +157,9 @@ pub fn json_of(run: Run, suggestions: Vec<Suggestion>) -> std.json.Value {
     let own = std.json.object()
     own.push("edition", text("blood"))
     let commands = std.json.object()
-    for c in [("verify", "verify <id>"), ("run", "run --only=<id>"), ("ignore", "ignore <id> --reason=\"<why>\""), ("propose", "ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\"")] { commands.push(c.0, text("mutastic ${c.1} .")) }
+    for c in [("verify", "verify <id>"), ("run", "run --only=<id>"), ("ignore", "ignore <id> --reason=\"<why>\""), ("propose", "ignore <id> --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\"")] { commands.push(c.0, text("${brand.COMMAND} ${c.1} .")) }
     own.push("commands", commands.finish())
-    own.push("docsBase", text("https://docs.mutastic.io/"))
+    own.push("docsBase", text("${brand.SITE}/"))
     own.push("operatorDocs", std.json.object().finish())
     own.push("score", std.json.Value.from_f64(run.score().to_f64() / 10.0))
     own.push("threshold", number(run.threshold))
@@ -175,6 +175,47 @@ pub fn json_of(run: Run, suggestions: Vec<Suggestion>) -> std.json.Value {
     o.finish()
 }
 
-/// The JSON in mutastic's report page. Every `<` in it is written as JSON's escape for it, so
+/// What in the page every edition writes is the name's, and what stands there for this one's.
+pub fn page_names() -> Vec<(str, str)> {
+    [
+        ("<title>mutastic report", "<title>${brand.NAME} report")
+        ("aria-label=\"mutastic report", "aria-label=\"${brand.NAME} report")
+        ("'mutastic report'", "'${brand.NAME} report'")
+        ("<span>mutastic</span>", "<span>${brand.NAME}</span>")
+        ("change mutastic made", "change ${brand.NAME} made")
+        ("with mutastic\\'s rules", "with ${brand.NAME}\\'s rules")
+        ("|| 'mutastic'", "|| '${brand.NAME}'")
+        ("'mutastic-", "'${brand.NAME}-")
+        ("mutastic-data ", "${brand.NAME}-data ")
+        // The page offers a command only when it starts as one of the tool's own does.
+        ("/^(?:mutastic|", "/^(?:${brand.COMMAND}|")
+        ("'mutastic verify ", "'${brand.COMMAND} verify ")
+        ("'mutastic run ", "'${brand.COMMAND} run ")
+        ("'mutastic ignore ", "'${brand.COMMAND} ignore ")
+        ("<code>mutastic verify<", "<code>${brand.COMMAND} verify<")
+        ("<code>mutastic.yaml<", "<code>${brand.CONFIG}<")
+        ("'https://docs.mutastic.io/'", "'${brand.SITE}/'")
+    ]
+}
+
+/// The page with `text` put between the first two texts of `ends`, for what's there.
+priv fn put_between(page: str, ends: (str, str), text: str) -> str {
+    let (before, after) = ends
+    let at = page.find(before) ?? return page.clone()
+    let from = at + before.len()
+    let size = page[from..].find(after) ?? return page.clone()
+    "${page[..from]}$text${page[from + size..]}"
+}
+
+/// Either side of the report's data, under this name.
+priv fn named_page(page: str) -> str {
+    let out = page.clone()
+    for n in page_names() { if n.0 != n.1 { out = out.replace(n.0, n.1) } }
+    out = put_between(out, ("<link rel=\"icon\" href=\"", "\""), brand.ICON)
+    out = put_between(out, ("var PIP = '", "';"), brand.MARK)
+    if brand.STYLE == "" { out } else { out.replace("</style>", "${brand.STYLE}</style>") }
+}
+
+/// The JSON in the report page. Every `<` in it is written as JSON's escape for it, so
 /// nothing in the data can end the page's script element.
-pub fn html_of(json: std.json.Value) -> str { "$PAGE_HEAD${json.encode().replace("<", "\\u003c")}$PAGE_TAIL" }
+pub fn html_of(json: std.json.Value) -> str { "${named_page(PAGE_HEAD)}${json.encode().replace("<", "\\u003c")}${named_page(PAGE_TAIL)}" }

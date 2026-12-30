@@ -2,16 +2,16 @@ namespace mutation
 
 /// The mutants a project has decided not to test: `.mutastic/ignores.yaml`, as every edition writes
 /// it. A decision is on a line's code, and no longer holds once that changes.
-pub const IGNORES: str = ".mutastic/ignores.yaml"
+pub const IGNORES: str = "${brand.DECISIONS}/ignores.yaml"
 /// The ignores proposed, mostly by a coding agent, and waiting for a person.
-pub const PROPOSALS: str = ".mutastic/proposals.yaml"
+pub const PROPOSALS: str = "${brand.DECISIONS}/proposals.yaml"
 /// The mutants a project missed when its baseline was taken.
-pub const BASELINE: str = ".mutastic/baseline.yaml"
+pub const BASELINE: str = "${brand.DECISIONS}/baseline.yaml"
 pub const KINDS: [str; 5] = ["equivalent", "unreachable", "telemetry", "deprecated", "accepted-risk"]
 
-const IGNORES_HEAD: str = "# Mutants this project has decided not to test, written by `mutastic ignore`. Commit it:\n# each entry is a decision to review. One whose code has changed no longer holds; remove\n# those with `mutastic ignore --prune`.\nignores:\n"
-const PROPOSALS_HEAD: str = "# Ignores proposed and waiting for a person, written by `mutastic ignore --propose`: until\n# one is accepted (`mutastic ignore --accept ID`), its mutant still counts as missed.\nproposals:\n"
-const BASELINE_HEAD: str = "# The mutants this project missed when its baseline was taken, written by `mutastic baseline`.\n# Commit it. A miss that isn't here is new: the gate holds only new misses. As tests\n# catch these, `mutastic baseline --prune` drops them; it never takes in new misses.\n"
+const IGNORES_HEAD: str = "# Mutants this project has decided not to test, written by `${brand.COMMAND} ignore`. Commit it:\n# each entry is a decision to review. One whose code has changed no longer holds; remove\n# those with `${brand.COMMAND} ignore --prune`.\nignores:\n"
+const PROPOSALS_HEAD: str = "# Ignores proposed and waiting for a person, written by `${brand.COMMAND} ignore --propose`: until\n# one is accepted (`${brand.COMMAND} ignore --accept ID`), its mutant still counts as missed.\nproposals:\n"
+const BASELINE_HEAD: str = "# The mutants this project missed when its baseline was taken, written by `${brand.COMMAND} baseline`.\n# Commit it. A miss that isn't here is new: the gate holds only new misses. As tests\n# catch these, `${brand.COMMAND} baseline --prune` drops them; it never takes in new misses.\n"
 const TIMEOUTS_SAID: str = "# These timed out when the baseline was taken, which counts as caught: one missed now isn't new.\ntimeouts:\n"
 
 @derive(Eq)

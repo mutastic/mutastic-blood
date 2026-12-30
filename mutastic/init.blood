@@ -5,27 +5,27 @@ namespace mutastic
 // place of a block of notes there, whose first line names the version that wrote it.
 
 /// The notes, as every edition gives them, with VERSION the mutastic writing them.
-const NOTES: str = "<!-- mutastic VERSION agent notes: regenerate with `mutastic init --agents` -->
-## Mutation testing with mutastic
-mutastic makes small changes to the code (mutants) and reports each one no test
+const NOTES: str = "<!-- ${brand.NAME} VERSION agent notes: regenerate with `${brand.COMMAND} init --agents` -->
+## Mutation testing with ${brand.NAME}
+${brand.NAME} makes small changes to the code (mutants) and reports each one no test
 notices: a missed mutant, named by an id.
-- While changing code: `mutastic run --since=HEAD --format=agent` checks only the
+- While changing code: `${brand.COMMAND} run --since=HEAD --format=agent` checks only the
   lines you changed (uncommitted and new files included). After committing, use the
   commit you started from; on a branch, `--since=origin/main` checks the whole branch.
-- A full `mutastic run` can take a long time on a large project; use it when asked.
+- A full `${brand.COMMAND} run` can take a long time on a large project; use it when asked.
 - To close a miss: add or change a test (not production code; never delete,
-  disable or loosen a test), then `mutastic verify <id> .` until it passes.
-- To understand one: `mutastic explain <id> .`
-- To improve existing tests: `mutastic next --format=agent`, close that one,
+  disable or loosen a test), then `${brand.COMMAND} verify <id> .` until it passes.
+- To understand one: `${brand.COMMAND} explain <id> .`
+- To improve existing tests: `${brand.COMMAND} next --format=agent`, close that one,
   then run `next` again until it says nothing is left.
-- If a mutant can't be caught: `mutastic ignore <id> --propose --as=equivalent
+- If a mutant can't be caught: `${brand.COMMAND} ignore <id> --propose --as=equivalent
   --reason=\"Differs only when … That can't happen because …\" .`; a person accepts it.
-- CI: `mutastic baseline .` records today's misses; `mutastic run --fail-on-new`
+- CI: `${brand.COMMAND} baseline .` records today's misses; `${brand.COMMAND} run --fail-on-new`
   then fails only on new ones.
-- Reference: `mutastic <command> --help`, https://docs.mutastic.io/llms.txt
-<!-- end of mutastic agent notes -->
+- Reference: `${brand.COMMAND} <command> --help`, ${brand.SITE}/llms.txt
+<!-- end of ${brand.NAME} agent notes -->
 "
-const LAST: str = "<!-- end of mutastic agent notes -->"
+const LAST: str = "<!-- end of ${brand.NAME} agent notes -->"
 
 pub fn agent_notes(version: str) -> str { NOTES.replace("VERSION", version) }
 
@@ -36,8 +36,8 @@ pub struct Block { pub start: u64, pub end: u64, pub version: str }
 
 /// The version a block's first line names, or nothing for any other line.
 priv fn version_on(line: str) -> str {
-    if !line.starts_with("<!-- mutastic ") || !line.contains(" agent notes") { return "" }
-    let words = line[14..].clone().split(" ")
+    if !line.starts_with("<!-- ${brand.NAME} ") || !line.contains(" agent notes") { return "" }
+    let words = line[brand.NAME.len() + 6..].clone().split(" ")
     words[0].trim().clone()
 }
 
@@ -62,18 +62,18 @@ pub fn block_in(text: str) -> Option<Block> {
 pub fn with_notes(text: str, version: str, shown: str) -> (Option<str>, str) {
     let notes = agent_notes(version)
     if block_in(text) is .Some(b) {
-        if text[b.start..b.end] == notes { return (.None, "mutastic: $shown has these notes already") }
-        return (.Some("${text[..b.start]}$notes${text[b.end..]}"), "mutastic: replaced ${b.version}'s agent notes in $shown with $version's")
+        if text[b.start..b.end] == notes { return (.None, "${brand.NAME}: $shown has these notes already") }
+        return (.Some("${text[..b.start]}$notes${text[b.end..]}"), "${brand.NAME}: replaced ${b.version}'s agent notes in $shown with $version's")
     }
     let gap = if text == "" { "" } else if text.ends_with("\n") { "\n" } else { "\n\n" }
-    (.Some("$text$gap$notes"), "mutastic: wrote mutastic $version's agent notes to $shown")
+    (.Some("$text$gap$notes"), "${brand.NAME}: wrote ${brand.NAME} $version's agent notes to $shown")
 }
 
 /// Whether Claude Code, which reads only CLAUDE.md, would miss notes in AGENTS.md.
 pub fn unread(claude: str) -> bool { !(claude.lines().any { l => version_on(l) != "" || l.trim() == "@AGENTS.md" }) }
 
 pub fn init_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
-    if !line.has("--agents") { fail mutation.Failed { code: "option-value", why: "init needs --agents, the notes for a coding agent's instructions:\n  mutastic init --agents" } }
+    if !line.has("--agents") { fail mutation.Failed { code: "option-value", why: "init needs --agents, the notes for a coding agent's instructions:\n  ${brand.COMMAND} init --agents" } }
     if !std.sys.Fs.exists(line.dir)? || !(std.sys.Fs.stat(line.dir)?.kind is .Dir) { fail mutation.Failed { code: "no-directory", why: "there's no directory ${line.dir} for the notes" } }
     let named = line.given("--write") ?? ""
     if named == "" { named = "AGENTS.md" }
@@ -83,15 +83,15 @@ pub fn init_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails 
     let (changed, said) = with_notes(text, mutation.VERSION, file)
     if !line.has("--write") {
         std.sys.Stdio.write_out(notes)?
-        let how = "mutastic init --agents --write${if line.dir == "." { "" } else { " ${mutation.shell(line.dir)}" }}"
-        std.sys.Stdio.eprintln(if changed is .None { "$file has these notes already" } else if block_in(text) is .Some(b) { "$file has mutastic ${b.version}'s agent notes. To replace them: $how" } else { "To add them to $file: $how" })
+        let how = "${brand.COMMAND} init --agents --write${if line.dir == "." { "" } else { " ${mutation.shell(line.dir)}" }}"
+        std.sys.Stdio.eprintln(if changed is .None { "$file has these notes already" } else if block_in(text) is .Some(b) { "$file has ${brand.NAME} ${b.version}'s agent notes. To replace them: $how" } else { "To add them to $file: $how" })
         return 0
     }
     if changed is .Some(new) { mutation.write_text(file, new)? }
     std.sys.Stdio.write_out("$said\n")?
     let claude = std.path.join(line.dir, "CLAUDE.md")
     if named == "AGENTS.md" && std.sys.Fs.exists(claude)? && unread(std.sys.Fs.read_text(claude)?) {
-        std.sys.Stdio.eprintln("Claude Code reads CLAUDE.md: add a line @AGENTS.md to it, or run mutastic init --agents --write=CLAUDE.md")
+        std.sys.Stdio.eprintln("Claude Code reads CLAUDE.md: add a line @AGENTS.md to it, or run ${brand.COMMAND} init --agents --write=CLAUDE.md")
     }
     0
 }

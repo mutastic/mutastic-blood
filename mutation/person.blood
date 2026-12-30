@@ -85,11 +85,11 @@ pub fn docs_of(operator: str) -> Option<str> {
         "mutastic/remove-switch-arm" | "mutastic/swap-break" => "control"
         _ => return .None
     }
-    .Some("https://docs.mutastic.io/blood/operators/$page/#$name")
+    .Some("${brand.DOCS}/operators/$page/#$name")
 }
 
 /// `mutastic/boundary · https://…`, as a card has it.
-priv fn operator_said(operator: str, s: Style) -> str { match docs_of(operator) { .Some(at) => "$operator${s.dim(" · $at")}", .None => operator.clone() } }
+priv fn operator_said(operator: str, s: Style) -> str { match docs_of(operator) { .Some(at) => "${brand.operator(operator)}${s.dim(" · $at")}", .None => brand.operator(operator) } }
 
 /// The code around a mutant, with what it changes marked, and how far in its bar is. Brief, it's
 /// the line alone.
@@ -155,8 +155,8 @@ pub fn person_card(run: Run, f: Finding, shown: Shown) -> str {
         if several is .Some(_) { low.push("\n            ${s.code(safe(advice_of(run, run.results[e.result]).help))}${s.dim(" · ${run.found.mutants[run.results[e.result].mutant].id}")}\n") }
         if e.trial is .Some(t) { low.push("${if several is .Some(_) { "" } else { "\n" }}            ${s.dim("// in ${safe(test_file(run, r))}")}\n            ${safe(t.code.replace("\n", "\n            "))}\n            ${s.dim(CHECK_TODAY)}\n") }
     }
-    let ignoring = if ids.len() == 1 { "mutastic ignore ${ids[0]} --reason=\"<why>\" ${shown.dir}" } else { "mutastic ignore <id> --reason=\"<why>\" ${shown.dir} for each of ${std.text.join(ids, ", ")}" }
-    low.push("\n    ${s.dim("done when ")} mutastic verify ${std.text.join(ids, ",")} ${shown.dir} ${s.dim("passes")}\n    ${s.dim("reproduce ")} mutastic run --only=${std.text.join(ids, ",")} ${shown.dir}\n    ${s.dim("or ignore ")} $ignoring\n")
+    let ignoring = if ids.len() == 1 { "${brand.COMMAND} ignore ${ids[0]} --reason=\"<why>\" ${shown.dir}" } else { "${brand.COMMAND} ignore <id> --reason=\"<why>\" ${shown.dir} for each of ${std.text.join(ids, ", ")}" }
+    low.push("\n    ${s.dim("done when ")} ${brand.COMMAND} verify ${std.text.join(ids, ",")} ${shown.dir} ${s.dim("passes")}\n    ${s.dim("reproduce ")} ${brand.COMMAND} run --only=${std.text.join(ids, ",")} ${shown.dir}\n    ${s.dim("or ignore ")} $ignoring\n")
     "$out${indented(low, wide)}"
 }
 
@@ -174,7 +174,7 @@ priv fn brief_card(run: Run, f: Finding, shown: Shown) -> str {
         let said = s.code(safe(advice.notes[i]))
         low.push(if i == 0 { "    ${s.dim("=")} ${s.paint(BLUE, "note")}: $said\n" } else { "            ${s.dim(said)}\n" })
     }
-    low.push("    ${s.dim("=")} id: $ids · mutastic run --only=$ids ${shown.dir} ${s.dim("--format=full for the whole card")}\n")
+    low.push("    ${s.dim("=")} id: $ids · ${brand.COMMAND} run --only=$ids ${shown.dir} ${s.dim("--format=full for the whole card")}\n")
     "$out${indented(low, wide)}"
 }
 
@@ -295,7 +295,7 @@ priv fn failing_cards(run: Run, shown: Shown) -> str {
         let (code, wide) = frame(run, r, false, s)
         let (before, after) = changed(run.found.file_of(r.mutant).text, m.site)
         let equals = s.dim("=")
-        let low = "    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${operator_said(m.site.operator, s)}\n    $equals ${s.paint(BLUE, "note")}: ${safe(fails_without(r.only_failing))}\n    $equals ${s.green("help")}: ${s.code(safe(failing_help(r.only_failing, false)))}\n\n    ${s.dim("reproduce ")} mutastic run --only=${m.id} ${shown.dir}\n"
+        let low = "    $equals mutant  ${s.red("-")} ${safe(first_lines(before))}\n              ${s.green("+")} ${safe(first_lines(after))}\n    $equals operator  ${operator_said(m.site.operator, s)}\n    $equals ${s.paint(BLUE, "note")}: ${safe(fails_without(r.only_failing))}\n    $equals ${s.green("help")}: ${s.code(safe(failing_help(r.only_failing, false)))}\n\n    ${s.dim("reproduce ")} ${brand.COMMAND} run --only=${m.id} ${shown.dir}\n"
         out.push("\n ${s.label("○ ${std.text.upper(s.uncovered())}", false)} ${s.bold(ONLY_FAILING)}${s.dim(" · ${m.id}")}\n$code${indented(low, wide)}")
     }
     out
@@ -379,7 +379,7 @@ priv fn rows_said(run: Run, s: Style, reports: str) -> Vec<(str, str)> {
     if audit_of(run) is .Some(audit) {
         let rules = audit.rules()
         out.push(("Arid audit", audit.summary()))
-        if rules.len() > 0 { out.push(("", "a test checks what they do: to run them, add to mutastic.yaml")) }
+        if rules.len() > 0 { out.push(("", "a test checks what they do: to run them, add to ${brand.CONFIG}")) }
         for line in rules { out.push(("", "  $line")) }
     }
     if run.changed != "" { out.push(("Changed", run.changed.clone())) }
@@ -463,7 +463,7 @@ priv fn fate(run: Run, r: Result_, shown: Shown) -> str {
     match r.status {
         .Killed => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()} by ${safe(r.killed_by)}${r.caught_with()}")}"
         .Timeout => "${s.label(std.text.upper(s.caught()), true)} ${s.green("$id is ${s.caught()}: the tests didn't finish in time")}"
-        .Survived => "${s.label(std.text.upper(s.missed()), false)} ${s.red("$id is still ${s.missed()} · done when mutastic verify $id ${shown.dir} passes")}"
+        .Survived => "${s.label(std.text.upper(s.missed()), false)} ${s.red("$id is still ${s.missed()} · done when ${brand.COMMAND} verify $id ${shown.dir} passes")}"
         .NoCoverage => "${s.label(std.text.upper(s.uncovered()), false)} ${s.red(if r.only_failing.len() > 0 { "$id isn't covered: ${fails_without(r.only_failing)}" } else if r.reason.starts_with("only ") { "$id isn't covered: ${r.reason}" } else { "$id: no test reaches its line" })}"
         .Ignored => "[SKIPPED] $id is skipped: ${safe(r.reason)}"
         .RuntimeError => "[NOT JUDGED] $id: ${safe(r.reason)}"
@@ -496,10 +496,10 @@ pub fn about(run: Run, r: Result_, s: Style) -> str {
     let equals = s.dim("=")
     let arid = ""
     if arid_rule(m.skipped ?? "") is .Some(rule) {
-        arid.push("    $equals arid      ${rule.id}: ${rule.description}\n                docs: ${rule.url()}\n                to run it, add to mutastic.yaml:\n")
+        arid.push("    $equals arid      ${rule.id}: ${rule.description}\n                docs: ${rule.url()}\n                to run it, add to ${brand.CONFIG}:\n")
         for line in rule.bring_back(f.path).lines() { arid.push("                  $line\n") }
     }
-    "\n${s.bold(" About this mutant ")}${s.dim(ABOUT)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${m.site.operator}: ${m.site.explained()}\n$arid    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
+    "\n${s.bold(" About this mutant ")}${s.dim(ABOUT)}\n    $equals change    $was → ${if m.site.replacement == "" { "(removed)" } else { safe(plain(m.site.replacement)) }}\n    $equals operator  ${brand.operator(m.site.operator)}: ${m.site.explained()}\n$arid    $equals id        ${m.id}: `m` and 8 hex digits of a SHA-256 of the file, function, operator and change\n                no line number goes in, so the id stays the same when code above it moves\n    $equals site      ${safe(f.path)}, ${s.link(source.path, "${safe(source.path)}:${m.line}:${m.column}")}\n    $equals last run  ${safe(last_run(r))}\n"
 }
 
 pub fn spaces(n: u64) -> str {

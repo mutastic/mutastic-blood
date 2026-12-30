@@ -5,15 +5,15 @@ namespace mutation
 // whole, in place of the others. Only what was typed is repeated in the commands offered: the
 // others apply by themselves, and may be a secret.
 
-pub const BUILD_ARGS: str = "MUTASTIC_BUILD_ARGS"
+pub const BUILD_ARGS: str = "${brand.VARIABLES}_BUILD_ARGS"
 
-const PLACE: str = "mutastic chooses the package and where it's built, by what it's run on"
-const TESTS: str = "mutastic chooses the tests it runs"
-const SAID: str = "mutastic reads what blood says, which it changes"
-const NO_RUN: str = "blood wouldn't build and run what mutastic tests"
-const STORE: str = "mutastic builds each mutant in a store of its own"
+const PLACE: str = "${brand.NAME} chooses the package and where it's built, by what it's run on"
+const TESTS: str = "${brand.NAME} chooses the tests it runs"
+const SAID: str = "${brand.NAME} reads what blood says, which it changes"
+const NO_RUN: str = "blood wouldn't build and run what ${brand.NAME} tests"
+const STORE: str = "${brand.NAME} builds each mutant in a store of its own"
 const WRITES: str = "it writes over the project's own snapshots"
-const LIMITS: str = "mutastic gives each mutant's tests their own limit"
+const LIMITS: str = "${brand.NAME} gives each mutant's tests their own limit"
 const ENDLESS: str = "it goes on for as long as it's told, for every mutant"
 
 /// What fights how mutastic drives `blood`, and why.

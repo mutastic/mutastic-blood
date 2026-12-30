@@ -1,0 +1,31 @@
+namespace library
+
+/// Runs a package's mutants, and says the line of each one no test caught: `library DIR`.
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, std.tasks.PoolTasks, mutation.Progress.Live } {
+        try { missed(std.os.args().get_cloned(0) ?? ".")? } catch {
+            mutation.Failed { why, .. } => {
+                std.sys.Stdio.eprintln(why)
+                2
+            }
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("a file isn't UTF-8 text")
+                2
+            }
+            _ => ?
+        }
+    }
+}
+
+priv fn missed(dir: str) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let run = mutation.run(mutation.Asked { project: mutation.project(dir)?, operators: mutation.operators_of("defaults")?, workers: 2 })?
+    for r in run.results {
+        if !(r.status is .Survived) { continue }
+        let m = run.found.mutants[r.mutant]
+        let said = mutation.advise(m, run.found.function_of(r.mutant), r.inputs)
+        std.sys.Stdio.write_out("${run.found.file_of(r.mutant).path}:${m.line} ${said.headline}\n")?
+    }
+    std.sys.Stdio.write_out("${run.count(.Killed)} caught, ${run.count(.Survived)} missed\n")?
+    if run.count(.Survived) == 0 { 0 } else { 1 }
+}

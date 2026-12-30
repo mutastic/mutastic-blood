@@ -104,7 +104,7 @@ pub fn number_at(v: std.json.Value, key: str) -> u64 { match v.get_view(key) { .
 /// Whether these are every share of one run, each there once and finished, by this mutastic, on
 /// the same code, with no mutant in two.
 pub fn whole_run(kept: Vec<Kept>, dir: str) fails { Failed } {
-    if kept.len() == 0 { fail unlike("$dir holds no share's $EVENTS: each run with --shard keeps its own in shares/N-of-M, in .blood/mutastic") }
+    if kept.len() == 0 { fail unlike("$dir holds no share's $EVENTS: each run with --shard keeps its own in shares/N-of-M, in ${brand.WORK}") }
     let first = kept[0]
     let seen: Map<u64, str> = Map.new()
     for k in kept {
@@ -117,7 +117,7 @@ pub fn whole_run(kept: Vec<Kept>, dir: str) fails { Failed } {
     for k in kept {
         if k.finished is .None { fail unlike("${k.named()} didn't finish: its events stop before run-finished, after ${k.results.len()} mutant${if k.results.len() == 1 { "" } else { "s" }}; run that share again") }
         if k.finished is .Some(f) && f.get_view("scope") is .Some(_) { fail unlike("${k.named()} ran only a change's lines (--since), so it isn't a share of a whole run") }
-        if k.share.version != VERSION { fail unlike("${k.named()} was run by mutastic ${k.share.version}, and this is $VERSION: run the shares and put them together with the same mutastic") }
+        if k.share.version != VERSION { fail unlike("${k.named()} was run by ${brand.NAME} ${k.share.version}, and this is $VERSION: run the shares and put them together with the same ${brand.NAME}") }
         if k.share.code != first.share.code { fail unlike("${first.named()} and ${k.named()} ran on different code: every share of a run runs on the same commit") }
         for r in k.results {
             if holder.lookup(r.0) is .Some(before) { fail unlike("${r.0} is in $before and in ${k.named()}: a mutant is in one share of a run") }

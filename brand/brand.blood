@@ -1,0 +1,46 @@
+namespace brand
+
+/// What a message, a report and the notes for agents call the tool. Lower-case letters, digits and `-`.
+pub const NAME: str = "mutastic"
+
+/// What runs it, as typed: every command offered starts with it. It may be more than a word, as
+/// `blood mutate` would be.
+pub const COMMAND: str = "mutastic"
+
+/// What `--version` says before the number.
+pub const RELEASE: str = "mutastic-blood"
+
+/// What the variables it reads start with: `MUTASTIC_FORMAT`.
+pub const VARIABLES: str = "MUTASTIC"
+
+/// Its configuration file, in a package or above it.
+pub const CONFIG: str = "mutastic.yaml"
+
+/// Where a package keeps its decisions, to commit: the ignores, the proposals and the baseline.
+pub const DECISIONS: str = ".mutastic"
+
+/// Where a package keeps a run's work and its reports, not to commit.
+pub const WORK: str = ".blood/mutastic"
+
+/// The namespace of its own operators and skip rules, `mutastic/boundary` and `mutastic:output`, and of
+/// what it adds to a copy of the package. Lower-case letters alone.
+pub const OPERATORS: str = "mutastic"
+
+/// Its website of documentation, and the pages there for Blood: neither ends in a slash.
+pub const SITE: str = "https://docs.mutastic.io"
+pub const DOCS: str = "https://docs.mutastic.io/blood"
+
+/// The mark beside the name in the HTML report, as SVG on one line with no `'` in it, and the report's
+/// icon, as a `data:` address. Either may be empty.
+pub const MARK: str = r###"<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(0 -2.5)"><ellipse cx="34" cy="73" rx="11" ry="7" fill="#43a047"/><ellipse cx="66" cy="73" rx="11" ry="7" fill="#43a047"/><path d="M6 25 A44 44 0 0 0 94 25 Z" fill="#2e7d32"/><path d="M11 25 A39 39 0 0 0 89 25 Z" fill="#a3d97a"/><path d="M15 25 A35 35 0 0 0 85 25 Z" fill="#f55252"/><rect x="15" y="24" width="70" height="2.2" rx="1.1" fill="#ff8f8f"/><circle cx="37" cy="42" r="5.6" fill="#16201a"/><circle cx="63" cy="42" r="5.6" fill="#16201a"/><circle cx="39.2" cy="39.8" r="1.9" fill="#fff"/><circle cx="65.2" cy="39.8" r="1.9" fill="#fff"/><ellipse cx="30" cy="50" rx="5" ry="3" fill="#ffb3ba"/><ellipse cx="70" cy="50" rx="5" ry="3" fill="#ffb3ba"/><path d="M45 49 Q50 54.5 55 49" fill="none" stroke="#16201a" stroke-width="2.8" stroke-linecap="round"/></g></svg>"###
+pub const ICON: str = r###"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M6 25 A44 44 0 0 0 94 25 Z' fill='%232e7d32'/%3E%3Cpath d='M11 25 A39 39 0 0 0 89 25 Z' fill='%23a3d97a'/%3E%3Cpath d='M15 25 A35 35 0 0 0 85 25 Z' fill='%23f55252'/%3E%3Ccircle cx='37' cy='42' r='5.6' fill='%2316201a'/%3E%3Ccircle cx='63' cy='42' r='5.6' fill='%2316201a'/%3E%3C/svg%3E"###
+
+/// CSS added to the HTML report's own, such as `:root{--link:#8a1c1c}`.
+pub const STYLE: str = ""
+
+/// The namespace `mutation` knows its own operators by, whatever they're called here. A mutant's id is
+/// made with it, so an id is the same under any name, unless the change itself has the name in it.
+const OWN: str = "mutastic/"
+
+/// An operator's id as it's shown: `mutastic/boundary` under this package's name for it.
+pub fn operator(id: str) -> str { if id.starts_with(OWN) { "$OPERATORS/${id[OWN.len()..]}" } else { id.clone() } }

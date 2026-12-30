@@ -330,7 +330,7 @@ priv fn at_once(text: str) -> str { if text == "" { "" } else { "\x1b[?2026h$tex
 
 /// Progress that can't be written is no reason to stop a run.
 priv fn drawn_out(text: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_err_bytes(std.bytes.of_str(text))? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln(text) } }
-priv fn told_out(event: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } }
+priv fn told_out(event: str) needs { std.sys.Stdio } { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("${brand.NAME}: stdout took no event") } }
 
 /// The clock, by a name a layer's own code can use: Blood 0.0.26 refuses the service's there.
 priv fn ticks() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }

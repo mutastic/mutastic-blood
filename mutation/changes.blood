@@ -41,11 +41,11 @@ pub fn added_lines(diff: str) -> Vec<Lines> {
 /// what's committed, what isn't yet, and new files whole.
 pub fn changed_since(dir: str, since: str) -> Vec<Lines> needs { std.sys.Process } fails { Failed } {
     if git(dir, ["rev-parse", "--show-toplevel"]) is .None {
-        fail Failed { code: "git", why: "--since asks git what changed, and this directory isn't in a git repository. To make it one, with its files as the first commit:\n  git init && git add -A && git commit -m start\nOr to test all the code without --since:\n  mutastic run" }
+        fail Failed { code: "git", why: "--since asks git what changed, and this directory isn't in a git repository. To make it one, with its files as the first commit:\n  git init && git add -A && git commit -m start\nOr to test all the code without --since:\n  ${brand.COMMAND} run" }
     }
     let base = base_of(dir, since)
     let .Some(found) = git(dir, ["merge-base", "HEAD", base.clone()]) else {
-        fail Failed { code: "git", why: "git doesn't know $base, or it shares no commit with HEAD. Name a branch or a commit:\n  mutastic run --since=<branch>" }
+        fail Failed { code: "git", why: "git doesn't know $base, or it shares no commit with HEAD. Name a branch or a commit:\n  ${brand.COMMAND} run --since=<branch>" }
     }
     let .Some(diff) = git(dir, ["diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", "--relative", found.trim(), "--", "."]) else { fail Failed { code: "git", why: "git couldn't diff" } }
     let out = added_lines(diff)

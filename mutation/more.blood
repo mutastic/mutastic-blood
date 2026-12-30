@@ -5,9 +5,9 @@ namespace mutation
 
 /// The call a trapped mutant makes where a value or an error should have been: a function of a
 /// file only mutastic's copies of the package have.
-pub const TRAP: str = "mutastic.trap()"
-pub const TRAP_FILE: str = "mutastic_trap.blood"
-pub const TRAP_CODE: str = "namespace mutastic\n\n/// Stops the program, in place of a value of any type.\npub fn trap<T: ?Discard>() -> T {\n    assert false\n    mutastic.trap<T>()\n}\n"
+pub const TRAP: str = "${brand.OPERATORS}.trap()"
+pub const TRAP_FILE: str = "${brand.OPERATORS}_trap.blood"
+pub const TRAP_CODE: str = "namespace ${brand.OPERATORS}\n\n/// Stops the program, in place of a value of any type.\npub fn trap<T: ?Discard>() -> T {\n    assert false\n    ${brand.OPERATORS}.trap<T>()\n}\n"
 
 /// What the package's functions and types say of themselves, by the last part of their names.
 priv fn declared(c: Code, mut facts: Facts) {
@@ -200,7 +200,7 @@ priv fn constant(c: Code, mut w: Walk, at: At, range: Span) {
     let said = c.of(range)
     if said.ends_with("\"") {
         let empty = said.len() == 2 || said == "r\"\"" || said == "r#\"\"#"
-        w.replace(c, at, "mutastic/string-constant", range, if empty { "\"mutastic\"" } else { "\"\"" })
+        w.replace(c, at, "mutastic/string-constant", range, if empty { "\"${brand.NAME}\"" } else { "\"\"" })
         return
     }
     let suffix = ""

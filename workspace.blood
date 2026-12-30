@@ -1,1 +1,1 @@
-Workspace { members: ["mutation", "mutastic", "vendor/*"] }
+Workspace { members: ["brand", "mutation", "mutastic", "samples/library", "vendor/*"] }

@@ -43,7 +43,7 @@ pub struct Comparison {
 
 /// `same code`, `code changed` or `mutastic changed`: what explains a difference.
 pub fn Comparison.sameness(c: Comparison) -> str {
-    if !c.same_code { "code changed" } else if !c.same_tool { "mutastic changed" } else { "same code" }
+    if !c.same_code { "code changed" } else if !c.same_tool { "${brand.NAME} changed" } else { "same code" }
 }
 pub fn Comparison.not_compared(c: Comparison) -> str { "not compared with the last run, which used other operators (${c.other_operators})" }
 

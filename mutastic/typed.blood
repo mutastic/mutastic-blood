@@ -43,7 +43,7 @@ pub fn with_ending(message: str, ending: str) -> str {
     let names = commands().map { c => c.name.split(" ")[0].clone() }
     let lines: Vec<str> = []
     for l in message.split("\n") {
-        let named = if l.starts_with("  mutastic ") { l[11..].clone() } else { "" }
+        let named = if l.starts_with("  ${brand.COMMAND} ") { l[brand.COMMAND.len() + 3..].clone() } else { "" }
         let offered = names.contains(named.split(" ")[0])
         lines.push(if offered && !l.ends_with(ending) && !l.ends_with(" --help") { "$l$ending" } else { l.clone() })
     }
@@ -71,8 +71,8 @@ pub fn style_of(line: Line, top: str) -> mutation.Style needs { std.sys.Env, std
     let quiet = std.sys.Env.var("NO_COLOR") is .Some(_)
     let asked_for = std.sys.Env.var("FORCE_COLOR") is .Some(_)
     let classic = line.given("--vocabulary")
-    if classic is .None { classic = variable("MUTASTIC_VOCABULARY") }
-    let pills = std.sys.Env.var("MUTASTIC_PILLS") ?? ""
+    if classic is .None { classic = variable("${brand.VARIABLES}_VOCABULARY") }
+    let pills = std.sys.Env.var("${brand.VARIABLES}_PILLS") ?? ""
     mutation.Style {
         color: match line.given("--color") { .Some("always") => true, .Some("never") => false, _ => asked_for || (terminal && !quiet && !dumb) },
         links: match line.given("--hyperlinks") { .Some("always") => true, .Some("never") => false, _ => terminal && !dumb },

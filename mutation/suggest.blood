@@ -3,7 +3,7 @@ namespace mutation
 /// A test for a missed mutant: a call the code answers one way, and the mutant another.
 pub struct Suggestion { pub mutant: u64, pub name: str, pub call: str, pub values: Vec<(str, Num)>, pub today: str, pub mutated: str, pub code: str, pub asserts: str = "" }
 
-const PROBE: str = "mutastic_probe_tests.blood"
+const PROBE: str = "${brand.OPERATORS}_probe_tests.blood"
 
 /// How a test calls a function with whole numbers alone: what the call starts with, and the
 /// numbers it takes; `.None` when a test can't.
@@ -51,11 +51,11 @@ pub fn values_near(line: str, seen: Vec<(str, Vec<Num>)>) -> Vec<Num> {
 
 /// What each call answers, in order, up to the first that traps.
 priv fn answers(slot: Slot, calls: [str]) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let probe = "namespace mutastic.probe\n\ntest \"probe\" {\n"
+    let probe = "namespace ${brand.OPERATORS}.probe\n\ntest \"probe\" {\n"
     for c in calls { probe.push("    let _ = dbg($c)\n") }
     probe.push("}\n")
     slot.write(PROBE, probe)?
-    let said = slot.blood(["--json", "test", "--exact", "-k", "mutastic.probe.probe", "--timeout", "2", "--show-output"], 30, true)
+    let said = slot.blood(["--json", "test", "--exact", "-k", "${brand.OPERATORS}.probe.probe", "--timeout", "2", "--show-output"], 30, true)
     std.sys.Fs.remove(slot.path(PROBE))?
     let out: Vec<str> = []
     for t in tests_of(slot, said) {

@@ -21,33 +21,33 @@ const MESSAGE: str = "arid: only an error's message"
 pub fn arid_rules() -> Vec<AridRule> {
     [
         AridRule {
-            id: "mutastic:debug-representations", scope: "method", reasons: [HASH],
+            id: "${brand.OPERATORS}:debug-representations", scope: "method", reasons: [HASH],
             description: "An `impl std.Hash`. A `std.Show` stays counted: its text is for people, and `\"$$x\"` writes it.",
             example: "impl std.Hash for Order { fn hash(v: Order) -> u64 { v.id * 31 } }",
         },
         AridRule {
-            id: "mutastic:output", scope: "site",
+            id: "${brand.OPERATORS}:output", scope: "site",
             reasons: [OUTPUT, FEEDS_LOG, GUARDS_OUTPUT, "arid: only calls <call> (<reason>)", CALLS_OUTPUT, FEEDS_OUTPUT],
             description: "Code that only writes output: a log line, or text printed to the console, and a value worked out for nothing else.",
             example: "std.Log.info(\"saved $$id\")",
         },
         AridRule {
-            id: "mutastic:messages", scope: "site", reasons: [MESSAGE],
+            id: "${brand.OPERATORS}:messages", scope: "site", reasons: [MESSAGE],
             description: "The text of an error's message.",
             example: "if id == 0 { fail Refused { why: \"no such order\" } }",
         },
         AridRule {
-            id: "mutastic:capacity", scope: "site", reasons: [CAPACITY],
+            id: "${brand.OPERATORS}:capacity", scope: "site", reasons: [CAPACITY],
             description: "The room a collection or a buffer starts with or makes.",
             example: "let names = Vec.with_capacity<str>(id * 2)",
         },
         AridRule {
-            id: "mutastic:wait-times", scope: "site", reasons: [WAIT_TIME],
+            id: "${brand.OPERATORS}:wait-times", scope: "site", reasons: [WAIT_TIME],
             description: "How long a sleep waits, where the time goes only into the sleep. A timeout's, a deadline's or a backoff's stays counted.",
             example: "std.sys.Clock.sleep(std.time.Duration.from_millis(id * 100))",
         },
         AridRule {
-            id: "mutastic:waits", scope: "site", reasons: [ONLY_WAITS],
+            id: "${brand.OPERATORS}:waits", scope: "site", reasons: [ONLY_WAITS],
             description: "A sleep removed: `std.sys.Clock.sleep`.",
             example: "std.sys.Clock.sleep(pause)",
         },
@@ -55,8 +55,8 @@ pub fn arid_rules() -> Vec<AridRule> {
 }
 
 /// `mutastic:output`'s own name, its section on the page of every rule.
-pub fn AridRule.anchor(r: AridRule) -> str { r.id[9..].clone() }
-pub fn AridRule.url(r: AridRule) -> str { "https://docs.mutastic.io/reference/arid/#${r.anchor()}" }
+pub fn AridRule.anchor(r: AridRule) -> str { r.id[brand.OPERATORS.len() + 1..].clone() }
+pub fn AridRule.url(r: AridRule) -> str { "${brand.SITE}/reference/arid/#${r.anchor()}" }
 
 /// What `mutastic.yaml` needs for the rule's mutants to run in one function.
 pub fn AridRule.bring_back(r: AridRule, path: str) -> str {
@@ -68,7 +68,7 @@ pub fn arid_rule(reason: str) -> Option<AridRule> {
     if !reason.starts_with("arid: ") { return .None }
     let called = reason.starts_with("arid: only calls ") && reason.ends_with(")") && reason.contains(" (")
     for r in arid_rules() {
-        if r.reasons.contains(reason) || (called && r.id == "mutastic:output") { return .Some(r.clone()) }
+        if r.reasons.contains(reason) || (called && r.id == "${brand.OPERATORS}:output") { return .Some(r.clone()) }
     }
     .None
 }

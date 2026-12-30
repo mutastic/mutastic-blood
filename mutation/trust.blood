@@ -292,7 +292,7 @@ pub fn tests_said(t: Trust) -> Vec<Says> {
         let name = safe(d.name)
         out.push(Says { kind: "flaky", stops: true,
             person: "$name passes among the others but fails on its own, with no mutant in (run again after the mutants, it failed); its catches don't count, the mutants it reached ran again without it, and the run can't pass until it passes on its own",
-            agent: "$name passes among the others but fails on its own, with no mutant in (run again after the mutants, it failed): it counts on something another test or the run sets up or leaves behind. It's left out, so its catches don't count: the mutants it reached ran again without it, and the run can't pass until it passes on its own. Make it set up what it needs and clean up what it leaves. If it can't be made to pass on its own now, don't leave it out yourself: tell the person, or propose leaving it out under `exclude-tests:` in mutastic.yaml with its reason, for them to decide. Never remove, disable or loosen it to get a run through",
+            agent: "$name passes among the others but fails on its own, with no mutant in (run again after the mutants, it failed): it counts on something another test or the run sets up or leaves behind. It's left out, so its catches don't count: the mutants it reached ran again without it, and the run can't pass until it passes on its own. Make it set up what it needs and clean up what it leaves. If it can't be made to pass on its own now, don't leave it out yourself: tell the person, or propose leaving it out under `exclude-tests:` in ${brand.CONFIG} with its reason, for them to decide. Never remove, disable or loosen it to get a run through",
         })
     }
     for name in t.flaky {

@@ -61,7 +61,7 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     o.push("id", told(m.id))
     o.push("fingerprint", told(m.fingerprint))
     o.push("status", told(r.status.name()))
-    o.push("operator", told(m.site.operator))
+    o.push("operator", told(brand.operator(m.site.operator)))
     let location = std.json.object()
     location.push("file", told(source.path))
     location.push("line", count(at.0))
@@ -122,10 +122,10 @@ priv fn mutant_fields(mut o: std.json.ObjectBuilder, found: Found, r: Result_, d
     o.push("testsRun", count(r.tests_run))
     o.push("durationMs", count(r.took_ms))
     if !(r.status is .Survived) { if rendered != "" { o.push("rendered", told(rendered)) }; return }
-    o.push("doneWhen", told("mutastic verify ${m.id} $dir passes"))
-    o.push("reproduce", told("mutastic run --only=${m.id} $dir"))
-    o.push("ignore", told("mutastic ignore ${m.id} --reason=\"<why>\" $dir"))
-    o.push("propose", told("mutastic ignore ${m.id} --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir"))
+    o.push("doneWhen", told("${brand.COMMAND} verify ${m.id} $dir passes"))
+    o.push("reproduce", told("${brand.COMMAND} run --only=${m.id} $dir"))
+    o.push("ignore", told("${brand.COMMAND} ignore ${m.id} --reason=\"<why>\" $dir"))
+    o.push("propose", told("${brand.COMMAND} ignore ${m.id} --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir"))
     o.push("rendered", told(rendered))
 }
 
@@ -362,7 +362,7 @@ pub fn run_failed(code: str, why: str, dir: str, path: Option<str>, exit: u8) ->
     o.push("where", place.finish())
     let help: Vec<std.json.Value> = []
     for l in why.lines() {
-        if !(l.starts_with("  mutastic ") || l.starts_with("  blood ")) { continue }
+        if !(l.starts_with("  ${brand.COMMAND} ") || l.starts_with("  blood ")) { continue }
         let one = std.json.object()
         one.push("applicability", told(if l.contains("<") { "placeholders" } else if why.contains("There's one called") { "maybe" } else { "exact" }))
         one.push("command", told(l.trim()))
@@ -370,7 +370,7 @@ pub fn run_failed(code: str, why: str, dir: str, path: Option<str>, exit: u8) ->
     }
     o.push("help", array(help))
     o.push("exitCode", count(exit.to_u64()))
-    o.push("rendered", told("mutastic: $why\n"))
+    o.push("rendered", told("${brand.NAME}: $why\n"))
     o.finish().encode()
 }
 
@@ -390,7 +390,7 @@ pub fn explained(run: Run, r: Result_) -> str {
     applied.push("description", told("the code this mutant puts in place of the original, in a copy of the package"))
     o.push("applied", applied.finish())
     let operator = std.json.object()
-    operator.push("id", told(m.site.operator))
+    operator.push("id", told(brand.operator(m.site.operator)))
     operator.push("description", told(m.site.explained()))
     o.push("operator", operator.finish())
     o.push("fingerprint", told(m.fingerprint))

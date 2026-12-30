@@ -3,7 +3,7 @@ namespace mutation
 /// The project's own say over which mutants run: `mutastic.yaml`, the nearest at or above the
 /// package's directory, in the editions' shared format. A line that isn't understood is an error
 /// that names it, never a guess, and so is a key this edition doesn't have.
-pub const CONFIG: str = "mutastic.yaml"
+pub const CONFIG: str = "${brand.CONFIG}"
 
 /// A rule: `skip:` some code's mutants, `mutate:` those an arid rule would skip, or call some code of
 /// the project's `output:`, so that a call that only writes it is skipped.
@@ -189,7 +189,7 @@ pub fn config_of(text: str, name: str) -> Config fails { Failed } {
             if line.starts_with("extends:") {
                 if out.extends is .Some(_) { fail Failed { code: "config", why: "$at: a file extends one other file, once" } }
                 let path = value_of(line[8..])
-                if path == "" { fail Failed { code: "config", why: "$at: `extends:` needs a path, such as ../mutastic.yaml" } }
+                if path == "" { fail Failed { code: "config", why: "$at: `extends:` needs a path, such as ../${brand.CONFIG}" } }
                 out.extends = .Some((path, number))
                 section = ""
                 continue

@@ -22,11 +22,11 @@ pub fn located(line: Line) -> Line needs { std.sys.Fs, std.sys.Stdio } fails { s
     let here = std.sys.Fs.resolve(given)?
     if mutation.above(here, "package.blood")? is .Some(_) { return line.clone() }
     let .Some(root) = mutation.above(here, "workspace.blood")? else {
-        fail mutation.Failed { code: "no-project", why: "there's no project ${if given == "." { "here" } else { "in $given" }} for mutastic to test.\nIt looked in $here and every directory above it, for package.blood.\nGo to your project, or name its directory:\n${line.typed(["<project directory>"])}" }
+        fail mutation.Failed { code: "no-project", why: "there's no project ${if given == "." { "here" } else { "in $given" }} for ${brand.NAME} to test.\nIt looked in $here and every directory above it, for package.blood.\nGo to your project, or name its directory:\n${line.typed(["<project directory>"])}" }
     }
     let what = if here == root { if given == "." { "this is a workspace's root" } else { "$given is a workspace's root" } }
         else if given == "." { "this directory is in a workspace, but in none of its packages" } else { "$given is in a workspace, but in none of its packages" }
-    fail mutation.Failed { code: "build-root", why: "$what, and mutastic tests one package at a time.\n${packages("It", line, members_in(root)?)?}" }
+    fail mutation.Failed { code: "build-root", why: "$what, and ${brand.NAME} tests one package at a time.\n${packages("It", line, members_in(root)?)?}" }
 }
 
 priv fn is_dir(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -50,7 +50,7 @@ fn Line.typed(line: Line, dirs: [str]) -> str {
     for d in dirs {
         let ids = if line.ids.len() == 0 { "" } else { " ${std.text.join(line.ids, " ")}" }
         let at = if d == "." { "" } else if d.starts_with("<") { " $d" } else { " ${mutation.shell(d)}" }
-        lines.push("  mutastic ${line.command}$ids$at$options")
+        lines.push("  ${brand.COMMAND} ${line.command}$ids$at$options")
     }
     std.text.join(lines, "\n")
 }
@@ -88,7 +88,7 @@ priv fn missing(line: Line) -> Line needs { std.sys.Fs, std.sys.Stdio } fails { 
             if m.name != given { continue }
             let out = line.clone()
             out.dir = as_typed(given, m.dir)?
-            std.sys.Stdio.eprintln("mutastic: $given is the package ${if out.dir == "." { "here, so mutastic runs here" } else { "in ${out.dir}, so mutastic runs there" }}")
+            std.sys.Stdio.eprintln("${brand.NAME}: $given is the package ${if out.dir == "." { "here, so ${brand.NAME} runs here" } else { "in ${out.dir}, so ${brand.NAME} runs there" }}")
             return out
         }
     }

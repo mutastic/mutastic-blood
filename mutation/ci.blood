@@ -55,7 +55,7 @@ pub fn explains(operator: str) -> str {
         "optional/remove-filter" => "An option's filter is left out. A miss means no test has a value it turns away."
         "mutastic/remove-void-call" => "A call made only for its effect is removed. A miss means no test checks that effect."
         "mutastic/remove-assignment" => "An assignment is removed. A miss means no test checks what it changes."
-        _ => "A mutant of `$operator` that no test catches."
+        _ => "A mutant of `${brand.operator(operator)}` that no test catches."
     }
 }
 
@@ -101,7 +101,7 @@ pub fn sarif_of(run: Run, top: str) -> std.json.Value {
     for o in operators {
         let explains_it = explained.lookup(o) ?? ""
         let rule = std.json.object()
-        rule.push("id", told(o))
+        rule.push("id", told(brand.operator(o)))
         let short = std.json.object()
         short.push("text", told("${no_marks(explains_it).split(". ")[0].replace(".", "")}."))
         rule.push("shortDescription", short.finish())
@@ -123,9 +123,9 @@ pub fn sarif_of(run: Run, top: str) -> std.json.Value {
     let results = std.buf.new<std.json.Value>()
     for r in run.results { if r.uncaught() { results.push(sarif_result(run, r, top, operators)) } }
     let driver = std.json.object()
-    driver.push("name", told("mutastic"))
+    driver.push("name", told(brand.NAME))
     driver.push("version", told(VERSION))
-    driver.push("informationUri", told("https://docs.mutastic.io"))
+    driver.push("informationUri", told("${brand.SITE}"))
     driver.push("rules", std.json.Value.List { items: rules })
     let tool = std.json.object()
     tool.push("driver", driver.finish())
@@ -178,7 +178,7 @@ priv fn sarif_result(run: Run, r: Result_, top: str, operators: [str]) -> std.js
     more.push("status", told(r.status.name()))
     more.push("change", told(advice.change))
     let out = std.json.object()
-    out.push("ruleId", told(m.site.operator))
+    out.push("ruleId", told(brand.operator(m.site.operator)))
     out.push("ruleIndex", std.json.Value.from_u64(index))
     out.push("level", told(if r.status is .Survived { "warning" } else { "note" }))
     out.push("message", message.finish())
@@ -201,7 +201,7 @@ pub fn annotations(run: Run, top: str) -> str {
         let r = run.results[all[i].first]
         let m = run.found.mutants[r.mutant]
         let at = from_top(run, top, run.found.file_of(r.mutant).path)
-        out.push("::warning file=${property(at)},line=${m.line},title=${property("mutastic: missed ${m.id}")}::${data(advise(m, run.found.function_of(r.mutant), r.inputs).headline)}\n")
+        out.push("::warning file=${property(at)},line=${m.line},title=${property("${brand.NAME}: missed ${m.id}")}::${data(advise(m, run.found.function_of(r.mutant), r.inputs).headline)}\n")
     }
     out
 }
@@ -209,7 +209,7 @@ pub fn annotations(run: Run, top: str) -> str {
 /// The job summary: the verdict and score, the counts, and the first misses with where they are.
 pub fn summary(run: Run, v: Verdict, top: str) -> str {
     let judged = if v.baseline is .Some(_) { "threshold not applied" } else { "threshold ${run.threshold}" }
-    let out = "### mutastic: ${if v.passed { "PASS" } else { "FAIL" }} · score ${percent(run.score())} ($judged)\n\n| Caught | Missed | Not covered | Timed out |\n|---|---|---|---|\n| ${run.count(.Killed)} | ${run.count(.Survived)} | ${run.count(.NoCoverage)} | ${run.count(.Timeout)} |\n"
+    let out = "### ${brand.NAME}: ${if v.passed { "PASS" } else { "FAIL" }} · score ${percent(run.score())} ($judged)\n\n| Caught | Missed | Not covered | Timed out |\n|---|---|---|---|\n| ${run.count(.Killed)} | ${run.count(.Survived)} | ${run.count(.NoCoverage)} | ${run.count(.Timeout)} |\n"
     let all = findings(run, [])
     if all.len() == 0 { return out }
     out.push("\n**Missed, most worth a test first**\n\n| Mutant | Where | No test checks |\n|---|---|---|\n")
@@ -221,6 +221,6 @@ pub fn summary(run: Run, v: Verdict, top: str) -> str {
         out.push("| `${m.id}` | `$at:${m.line}` | ${advise(m, run.found.function_of(r.mutant), r.inputs).headline.replace("|", "\\|")} |\n")
     }
     let more = run.count(.Survived) - most
-    if more > 0 { out.push("\nand $more more missed. `mutastic explain <id>` shows any one.\n") }
+    if more > 0 { out.push("\nand $more more missed. `${brand.COMMAND} explain <id>` shows any one.\n") }
     out
 }

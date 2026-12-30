@@ -37,6 +37,7 @@ lint:
 test: build
     blood test mutation mutastic
     sh scripts/samples.sh
+    sh scripts/renamed.sh
 
 # Checks docs/ against the command: `just docs --write` writes what it says there
 [group('check')]

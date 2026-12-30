@@ -91,7 +91,7 @@ pub fn fails_without(tests: Vec<str>) -> str { "${std.text.join(tests, " and ")}
 /// proposes it.
 pub fn failing_help(tests: Vec<str>, agent: bool) -> str {
     let (own, it) = if tests.len() == 1 { ("its", "it") } else { ("their", "them") }
-    let leave = if agent { "propose leaving $it out under `exclude-tests:` in mutastic.yaml with its reason, for the person to decide" } else { "leave $it out under `exclude-tests:` in mutastic.yaml with its reason" }
+    let leave = if agent { "propose leaving $it out under `exclude-tests:` in ${brand.CONFIG} with its reason, for the person to decide" } else { "leave $it out under `exclude-tests:` in ${brand.CONFIG} with its reason" }
     "make ${std.text.join(tests, " and ")} pass on $own own, with no mutant in, or $leave; then run the mutant again"
 }
 
@@ -102,10 +102,10 @@ pub fn failing_card(run: Run, r: Result_, dir: str) -> str {
     let source = run.found.file_of(r.mutant)
     let (before, after) = changed(source.text, m.site)
     let one = r.only_failing.len() == 1
-    safe("not covered ${m.id}: $ONLY_FAILING\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${m.site.operator}\n   covered by: ${std.text.join(r.only_failing, ", ")}; ${if one { "it fails" } else { "they fail" }} even without the mutant, so nothing could catch the change\n   fix: ${failing_help(r.only_failing, true)}\n   done when: ${std.text.join(r.only_failing, " and ")} ${if one { "passes on its" } else { "pass on their" }} own, with no mutant in, and the mutant is caught or listed as missed\n   reproduce: mutastic run --only=${m.id} $dir\n")
+    safe("not covered ${m.id}: $ONLY_FAILING\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${brand.operator(m.site.operator)}\n   covered by: ${std.text.join(r.only_failing, ", ")}; ${if one { "it fails" } else { "they fail" }} even without the mutant, so nothing could catch the change\n   fix: ${failing_help(r.only_failing, true)}\n   done when: ${std.text.join(r.only_failing, " and ")} ${if one { "passes on its" } else { "pass on their" }} own, with no mutant in, and the mutant is caught or listed as missed\n   reproduce: ${brand.COMMAND} run --only=${m.id} $dir\n")
 }
 
-pub fn proposing(id: str, dir: str) -> str { "mutastic ignore $id --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir" }
+pub fn proposing(id: str, dir: str) -> str { "${brand.COMMAND} ignore $id --propose --as=<equivalent|unreachable|…> --reason=\"$REASON\" $dir" }
 pub fn proposing_all(ids: Vec<str>, dir: str) -> str { if ids.len() == 1 { proposing(ids[0], dir) } else { "${proposing("<id>", dir)} for each of ${std.text.join(ids, ", ")}" } }
 
 /// A finding for a coding agent: every fact on a line that says what it is.
@@ -115,7 +115,7 @@ pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     let advice = advise(m, run.found.function_of(r.mutant), r.inputs)
     let source = run.found.file_of(r.mutant)
     let (before, after) = changed(source.text, m.site)
-    let out = "${lead}missed ${m.id}: ${advice.headline}\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${m.site.operator}\n"
+    let out = "${lead}missed ${m.id}: ${advice.headline}\n   at ${source.path}:${m.line}\n   - ${first_lines(before)}\n   + ${first_lines(after)}\n   operator: ${brand.operator(m.site.operator)}\n"
     for h in f.also {
         let other = run.results[h]
         let o = run.found.mutants[other.mutant]
@@ -136,7 +136,7 @@ pub fn agent_card(run: Run, f: Finding, shown: Shown, lead: str) -> str {
     let ids: Vec<str> = [m.id.clone()]
     for h in f.also { ids.push(run.found.mutants[run.results[h].mutant].id.clone()) }
     let named = std.text.join(ids, ",")
-    out.push("   done when: mutastic verify $named ${shown.dir} passes\n   reproduce: mutastic run --only=$named ${shown.dir}\n   or propose: ${proposing_all(ids, shown.dir)}\n")
+    out.push("   done when: ${brand.COMMAND} verify $named ${shown.dir} passes\n   reproduce: ${brand.COMMAND} run --only=$named ${shown.dir}\n   or propose: ${proposing_all(ids, shown.dir)}\n")
     safe(out)
 }
 
@@ -210,7 +210,7 @@ priv fn counts(run: Run) -> str {
 
 /// What an agent is told of how to go about it.
 priv fn agent_rules(dir: str, id: str) -> str {
-    "rules: $RULE; a fix counts when `mutastic verify $id $dir` passes\ndecline: $DECLINE (`${proposing(id, dir)}`)\n"
+    "rules: $RULE; a fix counts when `${brand.COMMAND} verify $id $dir` passes\ndecline: $DECLINE (`${proposing(id, dir)}`)\n"
 }
 
 /// `vs last run: 75.0% → 80.0% (code changed)`, before the reports; and the tests stopping the run.
@@ -234,7 +234,7 @@ pub fn tests_lines(run: Run, flaky: bool) -> str {
 /// A run for a coding agent.
 pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) -> str {
     let all = findings(run, [])
-    let out = "mutastic: ${verdict_said(run, v)} · ${counts(run)}\n"
+    let out = "${brand.NAME}: ${verdict_said(run, v)} · ${counts(run)}\n"
     out.push(heads(run))
     if reports != "" { out.push("reports: $reports\n") }
     out.push(tests_lines(run, false))
@@ -249,7 +249,7 @@ pub fn agent_run(run: Run, v: Verdict, shown: Shown, reports: str, most: u64) ->
     out.push(agent_rules(shown.dir, "<id>"))
     let to_write: u64 = 0
     for r in run.results { if r.uncaught() && r.only_failing.len() == 0 { to_write += 1 } }
-    if to_write > 1 { out.push("tasks: first make a task list with one item per mutant, grouped by file; then take them one at a time: write its test, run `mutastic verify <id> ${shown.dir}`, and mark it done before starting the next\n") }
+    if to_write > 1 { out.push("tasks: first make a task list with one item per mutant, grouped by file; then take them one at a time: write its test, run `${brand.COMMAND} verify <id> ${shown.dir}`, and mark it done before starting the next\n") }
     for l in unsafe_said(run.found) { out.push("$l\n") }
     let cards = ""
     for i in 0..std.num.min(most, all.len()) { cards.push("${agent_card(run, all[i], shown, "${i + 1}. ")}") }
@@ -291,13 +291,13 @@ pub fn fates(run: Run) -> str {
     for r in run.results {
         let id = run.found.mutants[r.mutant].id.clone()
         out.push(match r.status {
-            .Killed => "mutastic: $id is caught by ${r.killed_by}${r.caught_with()}\n"
-            .Timeout => "mutastic: $id is caught: the tests didn't finish in time\n"
-            .Survived => "mutastic: $id is still missed\n"
-            .NoCoverage => if r.only_failing.len() > 0 { "mutastic: $id isn't covered: ${fails_without(r.only_failing)}\n" }
-                else if r.reason.starts_with("only ") { "mutastic: $id isn't covered: ${r.reason}\n" } else { "mutastic: $id is still missed: no test reaches its line\n" }
-            .Ignored => "mutastic: $id is skipped (${r.reason}), so it isn't run and needs no test\n"
-            .RuntimeError => "mutastic: $id couldn't be judged: ${r.reason}\n"
+            .Killed => "${brand.NAME}: $id is caught by ${r.killed_by}${r.caught_with()}\n"
+            .Timeout => "${brand.NAME}: $id is caught: the tests didn't finish in time\n"
+            .Survived => "${brand.NAME}: $id is still missed\n"
+            .NoCoverage => if r.only_failing.len() > 0 { "${brand.NAME}: $id isn't covered: ${fails_without(r.only_failing)}\n" }
+                else if r.reason.starts_with("only ") { "${brand.NAME}: $id isn't covered: ${r.reason}\n" } else { "${brand.NAME}: $id is still missed: no test reaches its line\n" }
+            .Ignored => "${brand.NAME}: $id is skipped (${r.reason}), so it isn't run and needs no test\n"
+            .RuntimeError => "${brand.NAME}: $id couldn't be judged: ${r.reason}\n"
         })
     }
     safe(out)
@@ -341,13 +341,13 @@ pub fn whys(run: Run, f: Finding, baseline: Baseline) -> Vec<str> {
 pub fn next_said(run: Run, all: Vec<Finding>, top: u64, baseline: Baseline, waiting: u64, shown: Shown, agent: bool) -> str {
     let name = run.project.name.clone()
     let person = if waiting == 0 { "" } else { "$waiting ${if waiting == 1 { "mutant" } else { "mutants" }} proposed for ignoring, waiting on a person to accept ${if waiting == 1 { "it" } else { "them" }} ($PROPOSALS)" }
-    if all.len() == 0 { return "${if agent { "mutastic next" } else { "Next" }}: nothing missed is left in $name${if waiting > 0 { " but $person" } else { "" }}\n" }
+    if all.len() == 0 { return "${if agent { "${brand.COMMAND} next" } else { "Next" }}: nothing missed is left in $name${if waiting > 0 { " but $person" } else { "" }}\n" }
     let these = spread(all, top)
     let held: u64 = 0
     for f in all { if known(run, f, baseline) { held += 1 } }
     let old = if baseline.missed.len() == 0 { "" } else { " (${all.len() - held} new, $held in the baseline)" }
     let head = "${if these.len() == 1 { "1" } else { "the first ${these.len()}" }} of ${all.len()} line${if all.len() == 1 { "" } else { "s" }} with missed mutants in $name$old${if waiting > 0 { "; $person" } else { "" }}"
-    let again = "mutastic next ${shown.dir}"
+    let again = "${brand.COMMAND} next ${shown.dir}"
     if !agent {
         let out = "Next: $head\n"
         for i in 0..these.len() {
@@ -357,7 +357,7 @@ pub fn next_said(run: Run, all: Vec<Finding>, top: u64, baseline: Baseline, wait
         }
         return "$out\nThen: $again, for the next one\n"
     }
-    let out = "mutastic next: $head; close ${if these.len() == 1 { "this one" } else { "these" }}, then ask for the next\n"
+    let out = "${brand.NAME} next: $head; close ${if these.len() == 1 { "this one" } else { "these" }}, then ask for the next\n"
     if these.len() == 1 { out.push("why first: ${std.text.join(whys(run, these[0], baseline), "; ")}\n") }
     let id = if these.len() == 1 { run.found.mutants[run.results[these[0].first].mutant].id.clone() } else { "<id>" }
     out.push(agent_rules(shown.dir, id))
