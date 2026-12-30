@@ -1,5 +1,8 @@
 $ mutastic baseline
-mutastic: 11 mutants to run in pricing
-mutastic: 3 tests pass; what they reach was recorded in N s
+mutastic 0.1.0 · reading the Blood package…
+building  11 mutants in N copies · N workers
+built     11 mutants in N s · none withdrawn
+coverage  3 tests on blood N in N s · 11 mutants
+ran       11 mutants in N s · ✓ 10 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
 mutastic: 1 mutant no test catches is in .mutastic/baseline.yaml: commit it. A miss that isn't in it is new: next offers new ones first, and `run --fail-on-new` fails only on them
 exit 0

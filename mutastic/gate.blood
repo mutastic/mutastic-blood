@@ -211,7 +211,7 @@ priv fn same(a: Vec<str>, b: Vec<str>) -> bool { a.len() == b.len() && a.all { x
 
 /// `gate open`, `gate check` or `gate close`.
 pub fn gate_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let hooked = line.has("--hook")
     if hooked && line.given("--hook") != .Some("claude") { fail Failed { code: "option-value", why: "--hook takes claude, not ${line.given("--hook") ?? ""}" } }
     let tries = line.number("--tries", 3, 1, 100)?
@@ -262,7 +262,7 @@ priv fn gate_open(line: Line, p: Project, session: str) -> u8
 
 /// Whether the task is done: as a hook's answer, or as the exit status, with what's left.
 priv fn gate_check(line: Line, p: Project, hooked: bool, tries: u64) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let .Some(task) = read_task(p)? else {
         // Nothing gated: a hooked agent may stop.
         if hooked { return 0 }
@@ -301,15 +301,18 @@ priv fn gate_check(line: Line, p: Project, hooked: bool, tries: u64) -> u8
     if hooked || answer.passes { 0 } else { 1 }
 }
 
+/// How long a hooked check may take.
+pub fn seconds_allowed() -> u64 needs { std.sys.Env } fails { Failed } {
+    let .Some(said) = variable(BUDGET) else { return ALLOWED_S }
+    let n: Option<u64> = try std.num.parse_u64(said)
+    if (n ?? 0) == 0 { fail Failed { code: "environment", why: "$BUDGET: $said isn't a whole number of seconds above 0" } }
+    n ?? ALLOWED_S
+}
+
 /// What a hook is told when the last check took longer than the hook allows: stopped by it, this
 /// one would say nothing, and gate nothing.
 priv fn overrun(p: Project) -> Option<Answer> needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, Failed } {
-    let allowed = ALLOWED_S
-    if std.sys.Env.var(BUDGET) is .Some(said) && said != "" {
-        let n: Option<u64> = try std.num.parse_u64(said)
-        allowed = n ?? 0
-        if allowed == 0 { fail Failed { code: "environment", why: "$BUDGET: $said isn't a whole number of seconds above 0" } }
-    }
+    let allowed = seconds_allowed()?
     let file = "${work_dir(p)}/$LAST_CHECK"
     if !std.sys.Fs.exists(file)? { return .None }
     let last: Option<LastCheck> = try std.json.decode<LastCheck>(std.sys.Fs.read_text(file)?)
@@ -320,7 +323,7 @@ priv fn overrun(p: Project) -> Option<Answer> needs { std.sys.Fs, std.sys.Env } 
 
 /// What the gate says of the task: done, or what's left.
 priv fn check_task(line: Line, p: Project, task: Task, hooked: bool) -> Answer
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let config = read_config(p)?
     let older = baselined_in(p)?
     let now = written_tests(p)?
@@ -335,7 +338,6 @@ priv fn check_task(line: Line, p: Project, task: Task, hooked: bool) -> Answer
     wanted.lines = .Some(changed)
     // A change with no mutant on its lines can still break a test.
     wanted.tests_always = true
-    wanted.progress = false
     let from_ns = std.sys.Clock.now()
     let went = try { run(wanted)? } catch {
         Failed { code, why, failing } => {
@@ -352,7 +354,7 @@ priv fn check_task(line: Line, p: Project, task: Task, hooked: bool) -> Answer
 
 /// The mutants on the task's lines, once the tests pass.
 priv fn judged_task(line: Line, p: Project, task: Task, move went: Run, older: Vec<str>) -> Answer
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     if went.trust.failing().len() > 0 {
         return held("mutastic gate: a test that caught mutants on the lines the task changed fails on its own, with no mutant in, so its catches don't count and the task isn't done.\n\n${tests_lines(went, true).trim_end()}")
     }

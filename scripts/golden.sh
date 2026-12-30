@@ -15,7 +15,7 @@ for name in ["golden", "stories", "tables"]:
     mark += "" if name != "golden" else f'\nconst OPERATORS: str = "{written(pathlib.Path("samples/operators/operators.blood").read_text())}"\n'
     # One that `needs` files gets a project's worth of its own, in memory.
     names = re.findall(r"priv fn (\w+)_said\(\) -> str( needs)?", head)
-    def test(needs, body): return f"provide {{ std.sys.MemFs }} {{ {body} }}" if needs else body
+    def test(needs, body): return f"provide {{ std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test }} {{ {body} }}" if needs else body
     def said(n, needs): return f"{n}_said()" + ("?" if needs else "")
     asks = "\n".join('test "said %s" { %s }' % (n, test(needs, f'let _ = dbg("@@{n}@@${{{said(n, needs)}}}@@end@@")')) for n, needs in names)
     path.write_text(f'{head}{mark}{asks}\n')

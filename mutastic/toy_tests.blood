@@ -350,3 +350,7 @@ pub layer Toy: std.sys.Process needs { std.sys.Fs } {
     fn ignore_sigpipe() {}
     fn exit(_code: u8) {}
 }
+
+/// Uses what a function must hold to give a layer that needs it: Blood checks that it's held, and
+/// its linter that what's held is used.
+pub fn holds() needs { std.sys.Stdio, std.sys.Clock } { std.sys.Stdio.eprintln("${std.sys.Clock.now()}") }

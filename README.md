@@ -102,6 +102,12 @@ which tests reach the machine they run on, and mutastic runs those again to chec
 tests pass, each mutant on the lines it changed is caught or proposed for a person to ignore, and it
 took no test away. With `--hook=claude` both answer as a Claude Code hook.
 
+While it runs, a terminal shows a live block: what's caught and missed so far, about how long is
+left, and what each worker is on. In a log it's a line whenever 30 seconds have passed without one.
+Under a coding agent the result is in the format agents read, and off a terminal it's a line for
+each miss. `--format` and `--progress` say otherwise, and `mutastic --help` lists the variables that
+do. A second run in the same package waits for the first to finish.
+
 ## Configuration
 
 `mutastic.yaml`, in the package or above it, in the other editions' format:
@@ -141,10 +147,8 @@ and Swift editions do:
 - **Configuration:** `mutastic.yaml`'s `plugins:`, `filters:` and `build:` are errors here: this
   edition takes no rules files or compiled plugins, and `blood` needs no build arguments.
 - **Property tests:** it sets no seed, and shows no counterexample.
-- **Side by side:** two runs in one package at once aren't kept apart. Run one at a time.
-- **Progress:** `--progress=bar` and `counter` are taken, and give the same lines as `auto`.
-- **Coding agents:** `CLAUDECODE` or `MUTASTIC_AGENT=1` picks the agent format. For another agent,
-  give `--format=agent`.
+- **Progress:** pressing `t`, or `kill -USR1`, doesn't list what each worker runs. The live block
+  on a terminal shows it already.
 
 ## Commit messages
 

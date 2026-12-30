@@ -374,8 +374,6 @@ pub struct Asked {
     pub share: Option<Share> = .None
     /// Whether each phase and mutant is an event on stdout as it finishes.
     pub events: bool = false
-    /// Whether to say on stderr how the run goes.
-    pub progress: bool = true
     /// The last run's results, when nothing it ran has changed since, and the tests watched.
     pub past: Past = Past {}
     /// Whether the mutants mutastic's own arid rules skip run too, beside the score:
@@ -451,12 +449,12 @@ pub struct How {
 /// A file of a copy, as it is and with a mutant in.
 pub struct Swap { pub path: str, pub plain: str, pub mutated: str }
 
-/// The seconds each of some tests may take: five times the slowest's own time and a second, as
+/// The seconds each of some tests may take: five times the slowest's own time and a second, and 10 at least, as
 /// every edition gives.
 priv fn each_may_take(tests: Vec<str>, times: Map<str, u64>) -> u64 {
     let longest: u64 = 0
     for t in tests { longest = std.num.max(longest, times.lookup(t) ?? 0) }
-    std.num.max(2, (longest * 5 + 1000 + 999) / 1000)
+    std.num.max(10, (longest * 5 + 1000 + 999) / 1000)
 }
 
 /// One process of `blood test` on the tests named, stopped at the first that fails unless `all`.
@@ -742,7 +740,7 @@ priv fn reached_by(slot: Slot, plain_slot: Slot, found: Found, names: Vec<str>, 
 }
 
 /// Runs every test once, with the code saying what's reached and with which inputs.
-priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Recorded needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Failed } {
+priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Recorded needs { std.sys.Fs, std.sys.Process, Progress } fails { std.sys.IoError, Failed } {
     let left_out: Set<u64> = Set.new()
     let bases: Vec<u64> = []
     let base: u64 = 0
@@ -787,7 +785,7 @@ priv fn record(slot: Slot, plain_slot: Slot, found: Found, asked: Asked) -> Reco
         for t in listed { if t.name == r.name { r.path = t.path.clone() } }
         if r.passed { steady.push(r.clone()); continue }
         if passes(plain_slot, r.name) {
-            std.sys.Stdio.eprintln("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
+            Progress.warn("mutastic: left out ${r.name}: it failed with the other tests and passed alone, so a catch by it would prove nothing")
             flaky.push(r.name.clone())
             continue
         }
@@ -819,15 +817,32 @@ priv fn covering(found: Found, recorded: Recorded, index: u64) -> Vec<str> {
 pub fn say(asked: Asked, event: str) needs { std.sys.Stdio } { if asked.events { try { std.sys.Stdio.write_out("$event\n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("mutastic: stdout took no event") } } }
 pub fn since(from_ns: u64) -> u64 needs { std.sys.Clock } { (std.sys.Clock.now() - from_ns) / 1_000_000 }
 
-pub fn tell(asked: Asked, line: str) needs { std.sys.Stdio } { if asked.progress { std.sys.Stdio.eprintln("mutastic: $line") } }
+
+/// A mutant as progress names it, and what its tests take without it.
+priv fn running_of(found: Found, i: u64, tests: Vec<str>, times: Map<str, u64>) -> Running {
+    let m = found.mutants[i]
+    let cost: u64 = 0
+    for t in tests { cost += times.lookup(t) ?? 0 }
+    Running { file: found.file_of(i).path.clone(), at: method_of(found.function_of(i)), line: m.line, change: advise(m, found.function_of(i), []).change, expected_ms: cost, limit_ms: each_may_take(tests, times) * 1000 * std.num.max(1, tests.len()), runs: tests.len() }
+}
+
+priv fn counted_in(mut files: Vec<(str, u64)>, path: str) {
+    for f in mut files { if f.0 == path { f.1 += 1; return } }
+    files.push((path.clone(), 1))
+}
+
+/// `✓ 8 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out`.
+priv fn tally(run: Run) -> str { "✓ ${run.count(.Killed)} caught · ✗ ${run.count(.Survived)} missed · ○ ${run.count(.NoCoverage)} not covered · ⏱ ${run.count(.Timeout)} timed out" }
 
 /// Finds the package's mutants, runs those asked for, and gives how each fared.
 pub fn run(asked: Asked) -> Run
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let started = std.sys.Clock.wall()
     let from_ns = std.sys.Clock.now()
     let p = asked.project
     say(asked, phase_started("reading"))
+    Progress.begin(.Reading)
+    if !asked.measure { Progress.said("mutastic $VERSION · reading the Blood package…") }
     let (found, test_files) = read_package(p, asked.operators)?
     let among = chosen(found, asked)?
     if asked.share is .Some(s) { among = among.filter { i => s.holds(found.mutants[i].id) } }
@@ -847,17 +862,19 @@ pub fn run(asked: Asked) -> Run
     if live.len() == 0 && !asked.tests_always && !asked.measure {
         say(asked, run_started(p, asked.share))
         for r in results { say(asked, mutant_finished(found, r, asked.typed)) }
+        Progress.begin(.Idle)
         done.results = move results; done.found = move found
         return done
     }
     let building = std.sys.Clock.now()
     say(asked, phase_started("building"))
-    if !asked.measure { tell(asked, "${live.len()} mutant${if live.len() == 1 { "" } else { "s" }} to run in ${p.name}") }
+    Progress.begin(.Building)
 
     let work = work_dir(p)
     std.sys.Fs.make_dir_all("$work/stores")?
     ignore_work(p)?
     let count = if asked.measure { 1 } else { std.num.clamp(live.len(), 1, asked.workers) }
+    if !asked.measure { Progress.said("${word("building")}${live.len()} mutant${s_of(live.len())} in $count cop${if count == 1 { "y" } else { "ies" }} · $count worker${s_of(count)}") }
     let slots: Vec<Slot> = []
     for i in 0..count { slots.push(Slot { dir: "$work/copies/$i", at: p.at.clone(), store: "$work/stores/$i" }) }
     let first = slots[0].clone()
@@ -893,6 +910,8 @@ pub fn run(asked: Asked) -> Run
     say(asked, run_started(p, asked.share))
     say(asked, phase_finished("building", since(building)))
     say(asked, phase_started("coverage"))
+    if !asked.measure { Progress.said("${word("built")}${live.len()} mutant${s_of(live.len())} in ${lasted(since(building))} · ${if refused.len() == 0 { "none" } else { "${refused.len()}" }} withdrawn") }
+    Progress.begin(.Coverage)
     let covering_from = std.sys.Clock.now()
     let recorded = record(slots[count], first, found, asked)?
     let left_out: Vec<LeftOut> = []
@@ -902,13 +921,14 @@ pub fn run(asked: Asked) -> Run
         if (recorded.tests.any { name => left_out_of([t.name.clone()], name) }) { continue }
         t.matched = false
         t.maybe = closest(t.name, recorded.tests) ?? ""
-        std.sys.Stdio.eprintln("mutastic: left out nothing: ${unmatched(t, p.name)}")
+        Progress.warn("mutastic: left out nothing: ${unmatched(t, p.name)}")
     }
     done.workers = count
     done.coverage_ms = since(covering_from)
     done.setup_ms = since(from_ns)
     say(asked, phase_finished("coverage", done.coverage_ms))
-    tell(asked, "${if recorded.reaches.len() == 1 { "1 test passes; what it reaches" } else { "${recorded.reaches.len()} tests pass; what they reach" }} was recorded in ${done.setup_ms / 1000} s")
+    let flaky = recorded.flaky.len()
+    Progress.said("${word("coverage")}${recorded.reaches.len()} test${s_of(recorded.reaches.len())} on blood ${done.toolchain} in ${lasted(done.coverage_ms)}${if flaky == 0 { "" } else { " ($flaky flaky, left out)" }}${if asked.measure { "" } else { " · ${live.len()} mutant${s_of(live.len())}" }}")
 
     // Every mutant any operator makes: the places recorded are the same whichever are run.
     if asked.measure || (asked.only.len() == 0 && asked.lines is .None && asked.share is .None) {
@@ -924,7 +944,7 @@ pub fn run(asked: Asked) -> Run
         let kept = TestTimes { kind: if asked.measure { "coverage pass" } else { "run" }, at: std.time.format_rfc3339(started), operators: ids_joined(asked.operators), code: code_hash(found), base, costs }
         std.sys.Fs.write_atomic(times_file(p), std.bytes.of_str(kept.lines()))?
     }
-    if asked.measure { done.found = move found; return done }
+    if asked.measure { Progress.begin(.Idle); done.found = move found; return done }
 
     let todo: Vec<(u64, Vec<str>)> = []
     for i in live {
@@ -945,8 +965,20 @@ pub fn run(asked: Asked) -> Run
         // Run one at a time, some may fail for what others left: their failures prove less.
         how.suspects = tests_of(first, first.blood_with("BLOOD_JOBS=1", ["--json", "test"], 600, true)).filter { t => t.failed() && has(recorded.varying, t.name) }.map { t => t.name.clone() }
         let n = how.suspects.len()
-        if n > 0 { tell(asked, "tests depend on order: ${if n == 1 { "1 fails" } else { "$n fail" }} when run one at a time in declaration order (${how.suspects[0]}${if n > 1 { " and ${n - 1} more" } else { "" }}), so a catch by one of them counts only if it fails alone with the mutant too") }
+        if n > 0 { Progress.said("${word("note")}tests depend on order: ${if n == 1 { "1 fails" } else { "$n fail" }} when run one at a time in declaration order (${how.suspects[0]}${if n > 1 { " and ${n - 1} more" } else { "" }}), so a catch by one of them counts only if it fails alone with the mutant too") }
     }
+    let (in_files, cost, runs): (Vec<(str, u64)>, u64, u64) = ([], 0, 0)
+    for r in results { if r.status is .NoCoverage { counted_in(mut in_files, found.file_of(r.mutant).path) } }
+    for t in todo {
+        let what = running_of(found, t.0, t.1, times)
+        counted_in(mut in_files, what.file)
+        cost += what.expected_ms
+        runs += what.runs
+    }
+    let mutants_from = std.sys.Clock.now()
+    Progress.begin(.Mutants)
+    Progress.weigh(in_files, workers.len(), cost, runs)
+    for r in results { if r.status is .NoCoverage { Progress.ends(.None, running_of(found, r.mutant, [], times), r.status, 0) } }
     let next = std.sync.Atomic.new(0u64)
     let places: Vec<u64> = []
     for i in 0..workers.len() { places.push(i) }
@@ -956,24 +988,29 @@ pub fn run(asked: Asked) -> Run
         loop {
             let n = next.fetch_add(1, .Relaxed)
             if n >= todo.len() { break }
-            if n > 0 && n % 100 == 0 { tell(asked, "$n of ${todo.len()} run") }
+            let what = running_of(found, todo[n].0, todo[n].1, times)
+            Progress.starts(w, what)
             let r = run_one(s, found, todo[n].0, todo[n].1, times, how)
             r.worker = w
             r.inputs = inputs_of(found, r.mutant, r.covered_by, recorded.reaches)
+            Progress.ends(.Some(w), what, r.status, r.took_ms)
             // One missed is said once a test has been looked for.
             if !(r.status is .Survived || beside.contains(r.mutant)) { say(asked, mutant_finished(found, r, asked.typed)) }
             out.push(r)
         }
         out
     }
+    let ran_ms = since(mutants_from)
     for part in move ran { for r in move part { if beside.contains(r.mutant) { done.audited.push(move r) } else { results.push(move r) } } }
     done.audited.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     results.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     done.trust.flaky = recorded.flaky.clone()
     let clean = Slot { dir: "$work/copies/clean", at: p.at.clone(), store: "$work/stores/clean" }
     trusted(Runs { workers: workers.clone(), found: found.clone(), times, how, clean, project: p.clone() }, asked.past, mut results, mut done.trust)
+    Progress.begin(.Idle)
     done.results = move results
     done.found = move found
+    if !asked.measure { Progress.said("${word("ran")}${done.results.len() - done.count(.Ignored)} mutant${s_of(done.results.len() - done.count(.Ignored))} in ${lasted(ran_ms)} · ${tally(done)}") }
     done.tests = recorded.reaches.map { r => (r.name.clone(), r.path.clone()) }
     done.took_ms = (std.sys.Clock.now() - from_ns) / 1_000_000
     done

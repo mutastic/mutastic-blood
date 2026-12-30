@@ -1,5 +1,8 @@
 $ mutastic baseline --prune
-mutastic: 11 mutants to run in pricing
-mutastic: 4 tests pass; what they reach was recorded in N s
+mutastic 0.1.0 · reading the Blood package…
+building  11 mutants in N copies · N workers
+built     11 mutants in N s · none withdrawn
+coverage  4 tests on blood N in N s · 11 mutants
+ran       11 mutants in N s · ✓ 11 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out
 mutastic: 1 of the baseline's mutants is caught now, and is dropped from .mutastic/baseline.yaml
 exit 0

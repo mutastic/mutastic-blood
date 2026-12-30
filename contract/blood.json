@@ -104,6 +104,8 @@
     "G38": { "kind": "engine" },
     "C7": { "kind": "engine", "does": "names bigdecimal, library, mutastic, optional and stream" },
     "C8": { "kind": "engine", "does": "gives a mutant the column its changed code starts at, from Blood's own parser, as the Rust edition does" },
-    "C9": { "kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)" }
+    "C9": { "kind": "engine", "does": "checks only the tests Blood says can vary for flakiness and order: Blood proves the others always give one answer (`tier` in `blood test --json`)" },
+    "C10": { "kind": "engine", "does": "never waits for the count of a task's tests, so it reads no `MUTASTIC_GATE_COUNT_WAIT`: `gate open` reads the tests from the source with Blood's parser as it opens" },
+    "C11": { "kind": "engine", "does": "doesn't list what each worker runs on `t` or SIGUSR1: the live block shows it" }
   }
 }

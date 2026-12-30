@@ -1,6 +1,10 @@
 $ mutastic run --format=full
-mutastic: 5 mutants to run in pricing
-mutastic: 3 tests pass; what they reach was recorded in N s
+mutastic 0.1.0 · reading the Blood package…
+building  5 mutants in N copies · N workers
+built     5 mutants in N s · none withdrawn
+coverage  3 tests on blood N in N s · 5 mutants
+ ✓ pricing.blood (5 mutants) N s
+ran       5 mutants in N s · ✓ 5 caught · ✗ 0 missed · ○ 0 not covered · ⏱ 0 timed out
 
      Files  1 clean
    Mutants  ✓ 5 caught · 6 skipped (6 ignored) (11)

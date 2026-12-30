@@ -22,7 +22,9 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/shares.blood`: a run split with `--shard`, and put back with `--from-shards`.
 - `mutastic/times.blood`: what the tests take at each mutant, for `mutants --estimate`.
 - `mutastic/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
-- `mutastic/line.blood`, `commands.blood`: the command line, and each command.
+- `mutastic/line.blood`, `commands.blood`: the command line, and each command. `help.blood`: what
+  `--help` says. `environment.blood`: the variables it reads.
+- `mutastic/progress.blood`: what a run says on stderr as it goes, and the live block.
 - `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
 - `mutastic/gate.blood`: a coding agent's task, held to the lines it changed.
 - `mutastic/init.blood`: the notes `init --agents` gives, the same words as every edition's.

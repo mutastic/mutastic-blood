@@ -2,8 +2,8 @@ namespace mutastic
 
 /// Runs the command a line of words asks for, and gives the status to exit with.
 pub fn command(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
-    if args.len() == 0 { std.sys.Stdio.eprintln(help(VERSION)); return 2 }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    if args.len() == 0 { std.sys.Stdio.eprintln(front(VERSION)); return 2 }
     if args[0] == "--version" || args[0] == "-V" { std.sys.Stdio.write_out("mutastic-blood $VERSION\n")?; return 0 }
     if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { std.sys.Stdio.write_out(help(VERSION))?; return 0 }
     if args.contains("--help") || args.contains("-h") {
@@ -14,6 +14,79 @@ pub fn command(args: Vec<str>) -> u8
     if line.given("--edition") is .Some(e) && e != "blood" {
         fail Failed { code: "option-value", why: "this is mutastic's Blood edition, which runs only as --edition=blood, not $e" }
     }
+    check_environment(line)?
+    held_for(line)?
+}
+
+/// Runs a command, one at a time in a package: two at once would write each other's copies, stores
+/// and records, and judge a mutant by the other's.
+priv fn held_for(line: Line) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    let runs = has(["run", "verify", "explain", "next", "baseline", "gate check"], line.command) || line.has("--estimate")
+    if !runs { return watched(line)? }
+    // Where there's no package, the command says so itself.
+    let p = try { project(line.dir)? } catch { Failed { .. } => { return watched(line)? }, _ => ? }
+    if line.command == "gate check" && !std.sys.Fs.exists(gate_file(p))? { return watched(line)? }
+    std.sys.Fs.make_dir_all(work_dir(p))?
+    ignore_work(p)?
+    let file = "${work_dir(p)}/lock"
+    let fd = std.sys.Fs.open(file, .ReadWriteCreate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let taken = try { std.sys.Fs.lock(fd, .ExclusiveNonBlocking)?; true } catch { std.sys.IoError { kind, .. } => !(kind is .WouldBlock) }
+    // One that can't be locked at all, as on some file systems, doesn't stop the run.
+    if !taken {
+        std.sys.Stdio.eprintln("mutastic: waiting for another mutastic run on this package to finish ($file)")
+        std.sys.Fs.lock(fd, .Exclusive)?
+    }
+    watched(line)?
+}
+
+/// Runs a command with its progress shown as it goes, by a task that keeps time beside it.
+priv fn watched(line: Line) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
+    let shows = shows_for(line)
+    let every_ms: u64 = if shows.bar { 100 } else { std.num.clamp(shows.quiet_ms / 4, 1, 250) }
+    Progress.show(shows)
+    // Tasks that run one after another, as a test's do, have nothing beside them to keep time for.
+    if std.tasks.Tasks.width() == 1 && std.tasks.Tasks.carrier_limit() == 64 { return dispatch(line)? }
+    let over = std.sync.WaitFlag.new()
+    defer std.sync.WaitFlag.close(move over)
+    scope {
+        let time = fork { while !over.wait_timeout(every_ms * 1_000_000) { Progress.tick() } }
+        defer std.tasks.Task.join_ok(move time)
+        defer over.notify_all()
+        dispatch(line)?
+    }
+}
+
+/// How a command's progress is shown: as asked, or as whoever reads it can.
+priv fn shows_for(line: Line) -> Shows needs { std.sys.Stdio, std.sys.Env } {
+    let given: Option<Format> = try format_of(line.given("--format"))
+    let events = line.command == "run" && given is .Some(.Jsonl)
+    let terminal = std.sys.Stdio.is_tty(2)
+    let dumb = std.sys.Env.var("TERM") == .Some("dumb")
+    let coloured = line.given("--color") == .Some("always") || (line.given("--color") != .Some("never") && (std.sys.Env.var("FORCE_COLOR") is .Some(_) || (terminal && !dumb && std.sys.Env.var("NO_COLOR") is .None)))
+    let said = line.given("--progress") ?? variable("MUTASTIC_PROGRESS") ?? "auto"
+    let bar = said == "bar" || (said == "auto" && terminal && !dumb && !in_ci() && !agent_watches())
+    let style = style_of(line, "")
+    style.color = coloured
+    style.links = false
+    let threshold: Option<u64> = try line.number("--threshold", 80, 0, 100)
+    // A terminal that says it draws a tab's progress, or whose user does.
+    let tab = match std.sys.Env.var("MUTASTIC_TERM_PROGRESS") {
+        .Some("true") => true
+        .Some("false") => false
+        _ => variable("WT_SESSION") is .Some(_) || std.sys.Env.var("ConEmuANSI") == .Some("ON") || has(["ghostty", "WezTerm"], std.sys.Env.var("TERM_PROGRAM") ?? "")
+    }
+    Shows {
+        bar, lines: said != "none" && !line.command.starts_with("gate"), events, style, tab: bar && terminal && tab, threshold: threshold ?? 80
+        files: line.command == "run" && !(given is .Some(.Agent) | .Some(.Jsonl)) && !line.has("--only")
+        quiet_ms: seconds_in(variable("MUTASTIC_HEARTBEAT") ?? "") ?? 30_000
+    }
+}
+
+priv fn dispatch(line: Line) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     match line.command {
         "run" => run_command(line)?
         "verify" => verify_command(line)?
@@ -30,7 +103,7 @@ pub fn command(args: Vec<str>) -> u8
 /// Runs a line of words, and says why when it can't: on stderr for a person, and on stdout, as an
 /// event, for a coding agent or a tool.
 pub fn attempt(args: Vec<str>) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed } {
     try { command(args)? } catch {
         Failed { code, why, .. } => {
             let status: u8 = if code == "red-baseline" { 3 } else { 2 }
@@ -56,26 +129,19 @@ pub fn attempt(args: Vec<str>) -> u8
 @derive(Copy, Eq)
 pub enum Format { Person { detail: Detail }, Agent, Jsonl }
 
-/// The format `given`, then the environment's, then an agent's when one runs mutastic.
-pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env } fails { Failed } {
-    let said = given ?? std.sys.Env.var("MUTASTIC_FORMAT") ?? ""
-    match said {
-        "full" => return .Person { detail: .Full }
-        "brief" => return .Person { detail: .Brief }
-        "concise" => return .Person { detail: .Concise }
-        "grouped" => return .Person { detail: .Grouped }
-        "agent" => return .Agent
-        "jsonl" => return .Jsonl
-        "" => ()
-        _ => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: if given is .None { "MUTASTIC_FORMAT: $said isn't one of ${either(FORMATS)}" } else { not_one_of("--format", said, FORMATS.to_vec()) } }
+/// The format `given`, then the environment's, then an agent's when one runs mutastic, then whole
+/// cards on a terminal and a line each off one.
+pub fn format_of(given: Option<str>) -> Format needs { std.sys.Env, std.sys.Stdio } fails { Failed } {
+    match given ?? variable("MUTASTIC_FORMAT") ?? "" {
+        "full" => .Person { detail: .Full }
+        "brief" => .Person { detail: .Brief }
+        "concise" => .Person { detail: .Concise }
+        "grouped" => .Person { detail: .Grouped }
+        "agent" => .Agent
+        "jsonl" => .Jsonl
+        "" => if agent_runs() { .Agent } else { .Person { detail: if std.sys.Stdio.is_tty(1) { .Full } else { .Concise } } }
+        said => fail Failed { code: if given is .Some(_) { "option-value" } else { "environment" }, why: not_one_of("--format", said, FORMATS.to_vec()) }
     }
-    if std.sys.Env.var("MUTASTIC_AGENT") is .Some(a) && a != "" { return if a == "0" { .Person { detail: .Full } } else { .Agent } }
-    if std.sys.Env.var("CLAUDECODE") is .Some(c) && c != "" { return .Agent }
-    .Person { detail: .Full }
-}
-
-priv fn progress(line: Line) -> bool needs { std.sys.Env } {
-    (line.given("--progress") ?? std.sys.Env.var("MUTASTIC_PROGRESS") ?? "auto") != "none"
 }
 
 /// The operators `--operators` chooses, or else `mutastic.yaml`, or else the defaults.
@@ -112,7 +178,6 @@ pub fn asked(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proces
         ceiling: config.timeout_ceiling,
         threshold: line.number("--threshold", 80, 0, 100)?,
         workers: line.number("--workers", if line.has("--workers") { 1 } else { usual_workers() }, 1, 64)?,
-        progress: progress(line),
         tests_always: line.has("--force-coverage"), confirm: line.has("--confirm-catches"), matrix: line.has("--kill-matrix"),
     }
     out.past.watched = watched_in(work_dir(p))
@@ -170,7 +235,7 @@ priv fn some_at(line: Line, run: Run, operators: [str]) needs { std.sys.Fs } fai
 priv fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
 
 /// A test for each missed mutant that one can be found for.
-pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+pub fn suggestions(line: Line, run: Run) -> Vec<Suggestion> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks, Progress } {
     if line.has("--no-suggestions") { return [] }
     suggest(run.project, run.workers, run.found, run.results.filter { r => r.status is .Survived })
 }
@@ -245,10 +310,10 @@ priv fn keep_share(line: Line, run: Run, found: Vec<Suggestion>) needs { std.sys
 }
 
 priv fn run_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let format = format_of(line.given("--format"))?
     let p = project(line.dir)?
-    let style = style_of(line, p.dir())?
+    let style = style_of(line, p.dir())
     // Refused before the run, not after it.
     let _ = report_kinds(line)?
     let baseline: Option<Baseline> = .None
@@ -335,7 +400,7 @@ priv fn by_id(line: Line, p: Project) -> Asked needs { std.sys.Fs, std.sys.Proce
 }
 
 priv fn verify_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let went = run(by_id(line, project(line.dir)?)?)?
     let (watch, watched) = watch_after(went, watched_in(work_dir(went.project)), true)
     went.trust.watched = watched
@@ -344,10 +409,10 @@ priv fn verify_command(line: Line) -> u8
 }
 
 priv fn explain_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let format = format_of(line.given("--format"))?
     let p = project(line.dir)?
-    let style = style_of(line, p.dir())?
+    let style = style_of(line, p.dir())
     let went = run(by_id(line, p)?)?
     let with = shown(line, suggestions(line, went))
     with.style = style
@@ -365,11 +430,11 @@ priv fn explain_command(line: Line) -> u8
 }
 
 priv fn next_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let format = format_of(line.given("--format"))?
     let top = line.number("--top", 1, 1, 25)?
     let p = project(line.dir)?
-    let style = style_of(line, p.dir())?
+    let style = style_of(line, p.dir())
     let went = run(asked(line, p)?)?
     let proposed = read_entries(p.dir(), PROPOSALS)?.map { e => e.id.clone() }
     let baseline = read_baseline(p.dir())? ?? Baseline {}
@@ -386,7 +451,7 @@ priv fn next_command(line: Line) -> u8
 }
 
 priv fn baseline_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let p = project(line.dir)?
     let there = read_baseline(p.dir())?
     let file = std.path.join(p.dir(), BASELINE)
@@ -482,7 +547,7 @@ pub fn argued(reason: str, kind: str) fails { Failed } {
 priv fn lists(entries: Vec<Entry>, id: str) -> bool { entries.any { e => e.id == id } }
 
 priv fn mutants_command(line: Line) -> u8
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, Failed } {
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, std.tasks.Tasks, Progress } fails { std.sys.IoError, std.Malformed, Failed } {
     let p = project(line.dir)?
     let config = read_config(p)?
     let (found, _) = read_package(p, operators_for(line, config)?)?

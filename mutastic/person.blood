@@ -25,18 +25,14 @@ const CHECK_TODAY: str = "check today's value is the one you intend: the test pi
 const UNREACHED_SHOWN: u64 = 50
 
 /// The style that's asked for, on a terminal or off one.
-pub fn style_of(line: Line, top: str) -> Style needs { std.sys.Env, std.sys.Stdio } fails { Failed } {
+pub fn style_of(line: Line, top: str) -> Style needs { std.sys.Env, std.sys.Stdio } {
     let terminal = std.sys.Stdio.is_tty(1)
     let dumb = (std.sys.Env.var("TERM") ?? "") == "dumb"
     let quiet = std.sys.Env.var("NO_COLOR") is .Some(_)
     let asked_for = std.sys.Env.var("FORCE_COLOR") is .Some(_)
     let classic = line.given("--vocabulary")
-    if classic is .None && std.sys.Env.var("MUTASTIC_VOCABULARY") is .Some(v) && v != "" {
-        if v != "plain" && v != "classic" { fail Failed { code: "environment", why: "MUTASTIC_VOCABULARY: $v isn't one of plain or classic" } }
-        classic = .Some(v.clone())
-    }
+    if classic is .None { classic = variable("MUTASTIC_VOCABULARY") }
     let pills = std.sys.Env.var("MUTASTIC_PILLS") ?? ""
-    if !has(["", "square", "rounded", "off"], pills) { fail Failed { code: "environment", why: "MUTASTIC_PILLS: $pills isn't one of square, rounded or off" } }
     Style {
         color: match line.given("--color") { .Some("always") => true, .Some("never") => false, _ => asked_for || (terminal && !quiet && !dumb) },
         links: match line.given("--hyperlinks") { .Some("always") => true, .Some("never") => false, _ => terminal && !dumb },
@@ -45,12 +41,12 @@ pub fn style_of(line: Line, top: str) -> Style needs { std.sys.Env, std.sys.Stdi
     }
 }
 
-priv fn Style.paint(s: Style, code: str, text: str) -> str { if s.color && text != "" { "\x1b[${code}m$text\x1b[0m" } else { text.clone() } }
-priv fn Style.red(s: Style, text: str) -> str { s.paint(RED, text) }
-priv fn Style.green(s: Style, text: str) -> str { s.paint(GREEN, text) }
-priv fn Style.amber(s: Style, text: str) -> str { s.paint(AMBER, text) }
-priv fn Style.dim(s: Style, text: str) -> str { s.paint(DIM, text) }
-priv fn Style.bold(s: Style, text: str) -> str { s.paint(BOLD, text) }
+pub fn Style.paint(s: Style, code: str, text: str) -> str { if s.color && text != "" { "\x1b[${code}m$text\x1b[0m" } else { text.clone() } }
+pub fn Style.red(s: Style, text: str) -> str { s.paint(RED, text) }
+pub fn Style.green(s: Style, text: str) -> str { s.paint(GREEN, text) }
+pub fn Style.amber(s: Style, text: str) -> str { s.paint(AMBER, text) }
+pub fn Style.dim(s: Style, text: str) -> str { s.paint(DIM, text) }
+pub fn Style.bold(s: Style, text: str) -> str { s.paint(BOLD, text) }
 
 /// `MISSED` on a block of colour, or `[MISSED]` without.
 pub fn Style.label(s: Style, text: str, good: bool) -> str {
@@ -78,11 +74,11 @@ pub fn Style.code(s: Style, text: str) -> str {
     out
 }
 
-priv fn Style.missed(s: Style) -> str { if s.classic { "survived" } else { "missed" } }
-priv fn Style.caught(s: Style) -> str { if s.classic { "killed" } else { "caught" } }
-priv fn Style.uncovered(s: Style) -> str { if s.classic { "no coverage" } else { "not covered" } }
+pub fn Style.missed(s: Style) -> str { if s.classic { "survived" } else { "missed" } }
+pub fn Style.caught(s: Style) -> str { if s.classic { "killed" } else { "caught" } }
+pub fn Style.uncovered(s: Style) -> str { if s.classic { "no coverage" } else { "not covered" } }
 
-priv fn s_of(n: u64) -> str { if n == 1 { "" } else { "s" } }
+pub fn s_of(n: u64) -> str { if n == 1 { "" } else { "s" } }
 priv fn ids_of(run: Run, f: Finding) -> Vec<str> {
     let out: Vec<str> = [run.found.mutants[run.results[f.first].mutant].id.clone()]
     for h in f.also { out.push(run.found.mutants[run.results[h].mutant].id.clone()) }
