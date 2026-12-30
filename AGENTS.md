@@ -28,7 +28,8 @@ just test      # the edition's tests, then each command on samples/pricing
 - `mutastic/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
 - `mutastic/gate.blood`: a coding agent's task, held to the lines it changed.
 - `mutastic/init.blood`: the notes `init --agents` gives, the same words as every edition's.
-- `mutastic/config.blood`: `mutastic.yaml`. `ci.blood`: SARIF, and what GitHub Actions is told.
+- `mutastic/config.blood`: `mutastic.yaml`. `callrules.blood`: the rules files it lists. `build.blood`: what
+  `blood` is given, after `--` or from the file. `ci.blood`: SARIF, and what GitHub Actions is told.
 - `mutastic/decisions.blood`: `.mutastic/`, the ignores, proposals and baseline.
 - `vendor/syntax`: Blood's parser, copied, with its `priv` fields made `pub`. Don't edit it
   otherwise: copy a newer one.

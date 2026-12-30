@@ -91,6 +91,10 @@ pub fn advise(m: Mutant, f: Function, seen: Vec<(str, Vec<Num>)>) -> Advice {
     let method = "`${f.name}()`"
     let (left, right) = if m.site.operands.len() == 2 { (m.site.operands[0].clone(), m.site.operands[1].clone()) } else { ("", "") }
     let notes = inputs_seen(seen)
+    // A rules file's operator says its own.
+    if m.site.words is .Some(own) {
+        return Advice { change: own.changed.replace("{method}", method), headline: own.headline.replace("{method}", method), notes, help: own.help.replace("{method}", method) }
+    }
     match m.site.change {
         .Boundary { before, after } => if before.starts_with("..") { Advice {
             change: "`$before` becomes `$after`", notes,

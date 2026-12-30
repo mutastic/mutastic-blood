@@ -111,6 +111,39 @@ and an error the function fails with elsewhere. It isn't an operator of its own,
 A change that gives the code another type is rejected by the compiler. mutastic checks for that
 before it runs a test, skips the mutant as unviable and leaves it out of the score.
 
+## Your own operators
+
+A rules file adds operators on calls, as data, in the format every edition reads. List it under
+`plugins:` in `mutastic.yaml`, by its path from that file:
+
+```yaml
+# rules/strings.yaml
+- id: acme/remove-trim
+  explanation: A trim is removed. A miss means no test's text has spaces around it.
+  owners: str
+  methods: trim, trim_start, trim_end
+  rewrite: remove
+  changed: `.{name}()` removed
+  headline: no test passes {method} text with spaces for `.{name}()` to remove
+  help: add a test whose input has spaces around it, and assert they're gone
+```
+
+| `rewrite:` | What it does |
+|---|---|
+| `remove` | `name.trim()` becomes `name` |
+| `rename a->b, c->d` | the call has the other name; it needs no `methods:` |
+| `keep argument` | `port.unwrap_or(8080)` becomes `8080` |
+| `unchecked arithmetic` | `a.checked_add(b)?` and `a.saturating_add(b)` become `a.wrapping_add(b)` |
+| `call name(TYPES) with A, B` | the call becomes one to `name`, with constants: `call take(u64) with 0` |
+
+`tier:` puts it in a set, `defaults` unless it says `stronger` or `extended`. mutastic reads source
+without types, so a call is matched by its name alone: `owners:` says what a rule is for, and isn't
+checked. A change that doesn't fit doesn't compile, and is withdrawn. A function called by its path,
+`std.text.trim(name)`, counts as a call on its first value.
+
+`descriptors:` and `since:` are the JVM's, and `omit last argument` needs overloads, which Blood
+doesn't have: each is an error.
+
 ## What stops a mutant
 
 Blood has no call that opens an option or stops on an error by itself, so the mutants of

@@ -198,12 +198,12 @@ priv fn baselined_in(p: Project) -> Vec<str> needs { std.sys.Fs } fails { std.sy
 
 /// The operators a task that opens now would run, as they're written.
 priv fn gate_operators(line: Line, config: Config) -> str fails { Failed } {
-    if line.given("--operators") is .Some(given) { let _ = operators_of(given)?; return given }
+    if line.given("--operators") is .Some(given) { let _ = operators_of(given, config.call_rules)?; return given }
     if config.gate_operators.len() == 0 {
         let _ = operators_for(line, config)?
         return if config.operators.len() == 0 { "defaults" } else { std.text.join(config.operators, ",") }
     }
-    for i in 0..config.gate_operators.len() { let _ = named_in(config.gate_operators[i], config.gate_operators_from[i])? }
+    for i in 0..config.gate_operators.len() { let _ = named_in(config.gate_operators[i], config.gate_operators_from[i], config)? }
     std.text.join(config.gate_operators, ",")
 }
 
@@ -254,9 +254,9 @@ priv fn gate_open(line: Line, p: Project, session: str) -> u8
         excluded: config.exclude_tests.map { t => t.name.clone() }, tests: written_tests(p)?, operators: operators.clone(),
     })?
     let dir = if line.dir == "." { "" } else { " ${shell(line.dir)}" }
-    let chosen = if same(operators_of(operators)?, operators_for(Line { command: "run" }, config)?) { "" } else { " --operators=${shell(operators)}" }
-    let last = if line.has("--hook") { "the gate checks them when you finish, so you needn't run `mutastic gate check` yourself" } else { "`mutastic gate check$dir` says when it's done" }
-    std.sys.Stdio.write_out("mutastic gate: this task is gated from ${base[..std.num.min(7, base.len())]} (operators: $operators): before you finish, check the lines it changes with `mutastic run$dir --since=$base$chosen --format=agent`; $last. $NO_REWRITE\n")?
+    let chosen = if same(operators_of(operators, config.call_rules)?, operators_for(Line { command: "run" }, config)?) { "" } else { " --operators=${shell(operators)}" }
+    let last = if line.has("--hook") { "the gate checks them when you finish, so you needn't run `mutastic gate check` yourself" } else { "`mutastic gate check$dir${line.ending()}` says when it's done" }
+    std.sys.Stdio.write_out("mutastic gate: this task is gated from ${base[..std.num.min(7, base.len())]} (operators: $operators): before you finish, check the lines it changes with `mutastic run$dir --since=$base$chosen --format=agent${line.ending()}`; $last. $NO_REWRITE\n")?
     0
 }
 
@@ -269,7 +269,8 @@ priv fn gate_check(line: Line, p: Project, hooked: bool, tries: u64) -> u8
         std.sys.Stdio.eprintln("mutastic gate: none open here: `mutastic gate open` starts one")
         return 2
     }
-    if line.given("--operators") is .Some(given) && !same(operators_of(given)?, operators_of(task.operators)?) {
+    let ours = read_config(p)?.call_rules
+    if line.given("--operators") is .Some(given) && !same(operators_of(given, ours)?, operators_of(task.operators, ours)?) {
         fail Failed { code: "option-value", why: "the gate opened with operators: ${task.operators}, and a check runs what the open chose: `mutastic gate close`, then `mutastic gate open --operators=${shell(given)}`, to choose again" }
     }
     let answer = check_task(line, p, task, hooked)?
@@ -374,7 +375,7 @@ priv fn judged_task(line: Line, p: Project, task: Task, move went: Run, older: V
     }
     if left.len() == 0 {
         // One that couldn't be judged isn't called caught.
-        if unjudged.len() > 0 { return held("mutastic couldn't judge ${std.text.join(unjudged, ", ")} on the lines the task changed, so it isn't done. To see why:\n  mutastic explain ${unjudged[0]} ${shell(line.dir)}") }
+        if unjudged.len() > 0 { return held("mutastic couldn't judge ${std.text.join(unjudged, ", ")} on the lines the task changed, so it isn't done. To see why:\n  mutastic explain ${unjudged[0]} ${line.at()}") }
         let caught = went.count(.Killed) + went.count(.Timeout)
         let scored = went.results.len() - went.count(.Ignored)
         if scored == 0 { return passed("mutastic gate: passed: the tests pass, and the lines the task changed hold no mutant to run (operators: ${task.operators})") }

@@ -7,7 +7,7 @@ namespace mutastic.tables
 priv fn typed_as(line: str) -> str {
     try {
         let l = mutastic.read_line(line.split("|"))?
-        "${l.command} ids [${std.text.join(l.ids, " ")}] dir [${l.dir}] ${std.text.join(l.options.map { o => "${o.0}=${o.1}" }, " ")}"
+        "${l.command} ids [${std.text.join(l.ids, " ")}] dir [${l.dir}] ${std.text.join(l.options.map { o => "${o.0}=${o.1}" }, " ")}${l.ending()}"
     } catch { mutastic.Failed { code, why } => "$code: $why" }
 }
 
@@ -22,6 +22,7 @@ priv fn typed_said() -> str {
         "verify", "verify|shop/", "verify|.", "verify|shop", "verify|m70d30f81|m00000000|shop", "explain|m70d30f81|m00000000", "explain|m70d30f81|m00000000|shop", "explain|--workers=2"
         "gate", "gate|--hook", "gate|opne|shop", "gate|zebra", "gate|open", "gate|check|--tries=3|shop", "gate|close|shop", "gate|close|--tries=3"
         "init|--agents|--write", "init|--agents|--write=NOTES.md|shop", "mutants|--estimate", "baseline|--prune", "run|--edition=blood"
+        "run|shop|--|--release|--trials=9", "run|--", "run|--threshold|--|3", "rnu|shop|--|--seed|3", "verify|m70d30f81|--|shop"
     ] { out.push("${l.replace("|", " ")}\n    ${typed_as(l).replace("\n", "\n    ")}\n") }
     for w in ["", "shop", "a-b.c/d=e,f:g@h", "my shop", "it's", "$$HOME", "a;b", "a_9"] { out.push("shell $w: ${mutastic.shell(w)}\n") }
     for n in ["0", "1", "64", "65", "x", "-1", ""] {
@@ -40,6 +41,62 @@ priv fn typed_said() -> str {
     out
 }
 
+/// A rules file, as it's read.
+priv fn ruled(text: str) -> str {
+    try {
+        let out: Vec<str> = []
+        for r in mutastic.call_rules_in(text, "rules/a.yaml")? {
+            let own = r.words(r.methods[0])
+            out.push("${r.id} ${r.tier} on ${std.text.join(r.methods, " ")} to [${std.text.join(r.methods.map { m => r.to(m) }, " ")}]: ${own.changed} | ${own.headline} | ${own.help} | ${own.explanation}")
+        }
+        std.text.join(out, "\n")
+    } catch { mutastic.Failed { why, .. } => why }
+}
+
+priv fn rules_files_said() -> str {
+    let out = ""
+    let rest = "\n  explanation: e\n  methods: m\n  headline: h\n  help: x\n"
+    for t in [
+        "# trims\n- id: acme/remove-trim\n  explanation: A trim is removed.\n  owners: str\n  methods: trim, trim_start\n  rewrite: remove # all of it\n  changed: `.{name}()` removed\n  headline: no test passes {method} text with spaces for `.{name}()`\n  help: add one\n- id: acme/swap\n  explanation: e\n  rewrite: rename a->b, c -> d\n  tier: stronger\n  headline: h {to}\n  help: \"x\"\n"
+        "", "  id: a/b\n", "- id\n", "- id: a/b\n  descriptors: (I)V\n", "- id: a/b\n  since: 21\n", "- id: a/b\n  colour: red\n", "- id: a/b\n  metods: m\n", "- rewrite: remove\n", "- id: A\n  rewrite: remove\n", "- id: a\n  rewrite: remove\n"
+        "- id: a/b\n  rewrite: remove\n", "- id: a/b\n  rewrite: remove\n  methods: m\n", "- id: a/b\n  rewrite: remove\n  methods: m\n  explanation: e\n", "- id: a/b\n  tier: strong\n  rewrite: remove$rest"
+    ] { out.push("$t=> ${ruled(t).replace("\n", "\n   ")}\n\n") }
+    for w in ["remove", "keep argument", "unchecked arithmetic", "omit last argument", "plain division", "rename a>b", "rename a->b->c", "rename a->", "call take with 0", "call take(u64)", "call take(u64) with 0, -1, 2u64", "call take(u64) with std.u64.MAX, .None", "call take(Map) with Map.new()", "call take(u64) with limit + 1", "call take(u64) 0", "call take)( with 0"] {
+        out.push("rewrite $w: ${ruled("- id: a/b\n  rewrite: $w$rest")}\n")
+    }
+    out
+}
+
+/// What a rules file's operators make of a line of code.
+priv fn rules_applied_said() -> str {
+    let file = "- id: acme/gone\n  methods: trim, tidy, len\n  rewrite: remove$MORE- id: acme/other\n  rewrite: rename trim->trim_end, checked_add->checked_sub$MORE- id: acme/kept\n  methods: unwrap_or, max, pad\n  rewrite: keep argument$MORE- id: acme/wraps\n  methods: checked_add, checked_mul, saturating_sub, checked_neg\n  rewrite: unchecked arithmetic$MORE- id: acme/fixed\n  methods: pad, take\n  rewrite: call fill(u64) with 0$MORE"
+    let rules = try { mutastic.call_rules_in(file, "a.yaml")? } catch { mutastic.Failed { why, .. } => { return why } }
+    let names = try { mutastic.operators_of("acme", rules)? } catch { mutastic.Failed { why, .. } => { return why } }
+    let out = "all: ${std.text.join(names, " ")}\n"
+    for code in [
+        "s.trim()", "std.text.trim(s)", "s.trim().trim()", "tidy(s)", "tidy()", "s.len()", "a.checked_add(b)?", "a.checked_add(b) ?? 0", "a.checked_add(b)", "std.num.checked_mul(a, b)?", "a.saturating_sub(b)", "a.checked_neg()?"
+        "o.unwrap_or(9)", "next().unwrap_or(9)", "std.num.max(a, b)", "s.pad(9)", "s.pad(9, 1)", "shop.pad(s, 9)", "s.take()"
+    ] {
+        out.push("$code\n")
+        let found = mutastic.find([("a.blood", "namespace shop\n\npub fn f(s: str, a: u64, b: u64) -> u64 fails { Bad } { $code }\n")], names, [], rules)
+        for m in found.mutants { out.push("    ${m.site.operator}: ${found.file_of(0).text[m.site.range.lo..m.site.range.hi]} -> ${m.site.replacement}${match m.skipped { .Some(why) => " ($why)", .None => "" }}\n") }
+    }
+    out
+}
+const MORE: str = "\n  explanation: e\n  headline: h\n  help: x\n"
+
+/// What `blood` can't be given, and a variable's words.
+priv fn build_said() -> str {
+    let out = ""
+    for t in ["", "  ", "--release", "--trials 4  --release", "--trials=4", "--trials", "--engine vm x", "'--a b' \"c'd\"e", "'' x", "a\\ b", "é 'à b'", "'a", "\"a'", "--db x", "x", "-", "--release -k a", "--format=json", "--update", "--fuzz=30s", "--timeout 9", "--frozen", "--list"] {
+        out.push("[$t] ${try { let words = mutastic.words_in(t)?; "${std.text.join(words.map { w => "<$w>" }, " ")}${match mutastic.refused_arg(words) { .Some(r) => " refused at ${r.0}: ${r.1}", .None => "" }}" } catch { mutastic.Failed { code, why } => "$code: $why" }}\n")
+    }
+    let typed = mutastic.Line { command: "run", dir: "my shop", build: .Some(["--release", "--a=b c"]) }
+    out.push("${typed.at()}\n${(mutastic.Line { command: "run", build: .Some([]) }).at()}\n${(mutastic.Line { command: "run" }).at()}\n")
+    out.push("${mutastic.with_ending("no. To see:\n  mutastic mutants .\n  mutastic run . -- --release\n  mutastic run --help\n  mutastic zebra\n  blood test", " -- --release")}\n")
+    out
+}
+
 priv fn help_said() -> str {
     let out = mutastic.help("1.0")
     for c in mutastic.commands() { out.push("\n== ${c.name}\n${mutastic.help_of(c.name) ?? "none"}") }
@@ -54,6 +111,8 @@ priv fn set_by(text: str) -> str {
         for r in c.rules { out.push("${r.written()} [${r.reason}] arid [${std.text.join(r.arid, " ")}]") }
         if c.operators.len() > 0 { out.push("operators ${std.text.join(c.operators, " ")} from ${std.text.join(c.operators_from, " ")}") }
         if c.gate_operators.len() > 0 { out.push("gate ${std.text.join(c.gate_operators, " ")} from ${std.text.join(c.gate_operators_from, " ")}") }
+        for i in 0..c.plugins.len() { out.push("plugin ${c.plugins[i]} from ${c.plugins_from[i]}") }
+        if c.build_args.len() > 0 { out.push("build ${std.text.join(c.build_args.map { w => "${w.0} from ${w.1}" }, "; ")}") }
         for t in c.exclude_tests { out.push("without ${t.name} [${t.reason}]") }
         if c.timeout_ceiling is .Some(s) { out.push("ceiling $s") }
         if c.extends is .Some(e) { out.push("extends ${e.0} from line ${e.1}") }
@@ -70,7 +129,8 @@ priv fn settings_said() -> str {
         "rules:\n  - mutate: a\n    arid:\n    reason: b\n", "rules:\n  - mutate: a\n    reason: b\n    arid:\noperators:\n  - all\n", "rules:\n  - mutate: a\n    reason: b\n    arid:\n", "rules:\n  - mutate: a\n    arid: [zebra]\n", "rules:\n  - mutate: a\n    arid: []\n", "rules:\n  - skip: a\n    reason: b\n    arid: x\n"
         "rules:\n  - skip: a\n    reason: b\n    reason: c\n", "rules:\n  - skip: a\n", "rules:\n  - skip: a\n  - skip: b\n    reason: c\n", "rules:\n  - skip: a\noperators:\n  - all\n", "rules:\n  - skip\n", "rules:\n  - skp: a\n", "rules:\n  - zebra: a\n", "rules:\n  reason: a\n", "rules:\n  skip: a\n"
         "rules:\n  - skip: a\n    reason: >-\n      one\n\n      two # not this\n      three\n  - skip: b\n    reason: >\n      four\n", "rules:\n  - skip: a\n    reason: |\n      one\n", "rules:\n  - skip: a\n    reason: |-\n      one\n", "rules:\n  - skip: a\n    reason: >+\n      one\n"
-        "operators:\n  - stronger\n  - -mutastic/math\n", "operators: [a]\n", "operators\n", "operator:\n", "zebra:\n", "zebra: 1\n", "  - a\n", "plugins:\n  - a\n", "filters:\n"
+        "operators:\n  - stronger\n  - -mutastic/math\n", "operators: [a]\n", "operators\n", "operator:\n", "zebra:\n", "zebra: 1\n", "  - a\n", "plugins:\n  - a\n", "filters:\n  - shop.Quiet\n", "plugins:\n  a\n"
+        "build:\n  args:\n    - --release\n    - \"--trials=9\"\n", "build:\n  - all\n", "build:\n  args:\n    -\n", "build:\n  args: --release\n", "build: --release\n"
         "gate:\n  operators:\n    - all\n    - -boundary\n", "gate:\n  - all\n", "gate:\n  operators:\n    -\n", "gate:\n  operators: all\n", "gate:\n  operators:\n    all\n", "gate:\n  operators:\n  operators:\n"
         "exclude-tests:\n  - test: a.b\n    reason: slow\n  - test: c\n    reason: flaky\n", "exclude-tests:\n  - test: a\n", "exclude-tests:\n  - test:\n", "exclude-tests:\n  - a.b\n", "exclude-tests:\n  - test: a\n    reason:\n", "exclude-tests:\n  - test: a\n    reason: b\n    reason: c\n"
         "timeout-ceiling: 90s\n", "timeout-ceiling: 10m\n", "timeout-ceiling: 2h # long\n", "timeout-ceiling: 0m\n", "timeout-ceiling: 1000000s\n", "timeout-ceiling: 1000001s\n", "timeout-ceiling: s\n", "timeout-ceiling: 1.5h\n", "timeout-ceiling: 5\n", "timeout-ceiling: 5d\n", "timeout-ceiling: 1s\ntimeout-ceiling: 2s\n"
@@ -496,6 +556,17 @@ baseline --prune
     baseline ids [] dir [.] --prune=
 run --edition=blood
     run ids [] dir [.] --edition=blood
+run shop -- --release --trials=9
+    run ids [] dir [shop]  -- --release --trials=9
+run --
+    run ids [] dir [.]  --
+run --threshold -- 3
+    option-value: --threshold needs a value: a whole number
+rnu shop -- --seed 3
+    unknown-command: mutastic has no command rnu. There's one called run.
+      mutastic run shop -- --seed 3
+verify m70d30f81 -- shop
+    verify ids [m70d30f81] dir [.]  -- shop
 shell : ''
 shell shop: shop
 shell a-b.c/d=e,f:g@h: a-b.c/d=e,f:g@h
@@ -576,6 +647,186 @@ It takes a set (defaults, stronger, extended or all), a namespace (bigdecimal, l
 --shard=1/0: --shard: 0 isn't a number from 1 to 64
 "
 test "typed" { assert typed_said() == TYPED }
+
+const RULES_FILES: str = "# trims
+- id: acme/remove-trim
+  explanation: A trim is removed.
+  owners: str
+  methods: trim, trim_start
+  rewrite: remove # all of it
+  changed: `.{name}()` removed
+  headline: no test passes {method} text with spaces for `.{name}()`
+  help: add one
+- id: acme/swap
+  explanation: e
+  rewrite: rename a->b, c -> d
+  tier: stronger
+  headline: h {to}
+  help: \"x\"
+=> acme/remove-trim defaults on trim trim_start to [ ]: `.trim()` removed | no test passes {method} text with spaces for `.trim()` | add one | A trim is removed.
+   acme/swap stronger on a c to [b d]: `.a()` changed | h b | x | e
+
+=> 
+
+  id: a/b
+=> rules/a.yaml line 1: each operator starts with `- id: …`
+
+- id
+=> rules/a.yaml line 1: expected `field: value`
+
+- id: a/b
+  descriptors: (I)V
+=> rules/a.yaml line 2: descriptors is the JVM's: the Blood edition matches a call by its name
+
+- id: a/b
+  since: 21
+=> rules/a.yaml line 2: since is the JVM's: the Blood edition matches a call by its name
+
+- id: a/b
+  colour: red
+=> rules/a.yaml line 2: unknown field colour. An operator's fields are id, explanation, tier, owners, methods, rewrite, source, changed, headline or help.
+
+- id: a/b
+  metods: m
+=> rules/a.yaml line 2: unknown field metods. There's one called methods. An operator's fields are id, explanation, tier, owners, methods, rewrite, source, changed, headline or help.
+
+- rewrite: remove
+=> rules/a.yaml line 1: an operator needs `id:`
+
+- id: A
+  rewrite: remove
+=> rules/a.yaml line 1: A: an id is `namespace/name`, lower case
+
+- id: a
+  rewrite: remove
+=> rules/a.yaml line 1: a: an id is `namespace/name`, lower case
+
+- id: a/b
+  rewrite: remove
+=> rules/a.yaml line 1: an operator needs `methods:`
+
+- id: a/b
+  rewrite: remove
+  methods: m
+=> rules/a.yaml line 1: an operator needs `explanation:`
+
+- id: a/b
+  rewrite: remove
+  methods: m
+  explanation: e
+=> rules/a.yaml line 1: an operator needs `headline:`
+
+- id: a/b
+  tier: strong
+  rewrite: remove
+  explanation: e
+  methods: m
+  headline: h
+  help: x
+=> rules/a.yaml line 1: a/b: tier is defaults, stronger or extended, not strong. There's one called stronger.
+
+rewrite remove: a/b defaults on m to []: `.m()` changed | h | x | e
+rewrite keep argument: a/b defaults on m to []: `.m()` changed | h | x | e
+rewrite unchecked arithmetic: a/b defaults on m to []: `.m()` changed | h | x | e
+rewrite omit last argument: rules/a.yaml line 1: a/b: the rewrite `omit last argument` calls a shorter overload, and Blood has none
+rewrite plain division: rules/a.yaml line 1: a/b: a rewrite is `remove`, `unchecked arithmetic`, `keep argument`, `rename a->b, …` or `call name(TYPES) with A, B`, not plain division
+rewrite rename a>b: rules/a.yaml line 1: a/b: a rename is `rename a->b, c->d`
+rewrite rename a->b->c: rules/a.yaml line 1: a/b: a rename is `rename a->b, c->d`
+rewrite rename a->: rules/a.yaml line 1: a/b: a rename is `rename a->b, c->d`
+rewrite call take with 0: rules/a.yaml line 1: a/b: a call is `call name(TYPES) with A, B`
+rewrite call take(u64): a/b defaults on m to [take()]: `.m()` changed | h | x | e
+rewrite call take(u64) with 0, -1, 2u64: a/b defaults on m to [take(0, -1, 2u64)]: `.m()` changed | h | x | e
+rewrite call take(u64) with std.u64.MAX, .None: a/b defaults on m to [take(std.u64.MAX, .None)]: `.m()` changed | h | x | e
+rewrite call take(Map) with Map.new(): a/b defaults on m to [take(Map.new())]: `.m()` changed | h | x | e
+rewrite call take(u64) with limit + 1: rules/a.yaml line 1: a/b: a call's argument is a number, `true`, `false`, `.None`, a constant by its path (`std.u64.MAX`) or a call of no arguments (`std.Map.new()`), not `limit + 1`
+rewrite call take(u64) 0: rules/a.yaml line 1: a/b: a call is `call name(TYPES) with A, B`
+rewrite call take)( with 0: rules/a.yaml line 1: a/b: a call is `call name(TYPES) with A, B`
+"
+test "rules files" { assert rules_files_said() == RULES_FILES }
+
+const RULES_APPLIED: str = "all: acme/gone acme/other acme/kept acme/wraps acme/fixed
+s.trim()
+    acme/gone: .trim() -> .clone()
+    acme/other: trim -> trim_end
+std.text.trim(s)
+    acme/gone: std.text.trim(s) -> s.clone()
+    acme/other: trim -> trim_end
+s.trim().trim()
+    acme/gone: .trim() -> .clone()
+    acme/other: trim -> trim_end
+    acme/gone: .trim() -> .clone()
+    acme/other: trim -> trim_end
+tidy(s)
+    acme/gone: tidy(s) -> s
+tidy()
+s.len()
+    acme/gone: .len() -> 
+a.checked_add(b)?
+    acme/wraps: a.checked_add(b)? -> a.wrapping_add(b)
+    acme/other: checked_add -> checked_sub
+a.checked_add(b) ?? 0
+    acme/wraps: a.checked_add(b) ?? 0 -> a.wrapping_add(b)
+    acme/other: checked_add -> checked_sub
+a.checked_add(b)
+    acme/other: checked_add -> checked_sub
+std.num.checked_mul(a, b)?
+    acme/wraps: std.num.checked_mul(a, b)? -> std.num.wrapping_mul(a, b)
+a.saturating_sub(b)
+    acme/wraps: saturating_sub -> wrapping_sub
+a.checked_neg()?
+o.unwrap_or(9)
+    acme/kept: o.unwrap_or(9) -> 9
+next().unwrap_or(9)
+    acme/kept: next().unwrap_or(9) -> ({ let _ = next(); 9 })
+std.num.max(a, b)
+    acme/kept: std.num.max(a, b) -> b
+s.pad(9)
+    acme/kept: s.pad(9) -> 9
+    acme/fixed: s.pad(9) -> s.fill(0)
+s.pad(9, 1)
+    acme/fixed: s.pad(9, 1) -> s.fill(0)
+shop.pad(s, 9)
+    acme/kept: shop.pad(s, 9) -> 9
+    acme/fixed: shop.pad(s, 9) -> shop.fill(s, 0)
+s.take()
+    acme/fixed: s.take() -> s.fill(0)
+"
+test "rules applied" { assert rules_applied_said() == RULES_APPLIED }
+
+const BUILD: str = "[] 
+[  ] 
+[--release] <--release>
+[--trials 4  --release] <--trials> <4> <--release>
+[--trials=4] <--trials=4>
+[--trials] <--trials>
+[--engine vm x] <--engine> <vm> <x> refused at 2: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+['--a b' \"c'd\"e] <--a b> <c'de> refused at 1: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+['' x] <> <x> refused at 0: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+[a\\ b] <a\\> <b> refused at 0: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+[é 'à b'] <é> <à b> refused at 0: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+['a] environment: MUTASTIC_BUILD_ARGS: a ' isn't closed
+[\"a'] environment: MUTASTIC_BUILD_ARGS: a \" isn't closed
+[--db x] <--db> <x> refused at 0: --db can't be passed to blood: mutastic chooses the package and where it's built, by what it's run on
+[x] <x> refused at 0: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+[-] <-> refused at 0: a word that isn't an option can't be passed to blood: mutastic chooses the tests it runs
+[--release -k a] <--release> <-k> <a> refused at 1: -k can't be passed to blood: mutastic chooses the tests it runs
+[--format=json] <--format=json> refused at 0: --format can't be passed to blood: mutastic reads what blood says, which it changes
+[--update] <--update> refused at 0: --update can't be passed to blood: it writes over the project's own snapshots
+[--fuzz=30s] <--fuzz=30s> refused at 0: --fuzz can't be passed to blood: it goes on for as long as it's told, for every mutant
+[--timeout 9] <--timeout> <9> refused at 0: --timeout can't be passed to blood: mutastic gives each mutant's tests their own limit
+[--frozen] <--frozen> refused at 0: --frozen can't be passed to blood: mutastic builds each mutant in a store of its own
+[--list] <--list> refused at 0: --list can't be passed to blood: blood wouldn't build and run what mutastic tests
+'my shop' -- --release '--a=b c'
+. --
+.
+no. To see:
+  mutastic mutants . -- --release
+  mutastic run . -- --release
+  mutastic run --help
+  mutastic zebra
+  blood test
+"
+test "build" { assert build_said() == BUILD }
 
 const HELP: str = "mutastic 1.0: finds the changes your tests don't notice.
 
@@ -682,6 +933,8 @@ Environment:
   MUTASTIC_FORMAT         The format when --format isn't given
   MUTASTIC_AGENT=1        The agent format, for coding agents; 0 for neither it nor an agent's
                           progress
+  MUTASTIC_BUILD_ARGS     What blood is given when it builds and tests, when nothing is typed after
+                          --
   MUTASTIC_VOCABULARY     plain or classic, when --vocabulary isn't given
   MUTASTIC_PILLS          Labels: square (the default), rounded (for a Nerd Font) or off
   MUTASTIC_ARID=audit     Run the mutants the arid filters skip, and say what happened
@@ -1553,20 +1806,58 @@ operator:
 => mutastic.yaml line 1: operator: isn't a section. There's one called operators:.
 
 zebra:
-=> mutastic.yaml line 1: zebra: isn't a section; the sections are extends:, rules:, operators:, exclude-tests:, gate: and timeout-ceiling:
+=> mutastic.yaml line 1: zebra: isn't a section; the sections are extends:, rules:, plugins:, operators:, exclude-tests:, gate:, build: and timeout-ceiling:
 
 zebra: 1
-=> mutastic.yaml line 1: zebra: isn't a section; the sections are extends:, rules:, operators:, exclude-tests:, gate: and timeout-ceiling:
+=> mutastic.yaml line 1: zebra: isn't a section; the sections are extends:, rules:, plugins:, operators:, exclude-tests:, gate:, build: and timeout-ceiling:
 
   - a
 => mutastic.yaml line 1: a list item needs a section above it
 
 plugins:
   - a
-=> mutastic.yaml line 1: the Blood edition doesn't read plugins:. Take it out to run
+=> plugin a from mutastic.yaml line 2
 
 filters:
-=> mutastic.yaml line 1: the Blood edition doesn't read filters:. Take it out to run
+  - shop.Quiet
+=> mutastic.yaml line 2: the filter shop.Quiet: filters come from compiled plugins, which the Blood edition doesn't have
+
+plugins:
+  a
+=> mutastic.yaml line 2: expected a list item, `- …`
+
+build:
+  args:
+    - --release
+    - \"--trials=9\"
+=> build --release from mutastic.yaml line 3; --trials=9 from mutastic.yaml line 4
+
+build:
+  - all
+=> mutastic.yaml line 2: build: takes args:, a list under it:
+     build:
+       args:
+         - --release
+
+build:
+  args:
+    -
+=> mutastic.yaml line 3: build: takes args:, a list under it:
+     build:
+       args:
+         - --release
+
+build:
+  args: --release
+=> mutastic.yaml line 2: build: takes args:, a list under it:
+     build:
+       args:
+         - --release
+
+build: --release
+=> mutastic.yaml line 1: build: takes a list, an item a line under it:
+     build:
+       - --release
 
 gate:
   operators:

@@ -61,6 +61,8 @@ pub struct Facts {
     fields: Map<str, str> = Map.new()
     /// The functions that only write output, and what `mutastic.yaml`'s `output:` names.
     output: Set<str> = Set.new(), output_calls: Vec<str> = []
+    /// The rules files' operators.
+    rules: Vec<CallRule> = []
 }
 
 /// A file as parsed, with its text.
@@ -644,6 +646,7 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
                 w.push(at, "optional/always-default", span, after, .Replaced { before, after: plain(after) })
                 trapped(c, mut w, at, "optional/no-default", e, operand)
                 unchecked(c, mut w, at, e, operand)
+                unchecked_by_rules(c, mut w, at, span, operand)
             }
             walk(c, mut w, At { used: true, ..at }, operand)
             walk(c, mut w, At { used: true, ..at }, fallback)
@@ -673,6 +676,7 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
         .Propagate { operand } => {
             trapped(c, mut w, at, "mutastic/unwrap-try", e, operand)
             unchecked(c, mut w, at, e, operand)
+            unchecked_by_rules(c, mut w, at, span, operand)
             step_omitted(c, mut w, at, operand, span.hi)
             walk_children(c, mut w, at, e)
         }
@@ -701,7 +705,7 @@ priv fn walk(c: Code, mut w: Walk, at: At, e: blood.SurfaceExprId) {
         .Call { .. } | .DotCall { .. } => {
             let name = name_of(c, e)
             let whole = w.sites.len()
-            if name is .Some(n) { call(c, mut w, at, e, n) }
+            if name is .Some(n) { call(c, mut w, at, e, n); called_by_rules(c, mut w, at, e, n) }
             let first = w.sites.len()
             walk_children(c, mut w, at, e)
             let .Some(n) = name else { return }
@@ -844,11 +848,14 @@ priv fn rebinds(body: str, name: str) -> bool {
 }
 
 /// The set that first has an operator: 0 is the defaults.
-pub fn set_of(operator: str) -> u64 { if has(DEFAULTS, operator) { 0 } else if has(STRONGER, operator) { 1 } else { 2 } }
+pub fn set_of(operator: str, rules: Vec<CallRule> = []) -> u64 {
+    for r in rules { if r.id == operator { return match r.tier { "defaults" => 0, "stronger" => 1, _ => 2 } } }
+    if has(DEFAULTS, operator) { 0 } else if has(STRONGER, operator) { 1 } else { 2 }
+}
 
 /// Skips each mutant that makes the same code as another at its place: only the first of the
 /// strongest set runs.
-priv fn mark_twins(mut found: Found) {
+priv fn mark_twins(mut found: Found, rules: Vec<CallRule>) {
     let runs: Map<str, u64> = Map.new()
     let key_of = Vec.filled<str>(found.mutants.len(), "")
     for i in 0..found.mutants.len() {
@@ -857,7 +864,7 @@ priv fn mark_twins(mut found: Found) {
         let to = if m.site.same == "" { m.site.replacement.clone() } else { "same ${m.site.same}" }
         let key = "${found.functions[m.function].file}:${m.site.range.lo}..${m.site.range.hi}:$to"
         let better = match runs.lookup(key) {
-            .Some(j) => set_of(m.site.operator) < set_of(found.mutants[j].site.operator)
+            .Some(j) => set_of(m.site.operator, rules) < set_of(found.mutants[j].site.operator, rules)
             .None => true
         }
         if better { runs.insert(key.clone(), i) }
@@ -886,7 +893,7 @@ pub fn tests_in(text: str) -> Option<Vec<Written>> {
 }
 
 /// The mutants of `files`, each a path and its text.
-pub fn find(files: Vec<(str, str)>, operators: [str], output_calls: Vec<str> = []) -> Found {
+pub fn find(files: Vec<(str, str)>, operators: [str], output_calls: Vec<str> = [], rules: Vec<CallRule> = []) -> Found {
     let found = Found {}
     let codes: Vec<(str, Code)> = []
     for f in files {
@@ -894,7 +901,7 @@ pub fn find(files: Vec<(str, str)>, operators: [str], output_calls: Vec<str> = [
         let tree = try { blood.parse(text)? } catch { blood.Rejected { .. } => { found.refused.push(path); continue } }
         codes.push((path, Code { text, tree, facts: Facts {} }))
     }
-    let facts = Facts { output_calls: output_calls.clone() }
+    let facts = Facts { output_calls: output_calls.clone(), rules: rules.clone() }
     for c in codes { declared(c.1, mut facts) }
     find_output(codes, mut facts)
     for each in codes {
@@ -920,6 +927,6 @@ pub fn find(files: Vec<(str, str)>, operators: [str], output_calls: Vec<str> = [
         }
         found.files[file].places = places
     }
-    mark_twins(mut found)
+    mark_twins(mut found, rules)
     found
 }

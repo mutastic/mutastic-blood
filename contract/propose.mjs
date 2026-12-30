@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const [checkout] = process.argv.slice(2);
 if (!checkout) throw new Error('name the mutastic checkout: node contract/propose.mjs <directory>');
-const { binding, differences } = JSON.parse(readFileSync(new URL('blood.json', import.meta.url), 'utf8'));
+const { binding, differences, new: added } = JSON.parse(readFileSync(new URL('blood.json', import.meta.url), 'utf8'));
 
 const at = join(checkout, 'docs/public/contract/v1.json');
 const contract = JSON.parse(readFileSync(at, 'utf8'));
@@ -19,6 +19,8 @@ for (const [id, deviation] of Object.entries(differences)) {
   if (!difference) throw new Error(`the contract has no difference ${id}`);
   difference.editions.blood = deviation;
 }
+// Those only this edition has.
+contract.differences.push(...added);
 writeFileSync(at, `${JSON.stringify(contract, null, 2)}\n`);
 
 const LIST = '["java", "rust", "swift"]';

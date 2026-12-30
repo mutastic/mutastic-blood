@@ -2,7 +2,7 @@ namespace mutastic
 
 /// A copy of the package, laid out as in its workspace, and the store `blood` keeps for it. `at` is
 /// the package's directory in the copy.
-pub struct Slot { pub dir: str, pub at: str, pub store: str }
+pub struct Slot { pub dir: str, pub at: str, pub store: str, pub args: Vec<str> = [] }
 /// A path `blood` said, from the package's own directory; `.None` for another package's.
 pub fn Slot.own(slot: Slot, path: str) -> Option<str> {
     if slot.at == "" { return .Some(path.clone()) }
@@ -98,7 +98,11 @@ pub fn Slot.blood_with(slot: Slot, jobs: str, arguments: [str], limit_s: u64, fr
     if fresh { std.sys.arg(mut cmd, "BLOOD_NO_VERDICT_CACHE=1") }
     for a in ["BLOOD_TOOLCHAIN=local", jobs.clone(), "blood", "--db"] { std.sys.arg(mut cmd, a) }
     std.sys.arg(mut cmd, slot.store)
-    for a in arguments { std.sys.arg(mut cmd, a) }
+    for a in arguments {
+        std.sys.arg(mut cmd, a)
+        // `check` takes one of them; what's built and run is `test`'s, and a list builds nothing.
+        if a == "check" || (a == "test" && !has(arguments, "--list")) { for own in slot.args { if a == "test" || own == "--offline" { std.sys.arg(mut cmd, own) } } }
+    }
     std.sys.in_dir(mut cmd, slot.dir)
     std.sys.timeout(mut cmd, limit_s * 1_000_000_000)
     match try std.sys.Process.run_status(cmd) {
@@ -350,6 +354,8 @@ pub struct Asked {
     /// The package's directory as typed, for the commands offered.
     pub typed: str = "."
     pub operators: Vec<str>
+    /// What `blood` is given when it builds and tests.
+    pub build: Vec<str> = []
     pub threshold: u64 = 80
     pub workers: u64
     /// The mutants to run, by id: every one when there's none.
@@ -408,6 +414,8 @@ pub struct Run {
     pub took_ms: u64
     pub toolchain: str
     pub started: std.time.Timestamp
+    /// What `blood` was given, for what's tried after it.
+    pub build: Vec<str> = []
 }
 
 /// Why mutastic couldn't run: the kind of failure, as the editions' contract names it, and its words.
@@ -600,7 +608,7 @@ pub fn read_package(p: Project, operators: [str]) -> (Found, Vec<SourceFile>) ne
     let tests: Vec<SourceFile> = []
     for path in test_paths { tests.push(SourceFile { path: path.clone(), text: std.sys.Fs.read_text(std.path.join(p.dir(), path))? }) }
     let config = read_config(p)?
-    let found = find(files, operators, [r.target.clone() for r in config.rules if r.output])
+    let found = find(files, operators, [r.target.clone() for r in config.rules if r.output], config.call_rules)
     config.apply(mut found)
     skip_ignored(p.dir(), mut found)?
     (found, tests)
@@ -876,7 +884,7 @@ pub fn run(asked: Asked) -> Run
     let count = if asked.measure { 1 } else { std.num.clamp(live.len(), 1, asked.workers) }
     if !asked.measure { Progress.said("${word("building")}${live.len()} mutant${s_of(live.len())} in $count cop${if count == 1 { "y" } else { "ies" }} · $count worker${s_of(count)}") }
     let slots: Vec<Slot> = []
-    for i in 0..count { slots.push(Slot { dir: "$work/copies/$i", at: p.at.clone(), store: "$work/stores/$i" }) }
+    for i in 0..count { slots.push(Slot { dir: "$work/copies/$i", at: p.at.clone(), store: "$work/stores/$i", args: asked.build.clone() }) }
     let first = slots[0].clone()
     p.copy_to(first.dir)?
     first.write(TRAP_FILE, TRAP_CODE)?
@@ -891,8 +899,12 @@ pub fn run(asked: Asked) -> Run
     if errors.len() > 0 { fail Failed { code: "build-failed", why: "${p.name} doesn't compile as it is, before any mutant is in it:\n${errors[0]}\nFix it, and check it compiles:\n  blood check" } }
     // A plain run of the tests: each one's time, and a store with everything built in it.
     let times: Map<str, u64> = Map.new()
-    for line in first.blood(["test", "--slowest", "100000"], 600, true).text.lines() { if test_time(line) is .Some(t) { times.insert(t.0.clone(), t.1) } }
-    slots.push(Slot { dir: "$work/recording", at: p.at.clone(), store: "$work/stores/recording" })
+    let plainly = first.blood(["test", "--slowest", "100000"], 600, true).text
+    if asked.build.len() > 0 && (plainly.contains("unknown flag") || plainly.contains("bad_operand") || plainly.starts_with("usage: blood test")) {
+        fail Failed { code: "build-failed", why: "blood doesn't take what it was given after `--`, in $BUILD_ARGS or in mutastic.yaml. To see what it takes:\n  blood test --help" }
+    }
+    for line in plainly.lines() { if test_time(line) is .Some(t) { times.insert(t.0.clone(), t.1) } }
+    slots.push(Slot { dir: "$work/recording", at: p.at.clone(), store: "$work/stores/recording", args: that_print(asked.build) })
     let copied = std.tasks.par_map_dynamic(slots.slice(1, slots.len()), 1) { s =>
         try {
             p.copy_to(s.dir)?
@@ -924,6 +936,7 @@ pub fn run(asked: Asked) -> Run
         Progress.warn("mutastic: left out nothing: ${unmatched(t, p.name)}")
     }
     done.workers = count
+    done.build = asked.build.clone()
     done.coverage_ms = since(covering_from)
     done.setup_ms = since(from_ns)
     say(asked, phase_finished("coverage", done.coverage_ms))
@@ -932,7 +945,7 @@ pub fn run(asked: Asked) -> Run
 
     // Every mutant any operator makes: the places recorded are the same whichever are run.
     if asked.measure || (asked.only.len() == 0 && asked.lines is .None && asked.share is .None) {
-        let (all, _) = read_package(p, operators_of("all")?)?
+        let (all, _) = read_package(p, operators_of("all", read_config(p)?.call_rules)?)?
         let costs: Map<str, u64> = Map.new()
         for i in 0..all.mutants.len() {
             let ms: u64 = 0
@@ -1005,7 +1018,7 @@ pub fn run(asked: Asked) -> Run
     done.audited.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     results.sort_by { (a: Result_, b: Result_) -> Ordering => a.mutant.cmp(b.mutant) }
     done.trust.flaky = recorded.flaky.clone()
-    let clean = Slot { dir: "$work/copies/clean", at: p.at.clone(), store: "$work/stores/clean" }
+    let clean = Slot { dir: "$work/copies/clean", at: p.at.clone(), store: "$work/stores/clean", args: asked.build.clone() }
     trusted(Runs { workers: workers.clone(), found: found.clone(), times, how, clean, project: p.clone() }, asked.past, mut results, mut done.trust)
     Progress.begin(.Idle)
     done.results = move results

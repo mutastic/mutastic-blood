@@ -124,8 +124,10 @@ pub fn tool_of() -> str needs { std.sys.Fs } {
 }
 
 /// What a run will be compared by, before it has results.
-pub fn record_before(p: Project, operators: Vec<str>, left_out: Vec<LeftOut>) -> Record needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    Record { project: p.dir(), operators: ids_joined(operators), code: code_ran(code_of(p)?, left_out), tool: tool_of(), score: .None, results: Map.new() }
+pub fn record_before(p: Project, operators: Vec<str>, left_out: Vec<LeftOut>, build: Vec<str> = []) -> Record needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let ran = code_ran(code_of(p)?, left_out)
+    if build.len() > 0 { ran = fingerprint_of([ran, args_key(build, work_dir(p))?]) }
+    Record { project: p.dir(), operators: ids_joined(operators), code: ran, tool: tool_of(), score: .None, results: Map.new() }
 }
 
 priv fn read_record(file: str) -> Option<Record> needs { std.sys.Fs } {

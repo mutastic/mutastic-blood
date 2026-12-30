@@ -32,6 +32,7 @@ pub fn variables() -> Vec<(str, str)> {
     [
         ("MUTASTIC_FORMAT", "The format when --format isn't given")
         ("MUTASTIC_AGENT=1", "The agent format, for coding agents; 0 for neither it nor an agent's progress")
+        ("MUTASTIC_BUILD_ARGS", "What blood is given when it builds and tests, when nothing is typed after --")
         ("MUTASTIC_VOCABULARY", "plain or classic, when --vocabulary isn't given")
         ("MUTASTIC_PILLS", "Labels: square (the default), rounded (for a Nerd Font) or off")
         ("MUTASTIC_ARID=audit", "Run the mutants the arid filters skip, and say what happened")
