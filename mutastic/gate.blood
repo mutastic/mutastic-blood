@@ -5,7 +5,7 @@ namespace mutastic
 // `gate open` keeps where the task starts: the commit, the ignores, the baseline and the tests.
 // `gate check` asks whether it's done: the tests pass, each mutant on the lines changed since is
 // caught or proposed for a person to ignore, the task ignored none itself, and it took no test
-// away. If not, it says what's left. With `--hook=claude` it answers as a Claude Code hook does,
+// away, whatever it added. If not, it says what's left. With `--hook=claude` it answers as a Claude Code hook does,
 // and after `--tries` lets the agent stop, with what's left the person's.
 //
 // The tests are read with Blood's own parser, so counting them builds nothing.
@@ -149,7 +149,50 @@ pub fn overstepped(t: Task, ignored: [str], baselined: [str], excluded: [str], n
     if runs < ran || skips > skipped {
         return .Some(held("fewer tests run than when the task started ($ran, $skipped skipped; now $runs, $skips skipped). Put them back: the gate doesn't pass a change by taking tests away"))
     }
+    let taken = taken_away(t.tests, now)
+    if taken.len() > 0 {
+        let one = taken.len() == 1
+        let them = if one { "it" } else { "them" }
+        return .Some(held("${if one { "the test named below was" } else { "the ${taken.len()} tests named below were" }} there when the task started, and ${if one { "was" } else { "were" }} since taken away or turned off. Put $them back: the gate doesn't pass a change by taking tests away, whatever tests it adds. A test you renamed and rewrote counts as taken away: give it back its old name. If the task asked for $them to go, say so and stop\n\n${mutation.fenced("${std.text.join(taken, "\n")}\n", fence)}"))
+    }
     .None
+}
+
+/// The tests of `before` that ran and no longer do, whatever the task added. One no longer there by
+/// its whole name was moved or renamed when a test that wasn't there before has its own name, or
+/// else its body; each new test stands for one old one. A test changed in both at once can't be told
+/// from one taken away and another written, so it's named.
+pub fn taken_away(before: Vec<mutation.Written>, now: Vec<mutation.Written>) -> Vec<str> {
+    let runs = now.filter { n => !n.skipped }
+    let new = runs.filter { n => !(before.any { b => b.name == n.name }) }
+    let left = before.filter { b => !b.skipped && !(runs.any { n => n.name == b.name }) }
+    // Every name first, so a rename isn't given a test that only moved.
+    for by_name in [true, false] {
+        let lost: Vec<mutation.Written> = []
+        for b in left {
+            let unused: Vec<mutation.Written> = []
+            let is_there = false
+            for n in new {
+                let same = if by_name { own_name(n.name) == own_name(b.name) } else { n.body == b.body }
+                if same && !is_there { is_there = true } else { unused.push(n.clone()) }
+            }
+            new = unused
+            if !is_there { lost.push(b.clone()) }
+        }
+        left = lost
+    }
+    left.map { t => t.name.clone() }
+}
+
+/// A test's name without its namespace, `pays 1.5 each` for `shop.tests.pays 1.5 each`.
+priv fn own_name(name: str) -> str {
+    let rest = name.clone()
+    loop {
+        let dot = rest.find(".") ?? 0
+        if dot == 0 || !(std.bytes.of_str(rest[..dot]).all { b => b == 95 || (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }) { break }
+        rest = rest[dot + 1..].clone()
+    }
+    rest
 }
 
 /// How many tests run, and how many are marked `@skip`.
