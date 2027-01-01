@@ -36,6 +36,27 @@ test "taking a test away, or skipping it, holds the task" {
     assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.three", "3"), skipped]).contains("(2, 0 skipped; now 2, 1 skipped)")
 }
 
+test "a test taken away is named, whatever was added" {
+    let t = started()
+    let added: Vec<mutation.Written> = [written("shop.tests.three", "3"), written("shop.tests.four", "4")]
+    assert over(t, [], [], [], [written("shop.tests.one", "1"), written("shop.tests.three", "3"), written("shop.tests.four", "4")]).contains("the test named below was there when the task started, and was since taken away or turned off. Put it back")
+    assert mutastic.taken_away(t.tests, added) == ["shop.tests.one", "shop.tests.two"]
+    // Moved and rewritten, or renamed, it's still there; renamed and rewritten at once, it isn't.
+    assert mutastic.taken_away(t.tests, [written("till.tests.one", "9"), written("shop.tests.deux", "2")].to_vec()) == []
+    assert mutastic.taken_away(t.tests, [written("shop.tests.one", "1"), written("shop.tests.deux", "9")].to_vec()) == ["shop.tests.two"]
+    // Turned off, with one that was off before turned on.
+    let off = mutation.Written { name: "shop.tests.two", body: "2", skipped: true }
+    assert mutastic.taken_away(t.tests, [written("shop.tests.one", "1"), off, written("shop.tests.three", "3")].to_vec()) == ["shop.tests.two"]
+}
+
+test "a new test stands for one old one" {
+    let twice: Vec<mutation.Written> = [written("a.tests.works", "1"), written("b.tests.works", "1")]
+    assert mutastic.taken_away(twice, [written("c.tests.works", "1"), written("c.tests.other", "2")].to_vec()) == ["b.tests.works"]
+    // A dot in a test's own name isn't its namespace's.
+    let rates: Vec<mutation.Written> = [written("a.tests.pays 1.5 each", "1")]
+    assert mutastic.taken_away(rates, [written("a.tests.costs 2.5 each", "2")].to_vec()) == ["a.tests.pays 1.5 each"]
+}
+
 test "a test that failed at a check has to stay, whatever its name" {
     let t = started()
     t.red = [written("shop.tests.two", "2")]
