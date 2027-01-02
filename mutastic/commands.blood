@@ -277,9 +277,20 @@ pub fn shown(line: Line, move suggestions: Vec<mutation.Suggestion>) -> mutation
     mutation.Shown { dir: line.at(), typed, suggestions, fence: fence_of(), hints: (std.sys.Env.var("${brand.VARIABLES}_HINTS") ?? "") != "0", part: line.has("--only") || line.has("--at") }
 }
 
+/// Whether the run is of every mutant, and did all of it here.
+priv fn of_every_mutant(line: Line) -> bool { !["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) }
+
+/// The checks `doctor` would say something of after this run, so it can be pointed to: none that
+/// `mutastic.yaml` has it skip.
+priv fn doctors(line: Line, run: mutation.Run) -> Vec<mutation.Check> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    if !of_every_mutant(line) { return [] }
+    let skipped = mutation.read_config(run.project)?.skipped_checks.map { s => s.check.clone() }
+    mutation.CHECKS.to_vec().filter { c => !skipped.contains(c.id()) }
+}
+
 /// Less to run next time, after a slow run of every mutant.
 priv fn cheaper(line: Line, run: mutation.Run, shown: mutation.Shown) -> Option<mutation.Hint> needs { std.sys.Process } {
-    if !shown.hints || !mutation.is_long(run.took_ms) || ["--since", "--only", "--at", "--shard", "--from-shards"].any({ o => line.has(o) }) { return .None }
+    if !shown.hints || !mutation.is_long(run.took_ms) || !of_every_mutant(line) { return .None }
     match mutation.scope_of(run.project.dir()) { .Some(s) => s.hint(run, operators_typed(line), shown.dir), .None => .None }
 }
 
@@ -417,6 +428,7 @@ priv fn run_command(line: Line) -> u8
         let reports = if part { "" } else { write_reports(line, went, found)? }
         let with = shown(line, move found)
         with.cheaper = cheaper(line, went, with)
+        with.doctor = doctors(line, went)?
         for e in mutation.missed_finished(went, with) { std.sys.Stdio.write_out("$e\n")? }
         if shares is .None { std.sys.Stdio.write_out("${mutation.phase_finished("mutants", went.took_ms - went.setup_ms)}\n")? }
         let told_of = mutation.Told { only: line.ids_only(), at: line.given("--at") ?? "", reports: if reports == "" { [] } else { reports.split(" · ") }, hints: mutation.hints_of(went, with) }
@@ -439,6 +451,7 @@ priv fn run_command(line: Line) -> u8
     let with = shown(line, move found)
     with.style = style
     with.cheaper = cheaper(line, went, with)
+    with.doctor = doctors(line, went)?
     std.sys.Stdio.write_out(match format { .Person { detail } => mutation.person_run(went, verdict, with, reports, detail, false), _ => mutation.safe(mutation.agent_run(went, verdict, with, reports, 10)) })?
     tell_github(went, verdict)?
     exit_of(went, verdict.passed)

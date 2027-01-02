@@ -8,7 +8,7 @@ namespace mutation
 @derive(Eq)
 pub struct Hint { pub words: str, pub dir: str, pub why: str }
 pub fn Hint.command(h: Hint) -> str { "${brand.COMMAND} ${h.words} ${h.dir}" }
-/// A line of the agent format: `run` and `next` have one for agents, and `explain` doesn't.
+/// A line of the agent format: `run`, `next` and `doctor` have one for agents, and `explain` doesn't.
 pub fn Hint.for_agent(h: Hint) -> str {
     let format = if h.words.starts_with("explain") { "" } else { " --format=agent" }
     "hint: `${brand.COMMAND} ${h.words}$format ${h.dir}` (${h.why})\n"
@@ -17,12 +17,19 @@ pub fn Hint.for_agent(h: Hint) -> str {
 /// A run this long is worth a cheaper scope, and one expected to be is worth saying so first.
 const SLOW_MS: u64 = 120_000
 
-/// What to run after a run: a cheaper scope when it was slow; then its misses, one explained and
-/// more taken one at a time.
+/// A full run this long isn't for every pull request, and one of an hour isn't for every night.
+pub const LONG_RUN_MS: u64 = 600_000
+pub const WEEKLY_RUN_MS: u64 = 3_600_000
+
+/// What to run after a run: a cheaper scope when it was slow, or `doctor` where a long one has none;
+/// then its misses, one explained and more taken one at a time; and `doctor` where nothing is missed
+/// and the score is low all the same, for want of tests.
 pub fn hints_of(run: Run, shown: Shown) -> Vec<Hint> {
     let out: Vec<Hint> = []
     if !shown.hints { return out }
-    if shown.cheaper is .Some(h) { out.push(h.clone()) }
+    if shown.cheaper is .Some(h) { out.push(h.clone()) } else if run.took_ms >= LONG_RUN_MS && shown.doctor.contains(.LongRun) {
+        out.push(a_doctor(shown, "this run took ${in_hours(run.took_ms)}: which tests are slow, and how often to run it all"))
+    }
     let missed = run.results.filter { r => r.status is .Survived }
     if missed.len() == 1 {
         let id = run.found.mutants[missed[0].mutant].id.clone()
@@ -30,20 +37,39 @@ pub fn hints_of(run: Run, shown: Shown) -> Vec<Hint> {
     } else if missed.len() > 1 && !shown.part {
         out.push(Hint { words: "next${shown.typed}", dir: shown.dir.clone(), why: "the ${missed.len()} ${shown.style.missed()} mutants one at a time, the one most worth a test first" })
     }
+    let (untested, low) = (run.count(.NoCoverage), run.score() < run.threshold * 10)
+    if out.len() == 0 && missed.len() == 0 && untested > 0 && low && shown.doctor.contains(.UntestedCode) {
+        let scored = run.count(.Killed) + run.count(.Timeout) + untested
+        out.push(a_doctor(shown, "no test reaches $untested of the $scored changes: which to test first"))
+    }
     out
+}
+
+priv fn a_doctor(shown: Shown, why: str) -> Hint { Hint { words: "doctor", dir: shown.dir.clone(), why: why.clone() } }
+
+/// `42m`, `3h10m`: a long time, to the minute.
+pub fn in_hours(ms: u64) -> str {
+    let minutes = ms / 60_000
+    if minutes < 60 { "${minutes}m" } else { "${minutes / 60}h${if minutes % 60 < 10 { "0" } else { "" }}${minutes % 60}m" }
 }
 
 /// What `--since` would take for less work, and the lines it would read.
 pub struct Scope { pub since: str, pub branch: bool, pub lines: Vec<Lines> }
 fn Scope.changes(s: Scope) -> str { if s.branch { "this branch's changes" } else { "your uncommitted changes" } }
 
+/// The remote's default branch, as git names it, `origin/main`: "" where it knows none.
+pub fn remote_default(dir: str) -> str needs { std.sys.Process } {
+    if git(dir, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) is .Some(name) && name.trim() != "" { return name.trim().clone() }
+    for candidate in ["origin/main", "origin/master"] {
+        if git(dir, ["rev-parse", "--verify", "--quiet", candidate.clone()]) is .Some(_) { return candidate.clone() }
+    }
+    ""
+}
+
 /// The branch's changes, when HEAD has commits since the remote's default branch, or else what isn't
 /// committed; nothing where git can't say.
 pub fn scope_of(dir: str) -> Option<Scope> needs { std.sys.Process } {
-    let base = match git(dir, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) { .Some(name) => name.trim().clone(), .None => "" }
-    for candidate in ["origin/main", "origin/master"] {
-        if base == "" && git(dir, ["rev-parse", "--verify", "--quiet", candidate.clone()]) is .Some(_) { base = candidate.clone() }
-    }
+    let base = remote_default(dir)
     let branch = false
     if base != "" {
         let (.Some(head), .Some(met)) = (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]), git(dir, ["merge-base", base.clone(), "HEAD"])) else { return .None }

@@ -4,7 +4,7 @@ namespace mutation
 pub struct Finding { pub first: u64, pub also: Vec<u64>, pub prior: u64, pub covering: u64, pub function: u64, pub file: u64, pub line: u64 }
 
 /// How the commands a card offers name the package: the directory as typed.
-pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str, pub style: Style = Style {}, pub hints: bool = true, pub cheaper: Option<Hint> = .None, pub part: bool = false }
+pub struct Shown { pub dir: str, pub typed: str = "", pub suggestions: Vec<Suggestion>, pub fence: str, pub style: Style = Style {}, pub hints: bool = true, pub cheaper: Option<Hint> = .None, pub part: bool = false, pub doctor: Vec<Check> = [] }
 
 pub const REASON: str = "Differs only when <case>. That can't happen because <why>."
 pub const RULE: str = "add or change tests only; never change production code to make a mutant go away: tell the person"
