@@ -13,9 +13,8 @@ const THRESHOLD: f64 = 80.0
 /// The least a slow test takes, and the least a suite does for its slow tests to matter.
 const SLOW_TEST_MS: u64 = 1000
 const SLOW_SUITE_MS: u64 = 10_000
-/// The shortest run too long for every pull request, and for every night.
-const LONG_RUN_MS: u64 = 600_000
-const WEEKLY_RUN_MS: u64 = 3_600_000
+/// The most functions named to start with on code no test reaches.
+const FIRST_TO_TEST: u64 = 3
 /// The files a coding agent's notes are in.
 const NOTE_FILES: [str; 2] = ["AGENTS.md", "CLAUDE.md"]
 const WIDEST: u64 = 100
@@ -27,6 +26,8 @@ struct Looking {
     /// Where it's run from, and the project's directory as typed from there.
     from: str
     here: str
+    /// What a pull request's changes are since: the remote's default branch, as git names it.
+    base: str
 }
 
 priv fn a_finding(check: mutation.Check, says: str) -> mutation.Checked { mutation.Checked { check, says: says.clone() } }
@@ -60,7 +61,9 @@ pub fn doctor_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Process, std
     let p = mutation.project(line.dir)?
     let from = std.sys.Fs.resolve(".")?
     let here = if std.sys.Fs.resolve(line.dir)? == p.dir() { line.dir.clone() } else if p.dir() == from { "." } else { below(from, p.dir()) }
-    let found = Looking { line: line.clone(), p, from, here }.checkup()?
+    let named = mutation.remote_default(p.dir())
+    let base = if named == "" { "origin/main" } else { named }
+    let found = Looking { line: line.clone(), p, from, here, base }.checkup()?
     found.now = std.sys.Clock.wall()
     found.ahead_s = clock_offset()
     let width = if std.sys.Stdio.is_tty(1) { std.num.clamp(mutation.Progress.columns(), 40, WIDEST) } else { WIDEST }
@@ -89,8 +92,9 @@ fn Looking.checkup(l: Looking) -> mutation.Checkup needs { std.sys.Fs, std.sys.E
     let record = mutation.last_record(l.p)
     let times: Option<mutation.RunTimes> = match record { .Some(r) => mutation.times_of(l.p, r), .None => .None }
     if times is .Some(t) {
-        if l.slow_tests(t.tests) is .Some(f) { out.found.push(f) }
-        if l.long_run(t.took_ms) is .Some(f) { out.found.push(f) }
+        let slow = l.slow_tests(t)
+        if l.long_run(t, slow is .Some(_)) is .Some(f) { out.found.push(f) }
+        if slow is .Some(f) { out.found.push(f.clone()) }
     }
     if record is .Some(r) {
         let report = reported(mutation.work_dir(l.p))
@@ -244,7 +248,12 @@ fn Looking.agent_notes(l: Looking) -> Vec<mutation.Checked> needs { std.sys.Fs }
 
 /// What `mutation.json` says of the run that wrote it: which file each mutant is in, which a run's
 /// record doesn't say.
-struct Reported { started: Option<std.time.Timestamp> = .None, threshold: f64 = 0.0, mutants: u64 = 0, files: Vec<mutation.FileCounts> = [] }
+struct Reported { started: Option<std.time.Timestamp> = .None, threshold: f64 = 0.0, mutants: u64 = 0, files: Vec<mutation.FileCounts> = [], untested: Vec<Untested> = [] }
+
+/// A function with code no test reaches: as a card names it, `price()`; its file and its first such
+/// line; and how many of its mutants.
+struct Untested { name: str, path: str, line: u64, mutants: u64 }
+
 
 /// Counts a mutant as the score does.
 priv fn counted(mut c: mutation.FileCounts, status: mutation.Status) {
@@ -262,20 +271,57 @@ priv fn reported(work: str) -> Option<Reported> needs { std.sys.Fs } {
     for i in 0..keys.len() {
         let path = keys[i].clone()
         let counts = mutation.FileCounts { path: path.clone() }
+        let untested: Vec<Untested> = []
         if files.get_view(path) is .Some(file) {
             for m in mutation.items(file, "mutants") {
                 out.mutants += 1
-                if mutation.status_named(mutation.text_at(m, "status")) is .Some(s) { counted(mut counts, s) }
+                if mutation.status_named(mutation.text_at(m, "status")) is .Some(s) {
+                    counted(mut counts, s)
+                    if s is .NoCoverage { add_untested(mut untested, path, m) }
+                }
             }
         }
         out.files.push(counts)
+        for u in untested { out.untested.push(u.clone()) }
     }
+    out.untested.sort_by { (a: Untested, b: Untested) -> Ordering => if a.mutants != b.mutants { b.mutants.cmp(a.mutants) } else if a.path != b.path { a.path.cmp(b.path) } else { a.line.cmp(b.line) } }
     if document.get_view("mutastic") is .Some(run) {
         let started: Option<std.time.Timestamp> = try std.time.parse_rfc3339(mutation.text_at(run, "startedAt"))
         out.started = started
         if run.get_view("threshold") is .Some(t) { let n: Option<f64> = try std.num.parse_f64(t.encode()); out.threshold = n ?? 0.0 }
     }
     .Some(out)
+}
+
+/// Counts a mutant no test reaches with its function's others, where the report names one.
+priv fn add_untested(mut into: Vec<Untested>, path: str, m: std.json.Value) {
+    let (.Some(more), .Some(at)) = (m.get_view("mutastic"), m.get_view("location")) else { return }
+    let (name, .Some(start)) = (mutation.text_at(more, "method"), at.get_view("start")) else { return }
+    let line = mutation.number_at(start, "line")
+    if name == "" || line == 0 { return }
+    for i in 0..into.len() {
+        if into[i].name == name { into[i].mutants += 1; into[i].line = std.num.min(into[i].line, line); return }
+    }
+    into.push(Untested { name, path: path.clone(), line, mutants: 1 })
+}
+
+/// Where to start on code no test reaches: the functions with the most of it, until catching theirs
+/// would reach the run's threshold, and three at most. A run lists every line, and not which of them
+/// matter. None when the report doesn't say which function a mutant is in.
+priv fn first_to_test(c: mutation.FileCounts, r: Reported) -> Option<mutation.Fix> {
+    let needed = r.threshold * (c.caught + c.missed + c.not_covered).to_f64()
+    let (first, there): (str, u64) = ("", 0)
+    let (named, reached): (u64, bool) = (0, false)
+    for u in r.untested {
+        if reached || named == FIRST_TO_TEST { break }
+        there += u.mutants
+        reached = 100.0 * (c.caught + there).to_f64() >= needed
+        first.push("${if named == 0 { "" } else if named == 1 { ", then " } else { " and " }}${mutation.safe(mutation.cut(u.name))} at ${mutation.safe(mutation.cut(u.path))}:${u.line}")
+        named += 1
+    }
+    if named == 0 { return .None }
+    let so = if reached { "catching ${if named == 1 { "its" } else { "their" }} changes reaches the threshold of ${if "${r.threshold}".ends_with(".0") { "${r.threshold}".split(".0")[0].clone() } else { "${r.threshold}" }}" } else { "$there of the ${c.not_covered} are there" }
+    .Some(mutation.Fix { why: "start with $first: $so" })
 }
 
 /// What the last run says of the tests.
@@ -296,6 +342,7 @@ fn Looking.of_the_run(l: Looking, record: mutation.Record, report: Option<Report
     if low && c.not_covered * 10 >= left {
         let f = a_finding(.UntestedCode, "No test reaches ${c.not_covered} of the $all changes made")
         f.files = worst(files.map { x => (x.not_covered, x.clone()) })
+        f.fix = match report { .Some(r) => first_to_test(c, r), .None => .None }
         let page = "${mutation.work_dir(l.p)}/mutation.html"
         if files.len() > 0 && std.sys.Fs.exists(page)? { f.open = l.typed(page) }
         out.push(f)
@@ -322,8 +369,9 @@ priv fn worst(files: Vec<(u64, mutation.FileCounts)>) -> Vec<mutation.FileCounts
 
 /// The few tests that take most of the tests' time: each takes a second and ten times what half the
 /// tests do, and between them they take half the time. Under ten seconds in all, making them faster
-/// saves too little to say.
-fn Looking.slow_tests(l: Looking, tests: Vec<(str, u64)>) -> Option<mutation.Checked> {
+/// saves too little to say, unless the run was long: every mutant they reach runs them again.
+fn Looking.slow_tests(l: Looking, times: mutation.RunTimes) -> Option<mutation.Checked> {
+    let tests = times.tests
     if tests.len() == 0 { return .None }
     let sorted = tests.clone()
     sorted.sort_by { (a: (str, u64), b: (str, u64)) -> Ordering => if a.1 == b.1 { a.0.cmp(b.0) } else { b.1.cmp(a.1) } }
@@ -331,7 +379,7 @@ fn Looking.slow_tests(l: Looking, tests: Vec<(str, u64)>) -> Option<mutation.Che
     let least = std.num.max(SLOW_TEST_MS, sorted[sorted.len() / 2].1 * 10)
     let (all, slow) = (0u64, 0u64)
     for t in sorted { all += t.1; if t.1 >= least { slow += t.1 } }
-    if all < SLOW_SUITE_MS || slow * 2 < all { return .None }
+    if slow == 0 || (all < SLOW_SUITE_MS && times.took_ms < mutation.LONG_RUN_MS) || slow * 2 < all { return .None }
     let slowest = sorted.filter { t => t.1 >= least }
     let f = a_finding(.SlowTests, "${slowest.len()} of ${tests.len()} tests take${if slowest.len() == 1 { "s" } else { "" }} ${slow * 100 / all}% of the test time, ${mutation.lasted(slow)} of ${mutation.lasted(all)}")
     f.slow = slowest
@@ -341,13 +389,18 @@ fn Looking.slow_tests(l: Looking, tests: Vec<(str, u64)>) -> Option<mutation.Che
     .Some(f)
 }
 
-/// A full run nobody waits for on each change, and where it goes instead.
-fn Looking.long_run(l: Looking, took_ms: u64) -> Option<mutation.Checked> {
-    if took_ms < LONG_RUN_MS { return .None }
-    let minutes = took_ms / 60_000
-    let took = if minutes < 60 { "${minutes}m" } else { "${minutes / 60}h${if minutes % 60 < 10 { "0" } else { "" }}${minutes % 60}m" }
-    let f = a_finding(.LongRun, "The last full run took $took, too long for every pull request")
-    f.fix = .Some(mutation.Fix { command: l.building("run --since=origin/main"), why: "on pull requests; the full run ${if took_ms < WEEKLY_RUN_MS { "every night" } else { "once a week or before a release" }}" })
+/// A full run nobody waits for on each change, and where it goes instead. What made it long is its
+/// `slow` tests, said of their own, or else no test more than another, which is said here, so nobody
+/// looks for one.
+fn Looking.long_run(l: Looking, times: mutation.RunTimes, slow: bool) -> Option<mutation.Checked> {
+    if times.took_ms < mutation.LONG_RUN_MS { return .None }
+    let f = a_finding(.LongRun, "The last full run took ${mutation.in_hours(times.took_ms)}, too long for every pull request")
+    f.fix = .Some(mutation.Fix { command: l.building("run --since=${mutation.shell(l.base)}"), why: "on pull requests; the full run ${if times.took_ms < mutation.WEEKLY_RUN_MS { "every night" } else { "once a week or before a release" }}" })
+    let (all, longest) = (0u64, 0u64)
+    for t in times.tests { all += t.1; longest = std.num.max(longest, t.1) }
+    let n = times.tests.len()
+    if !slow && n == 1 { f.detail = ["no test is slow: its only one takes ${mutation.lasted(longest)}"] }
+    if !slow && n > 1 { f.detail = ["no few tests are slow: all $n take ${mutation.lasted(all)}, the longest ${mutation.lasted(longest)}"] }
     .Some(f)
 }
 
