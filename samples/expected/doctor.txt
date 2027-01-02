@@ -1,0 +1,10 @@
+$ mutastic doctor
+ ! Your tests run this code but miss 1 of the 11 changes made to it  weak-tests
+     pricing.blood     1 of   11 missed  ━━━━━━━━━━━━━━━━━━━━━━──
+     fix  mutastic next   the one most worth a test, and the test to write
+
+   Skipped  untested-code
+            the importer goes in March
+      From  the run on DATE
+    Doctor  [PASS] 1 to improve · 9 fine
+exit 0

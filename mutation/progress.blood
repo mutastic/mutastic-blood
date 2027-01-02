@@ -54,6 +54,7 @@ pub struct Seen {
 pub shareable service Progress {
     /// How wide the terminal is.
     fn fits(columns: u64)
+    fn columns() -> u64
     /// How it's to be shown from now on.
     fn show(shows: Shows)
     /// Starts a part of the run, or with `Idle` ends the last.
@@ -339,6 +340,7 @@ priv fn ticks() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }
 pub layer Progress.Live(): Progress needs { std.sys.Stdio, std.sys.Clock } {
     let state: std.sync.Shared<std.sync.Mutex<Seen>> = std.sync.Shared.new_mutex<Seen>(Seen { files: Map.new() })
     fn fits(columns: u64) { std.sync.Shared.with_mutex(state) { mut v => v.columns = columns } }
+    fn columns() -> u64 { std.sync.Shared.with_mutex(state) { v => v.columns } }
     fn show(shows: Shows) { std.sync.Shared.with_mutex(state) { mut v => v = Seen { files: Map.new(), shows: shows.clone(), columns: v.columns, said_ns: ticks() } } }
     fn begin(phase: Phase) {
         let now = ticks()

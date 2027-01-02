@@ -1,0 +1,358 @@
+namespace mutastic
+
+// `mutastic doctor`: what's wrong with how a project uses mutastic, and what its last run says of its
+// tests, each with the command that fixes it. It reads files: it builds nothing, runs no test and
+// writes nothing, so it's quick, and safe to run anywhere.
+//
+// What a run knows comes from the last full run's record and its `mutation.json`. Where there's none,
+// the checks that need one wait, and say so, rather than guess. `mutation/checkup.blood` says what's
+// found.
+
+/// The threshold of a run whose `mutation.json` isn't there to say.
+const THRESHOLD: f64 = 80.0
+/// The least a slow test takes, and the least a suite does for its slow tests to matter.
+const SLOW_TEST_MS: u64 = 1000
+const SLOW_SUITE_MS: u64 = 10_000
+/// The shortest run too long for every pull request, and for every night.
+const LONG_RUN_MS: u64 = 600_000
+const WEEKLY_RUN_MS: u64 = 3_600_000
+/// The files a coding agent's notes are in.
+const NOTE_FILES: [str; 2] = ["AGENTS.md", "CLAUDE.md"]
+const WIDEST: u64 = 100
+
+/// The project looked at, and how its files and commands are typed.
+struct Looking {
+    line: Line
+    p: mutation.Project
+    /// Where it's run from, and the project's directory as typed from there.
+    from: str
+    here: str
+}
+
+priv fn a_finding(check: mutation.Check, says: str) -> mutation.Checked { mutation.Checked { check, says: says.clone() } }
+
+/// A path as typed from where it's run: whole, when it isn't below there.
+priv fn below(from: str, path: str) -> str { if path.starts_with("$from/") { path[from.len() + 1..].clone() } else if from == "/" && path.len() > 1 { path[1..].clone() } else { path.clone() } }
+
+/// A file's path as it would be typed from here.
+fn Looking.typed(l: Looking, path: str) -> str {
+    let own = "${l.p.dir()}/"
+    if !path.starts_with(own) { return below(l.from, path) }
+    let rest = path[own.len()..].clone()
+    if l.here == "." { rest } else { std.path.join(l.here, rest) }
+}
+fn Looking.own(l: Looking, name: str) -> str { std.path.join(l.p.dir(), name) }
+
+/// `mutastic <command>` in a directory, as typed from here.
+fn Looking.run_in(l: Looking, command: str, dir: str) -> str {
+    let typed = if dir == l.p.dir() { l.here.clone() } else { below(l.from, dir) }
+    "${brand.COMMAND} $command${if dir == l.from { "" } else { " ${mutation.shell(typed)}" }}"
+}
+fn Looking.on(l: Looking, command: str) -> str { l.run_in(command, l.p.dir()) }
+/// The same, for a command that builds: with what was typed for `blood`.
+fn Looking.building(l: Looking, command: str) -> str { "${l.on(command)}${l.line.ending()}" }
+
+/// What's read, or why it can't be.
+enum Reading<T> { Read { it: T }, Refused { why: str } }
+
+pub fn doctor_command(line: Line) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Env, mutation.Progress } fails { std.sys.IoError, std.Malformed, mutation.Failed } {
+    let format = doctor_format(line)?
+    let p = mutation.project(line.dir)?
+    let from = std.sys.Fs.resolve(".")?
+    let here = if std.sys.Fs.resolve(line.dir)? == p.dir() { line.dir.clone() } else if p.dir() == from { "." } else { below(from, p.dir()) }
+    let found = Looking { line: line.clone(), p, from, here }.checkup()?
+    found.now = std.sys.Clock.wall()
+    found.ahead_s = clock_offset()
+    let width = if std.sys.Stdio.is_tty(1) { std.num.clamp(mutation.Progress.columns(), 40, WIDEST) } else { WIDEST }
+    std.sys.Stdio.write_out(match format { .Agent => found.agent(fence_of()), .Jsonl => found.events(), _ => found.person(style_of(line, ""), width) })?
+    if found.broken() == 0 { 0 } else { 1 }
+}
+
+/// Whole for a person, on a terminal or not, as it's short; an agent's; or a tool's. One it doesn't
+/// have is refused when typed, and is whole when a variable set for every command names it.
+priv fn doctor_format(line: Line) -> Format needs { std.sys.Env, std.sys.Stdio } fails { mutation.Failed } {
+    if line.given("--format") is .Some(f) && !mutation.has(["full", "agent", "jsonl"], f) {
+        fail mutation.Failed { code: "option-value", why: "doctor takes --format=full, --format=agent or --format=jsonl, not --format=$f" }
+    }
+    match format_of(line.given("--format"))? { .Person { .. } => .Person { detail: .Full }, other => other }
+}
+
+/// Every check, each once.
+fn Looking.checkup(l: Looking) -> mutation.Checkup needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let out = mutation.Checkup { again: l.on("doctor") }
+    match l.configured() {
+        .Read { it } => out.skipped = it
+        .Refused { why } => out.found.push(unreadable(l, .ConfigUnreadable, brand.CONFIG, why, mutation.configured_in(l.p)? ?? l.p.dir()))
+    }
+    for f in l.records() { out.found.push(f.clone()) }
+    for f in l.agent_notes()? { out.found.push(f.clone()) }
+    let record = mutation.last_record(l.p)
+    let times: Option<mutation.RunTimes> = match record { .Some(r) => mutation.times_of(l.p, r), .None => .None }
+    if times is .Some(t) {
+        if l.slow_tests(t.tests) is .Some(f) { out.found.push(f) }
+        if l.long_run(t.took_ms) is .Some(f) { out.found.push(f) }
+    }
+    if record is .Some(r) {
+        let report = reported(mutation.work_dir(l.p))
+        // A run of some changes writes a report, and keeps no record.
+        if report is .Some(x) && x.mutants != r.results.len() { report = .None }
+        for f in l.of_the_run(r, report)? { out.found.push(f.clone()) }
+        out.ran_at = match report { .Some(x) => x.started, .None => .None }
+        if out.ran_at is .None { out.ran_at = mutation.last_record_kept(l.p) }
+    } else { out.found.push(l.no_run()) }
+    let skipped = out.skipped.map { s => s.check.clone() }
+    let all = move out.found
+    out.found = []
+    for c in mutation.CHECKS {
+        if skipped.contains(c.id()) { continue }
+        for f in all { if f.check == c { out.found.push(f.clone()) } }
+        let (of_a_run, of_its_times) = (c is .WeakTests | .UntestedCode | .BaselineCaught, c is .SlowTests | .LongRun)
+        if (of_a_run && record is .None) || (of_its_times && times is .None) { out.waiting.push(c) }
+    }
+    out
+}
+
+/// The checks `mutastic.yaml` skips, once it's read as a run does before it starts.
+fn Looking.configured(l: Looking) -> Reading<Vec<mutation.SkippedCheck>> needs { std.sys.Fs, std.sys.Env } {
+    try {
+        let config = mutation.read_config(l.p)?
+        let _ = build_args(l.line, config)?
+        let _ = operators_for(Line { command: "run" }, config)?
+        for i in 0..config.gate_operators.len() { let _ = named_in(config.gate_operators[i], config.gate_operators_from[i], config)? }
+        .Read { it: config.skipped_checks }
+    } catch {
+        mutation.Failed { why, .. } => .Refused { why }
+        std.sys.IoError { kind, .. } => .Refused { why: io_said(kind) }
+        std.Malformed { at } => .Refused { why: not_text(at) }
+    }
+}
+
+priv fn not_text(at: u64) -> str { "it isn't UTF-8 text, from byte $at of it" }
+
+priv fn entries_in(dir: str, name: str) -> Reading<Vec<mutation.Entry>> needs { std.sys.Fs } {
+    try { .Read { it: mutation.read_entries(dir, name)? } } catch {
+        mutation.Failed { why, .. } => .Refused { why }
+        std.sys.IoError { kind, .. } => .Refused { why: io_said(kind) }
+        std.Malformed { at } => .Refused { why: not_text(at) }
+    }
+}
+
+/// A message's file, its line and what it says of it: `mutastic.yaml line 4: …`.
+priv fn placed(why: str) -> Option<(str, u64, str)> {
+    let from: u64 = 0
+    loop {
+        let at = why[from..].find(" line ") ?? return .None
+        let after = from + at + 6
+        let colon = why[after..].find(": ") ?? return .None
+        let n: Option<u64> = try std.num.parse_u64(why[after..after + colon])
+        if n is .Some(line) { return .Some((why[..from + at].clone(), line, why[after + colon + 2..].clone())) }
+        from = after
+    }
+}
+
+/// A file a run refuses: where it stopped reading, and why. `name`, in `dir`, when that isn't said.
+priv fn unreadable(l: Looking, check: mutation.Check, name: str, why: str, dir: str) -> mutation.Checked {
+    let out = a_finding(check, "$name doesn't read, so every run stops")
+    let (file, line, said) = placed(why) ?? (name.clone(), 0, why.clone())
+    out.file = l.typed(std.path.normalize(std.path.join(dir, file)))
+    out.line = line
+    out.detail = [said]
+    out
+}
+
+/// The ignores and proposals, read as a run reads them, and how many proposals wait.
+fn Looking.records(l: Looking) -> Vec<mutation.Checked> needs { std.sys.Fs } {
+    let out: Vec<mutation.Checked> = []
+    for name in [mutation.IGNORES, mutation.PROPOSALS] {
+        match entries_in(l.p.dir(), name) {
+            // One finding to a check: the ignores are said first.
+            .Refused { why } => if out.len() == 0 { out.push(unreadable(l, .RecordsUnreadable, name, why, l.p.dir())) }
+            .Read { it } => if name == mutation.PROPOSALS && it.len() > 0 {
+                let f = a_finding(.ProposalsWaiting, "${it.len()} proposed ${if it.len() == 1 { "ignore waits" } else { "ignores wait" }} for a person to accept or withdraw")
+                f.file = l.typed(l.own(name))
+                // The file is the project's: what isn't an id isn't put in a command.
+                let id = if mutation.is_id(it[0].id) { it[0].id.clone() } else { "<id>" }
+                f.fix = .Some(mutation.Fix { command: l.on("ignore --accept $id"), why: "or --remove, for each", person: true })
+                out.push(f)
+            }
+        }
+    }
+    out
+}
+
+/// A file's text: none when it isn't there or isn't text.
+priv fn text_in(file: str) -> Option<str> needs { std.sys.Fs } {
+    try { if std.sys.Fs.exists(file)? { .Some(std.sys.Fs.read_text(file)?) } else { .None } } catch { std.sys.IoError { .. } | std.Malformed { .. } => .None }
+}
+
+/// `[1, 6, 0]` for `1.6.0`: none for what isn't a release, as a build from source isn't.
+priv fn release(version: str) -> Option<Vec<u64>> {
+    let out: Vec<u64> = []
+    for part in version.split(".") {
+        for i in 0..part.len() { if part.byte(i) < '0' || part.byte(i) > '9' { return .None } }
+        let n: Option<u64> = try std.num.parse_u64(part)
+        out.push(n ?? return .None)
+    }
+    if out.len() == 3 { .Some(out) } else { .None }
+}
+
+/// Whether release `one` came before `other`.
+pub fn older(one: str, other: str) -> bool {
+    let (.Some(a), .Some(b)) = (release(one), release(other)) else { return false }
+    for i in 0..3 { if a[i] != b[i] { return a[i] < b[i] } }
+    false
+}
+
+/// Notes an older mutastic wrote, in the project's directory or its repository's top; and notes in
+/// an AGENTS.md whose CLAUDE.md doesn't read it.
+fn Looking.agent_notes(l: Looking) -> Vec<mutation.Checked> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dirs: Vec<str> = [l.p.dir()]
+    if mutation.above(l.p.dir(), ".git")? is .Some(top) { dirs.push(top) }
+    // Each file with old notes; the first makes the finding, and the rest are said under it.
+    let old: Vec<mutation.Checked> = []
+    let unread_in: Option<str> = .None
+    let seen: Vec<str> = []
+    for dir in dirs {
+        for name in NOTE_FILES {
+            let file = std.path.join(dir, name)
+            let .Some(text) = text_in(file) else { continue }
+            let .Some(notes) = block_in(text) else { continue }
+            // CLAUDE.md is often a link to AGENTS.md.
+            let real = std.sys.Fs.resolve(file)?
+            if seen.contains(real) { continue }
+            seen.push(real)
+            if !older(notes.version, mutation.VERSION) { continue }
+            if old.len() > 0 { old[0].detail.push("${l.typed(file)} has ${notes.version}'s"); continue }
+            let f = a_finding(.AgentNotesOld, "$name has ${brand.NAME} ${notes.version}'s agent notes, and this is ${mutation.VERSION}")
+            f.file = l.typed(file)
+            f.line = text[..notes.start].clone().split("\n").len()
+            f.fix = .Some(mutation.Fix { command: l.run_in("init --agents --write${if name == "AGENTS.md" { "" } else { "=$name" }}", dir) })
+            old.push(f)
+        }
+        let claude = std.path.join(dir, "CLAUDE.md")
+        let noted = text_in(std.path.join(dir, "AGENTS.md")) is .Some(text) && block_in(text) is .Some(_)
+        if unread_in is .None && noted && text_in(claude) is .Some(text) && unread(text) { unread_in = .Some(claude) }
+    }
+    if unread_in is .Some(file) {
+        let f = a_finding(.AgentNotesUnread, "Claude Code reads CLAUDE.md, which doesn't read the notes in AGENTS.md")
+        f.file = l.typed(file)
+        f.fix = .Some(mutation.Fix { why: "add a line to it: @AGENTS.md" })
+        old.push(f)
+    }
+    old
+}
+
+/// What `mutation.json` says of the run that wrote it: which file each mutant is in, which a run's
+/// record doesn't say.
+struct Reported { started: Option<std.time.Timestamp> = .None, threshold: f64 = 0.0, mutants: u64 = 0, files: Vec<mutation.FileCounts> = [] }
+
+/// Counts a mutant as the score does.
+priv fn counted(mut c: mutation.FileCounts, status: mutation.Status) {
+    match status { .Killed | .Timeout => c.caught += 1, .Survived => c.missed += 1, .NoCoverage => c.not_covered += 1, .Ignored | .RuntimeError => () }
+}
+
+/// None when there's no such file, or it isn't a report: cut short, say.
+priv fn reported(work: str) -> Option<Reported> needs { std.sys.Fs } {
+    let text = text_in("$work/mutation.json") ?? return .None
+    let .Ok(document) = try std.json.Value.parse(text) else { return .None }
+    let .Some(files) = document.get_view("files") else { return .None }
+    let .Object { keys, .. } = files else { return .None }
+    // One that doesn't say was held to none.
+    let out = Reported {}
+    for i in 0..keys.len() {
+        let path = keys[i].clone()
+        let counts = mutation.FileCounts { path: path.clone() }
+        if files.get_view(path) is .Some(file) {
+            for m in mutation.items(file, "mutants") {
+                out.mutants += 1
+                if mutation.status_named(mutation.text_at(m, "status")) is .Some(s) { counted(mut counts, s) }
+            }
+        }
+        out.files.push(counts)
+    }
+    if document.get_view("mutastic") is .Some(run) {
+        let started: Option<std.time.Timestamp> = try std.time.parse_rfc3339(mutation.text_at(run, "startedAt"))
+        out.started = started
+        if run.get_view("threshold") is .Some(t) { let n: Option<f64> = try std.num.parse_f64(t.encode()); out.threshold = n ?? 0.0 }
+    }
+    .Some(out)
+}
+
+/// What the last run says of the tests.
+fn Looking.of_the_run(l: Looking, record: mutation.Record, report: Option<Reported>) -> Vec<mutation.Checked> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = mutation.FileCounts {}
+    for id in record.results.keys() { if record.results.lookup(id) is .Some(b) { counted(mut c, b.status) } }
+    let (files, threshold): (Vec<mutation.FileCounts>, f64) = match report { .Some(r) => (r.files.clone(), r.threshold), .None => ([], THRESHOLD) }
+    let (all, left) = (c.caught + c.missed + c.not_covered, c.missed + c.not_covered)
+    let out: Vec<mutation.Checked> = []
+    let low = 100.0 * c.caught.to_f64() < threshold * all.to_f64()
+    // Less than a tenth of what wasn't caught isn't why a run is below its threshold.
+    if low && c.missed * 10 >= left {
+        let f = a_finding(.WeakTests, "Your tests run this code but miss ${c.missed} of the ${c.caught + c.missed} changes made to it")
+        f.files = worst(files.map { x => (x.missed, x.clone()) })
+        f.fix = .Some(mutation.Fix { command: l.building("next"), why: "the one most worth a test, and the test to write" })
+        out.push(f)
+    }
+    if low && c.not_covered * 10 >= left {
+        let f = a_finding(.UntestedCode, "No test reaches ${c.not_covered} of the $all changes made")
+        f.files = worst(files.map { x => (x.not_covered, x.clone()) })
+        let page = "${mutation.work_dir(l.p)}/mutation.html"
+        if files.len() > 0 && std.sys.Fs.exists(page)? { f.open = l.typed(page) }
+        out.push(f)
+    }
+    let file = l.own(mutation.BASELINE)
+    // Each is a hole a later change can fall into unseen: the gate takes it for an old miss.
+    let caught: u64 = 0
+    for id in mutation.baseline_of(text_in(file) ?? "").missed { if record.results.lookup(id) is .Some(b) && b.status.detected() { caught += 1 } }
+    if caught > 0 {
+        let f = a_finding(.BaselineCaught, "$caught of the baseline's mutants ${if caught == 1 { "is" } else { "are" }} caught now")
+        f.file = l.typed(file)
+        f.fix = .Some(mutation.Fix { command: l.building("baseline --prune") })
+        out.push(f)
+    }
+    out
+}
+
+/// The files with any of what's counted, the most first, then by name.
+priv fn worst(files: Vec<(u64, mutation.FileCounts)>) -> Vec<mutation.FileCounts> {
+    let with_any = files.filter { f => f.0 > 0 }
+    with_any.sort_by { (a: (u64, mutation.FileCounts), b: (u64, mutation.FileCounts)) -> Ordering => if a.0 == b.0 { a.1.path.cmp(b.1.path) } else { b.0.cmp(a.0) } }
+    with_any.map { f => f.1.clone() }
+}
+
+/// The few tests that take most of the tests' time: each takes a second and ten times what half the
+/// tests do, and between them they take half the time. Under ten seconds in all, making them faster
+/// saves too little to say.
+fn Looking.slow_tests(l: Looking, tests: Vec<(str, u64)>) -> Option<mutation.Checked> {
+    if tests.len() == 0 { return .None }
+    let sorted = tests.clone()
+    sorted.sort_by { (a: (str, u64), b: (str, u64)) -> Ordering => if a.1 == b.1 { a.0.cmp(b.0) } else { b.1.cmp(a.1) } }
+    // Of an even number, the faster of the two in the middle.
+    let least = std.num.max(SLOW_TEST_MS, sorted[sorted.len() / 2].1 * 10)
+    let (all, slow) = (0u64, 0u64)
+    for t in sorted { all += t.1; if t.1 >= least { slow += t.1 } }
+    if all < SLOW_SUITE_MS || slow * 2 < all { return .None }
+    let slowest = sorted.filter { t => t.1 >= least }
+    let f = a_finding(.SlowTests, "${slowest.len()} of ${tests.len()} tests take${if slowest.len() == 1 { "s" } else { "" }} ${slow * 100 / all}% of the test time, ${mutation.lasted(slow)} of ${mutation.lasted(all)}")
+    f.slow = slowest
+    f.all_ms = all
+    f.fix = .Some(mutation.Fix { why: "make them faster: every mutant they reach runs them again" })
+    f.open = "${brand.DOCS}/troubleshooting/#a-few-slow-tests"
+    .Some(f)
+}
+
+/// A full run nobody waits for on each change, and where it goes instead.
+fn Looking.long_run(l: Looking, took_ms: u64) -> Option<mutation.Checked> {
+    if took_ms < LONG_RUN_MS { return .None }
+    let minutes = took_ms / 60_000
+    let took = if minutes < 60 { "${minutes}m" } else { "${minutes / 60}h${if minutes % 60 < 10 { "0" } else { "" }}${minutes % 60}m" }
+    let f = a_finding(.LongRun, "The last full run took $took, too long for every pull request")
+    f.fix = .Some(mutation.Fix { command: l.building("run --since=origin/main"), why: "on pull requests; the full run ${if took_ms < WEEKLY_RUN_MS { "every night" } else { "once a week or before a release" }}" })
+    .Some(f)
+}
+
+fn Looking.no_run(l: Looking) -> mutation.Checked {
+    let f = a_finding(.NoRun, "There's no full run on record here, so nothing is known of the tests")
+    f.fix = .Some(mutation.Fix { command: l.building("run"), why: "to see how long it would take first: ${l.building("mutants --estimate")}" })
+    f
+}

@@ -1,0 +1,70 @@
+namespace mutation
+
+// How long the last full run took, and each of its tests, kept in `run-times.tsv` beside
+// `last-run.tsv`, so `doctor` can say which tests are slow, and whether a full run is too long to wait
+// for.
+//
+// They're of the run on record only when the operators and the code are the record's: a mutastic from
+// before they were kept writes the record and leaves this file as it was.
+
+const RUN_TIMES: str = "run-times.tsv"
+
+pub struct RunTimes {
+    /// As the run's record has them.
+    pub operators: str
+    pub code: str
+    /// All of the run, less any time the machine slept, in milliseconds.
+    pub took_ms: u64
+    /// Each test, with what it takes with no mutant in.
+    pub tests: Vec<(str, u64)> = []
+}
+
+pub fn RunTimes.lines(t: RunTimes) -> str {
+    let out = "operators\t${t.operators}\ncode\t${t.code}\ntook\t${t.took_ms}\n"
+    // A test's name can hold anything, and a line has three fields.
+    for each in t.tests { out.push("test\t${each.1}\t${each.0.replace("\t", " ").replace("\n", " ").replace("\r", " ")}\n") }
+    out
+}
+
+/// The times in a file's text, when they're of the run `of` records: none when it can't be read.
+pub fn run_times_in(text: str, of: Record) -> Option<RunTimes> {
+    let (operators, code, took): (Option<str>, Option<str>, Option<u64>) = (.None, .None, .None)
+    let tests: Vec<(str, u64)> = []
+    for line in text.lines() {
+        let p = line.split("\t")
+        if p.len() == 3 && p[0] == "test" { tests.push((p[2].clone(), ms_of(p[1]) ?? return .None)); continue }
+        if p.len() != 2 { return .None }
+        match p[0] {
+            "operators" => operators = .Some(p[1].clone())
+            "code" => code = .Some(p[1].clone())
+            "took" => took = .Some(ms_of(p[1]) ?? return .None)
+            _ => return .None
+        }
+    }
+    let (.Some(operators), .Some(code), .Some(took_ms)) = (operators, code, took) else { return .None }
+    if operators == of.operators && code == of.code { .Some(RunTimes { operators, code, took_ms, tests }) } else { .None }
+}
+
+priv fn ms_of(text: str) -> Option<u64> { let n: Option<u64> = try std.num.parse_u64(text); n }
+
+/// Keeps a full run's times beside its record. One that ran no test here, as one put together from its
+/// shares, has none, and leaves none of another run's.
+pub fn keep_run_times(folder: str, now: Record, run: Run) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = "$folder/$RUN_TIMES"
+    if run.test_times.len() == 0 { if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }; return }
+    write_text(file, RunTimes { operators: now.operators.clone(), code: now.code.clone(), took_ms: run.took_ms, tests: run.test_times.clone() }.lines())?
+}
+
+/// The last full run on record here, when it's of this package.
+pub fn last_record(p: Project) -> Option<Record> needs { std.sys.Fs } {
+    let .Some(r) = read_record("${work_dir(p)}/$LATEST") else { return .None }
+    if r.project == p.dir() { .Some(r) } else { .None }
+}
+
+/// When its record was written.
+pub fn last_record_kept(p: Project) -> Option<std.time.Timestamp> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.stat("${work_dir(p)}/$LATEST")?.modified) } catch { std.sys.IoError { .. } => .None }
+}
+
+/// What the run took, and its tests: none from a mutastic that didn't keep them.
+pub fn times_of(p: Project, of: Record) -> Option<RunTimes> needs { std.sys.Fs } { run_times_in(record_text("${work_dir(p)}/$RUN_TIMES"), of) }

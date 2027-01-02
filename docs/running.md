@@ -53,6 +53,21 @@ plugins:
 What `blood` needs when it builds and tests goes after `--`, as in `mutastic run -- --release`, or in
 `MUTASTIC_BUILD_ARGS`. A line in the file mutastic doesn't understand is an error, never a guess.
 
+### Skipping a doctor check
+
+[`mutastic doctor`](troubleshooting.md#ask-mutastic-doctor) says what to improve in a project's setup
+and tests. Where a finding is one you've decided to live with, `doctor:` skips its check, by the name
+the finding ends its first line with:
+
+```yaml
+doctor:
+  - skip: untested-code
+    reason: the importer goes in March
+```
+
+Doctor still names each check it skipped, with the reason, so the decision stays in sight. A check
+that finds something broken can't be skipped.
+
 ## With a coding agent
 
 Under a coding agent mutastic answers in a format for agents: the verdict, the rules, then each

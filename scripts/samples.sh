@@ -18,7 +18,7 @@ cp -R samples/pricing samples/operators "$work"
 rm -rf "$work/pricing/.blood" "$work/operators/.blood"
 failed=0
 # What changes from run to run: the times, and the marks around the code's own text.
-steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/^(building .* in )[0-9]+ cop(y|ies)/\1N copies/; s/ in ([0-9]+m)?[0-9.]+m?s( ·|$)/ in N s\2/; s/([0-9]+m)?[0-9]+(\.[0-9]+)? ?m?s$/N s/; s/^( *(Duration|Start at) ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
+steady() { sed -E '/^estimate/s/up to [0-9.]+m?s/up to N/; s/ of [0-9]+ [A-Z][a-z]+ [0-9]+ [0-9:]+ UTC/ of DATE/; s/^(building .* in )[0-9]+ cop(y|ies)/\1N copies/; s/ in ([0-9]+m)?[0-9.]+m?s( ·|$)/ in N s\2/; s/([0-9]+m)?[0-9]+(\.[0-9]+)? ?m?s$/N s/; s/^( *(Duration|Start at) ).*/\1N/; s/ · [0-9]+ workers?$/ · N workers/; s/(mutastic-data )[0-9a-f]+/\1XXXXXXXX/g; s/on blood [0-9.]+/on blood N/; s/gated from [0-9a-f]+/gated from COMMIT/; s/--since=[0-9a-f]{40}/--since=COMMIT/; s/the run on [0-9]+ [A-Z][a-z]+, [a-z]+/the run on DATE/; s/"ranAt":"[^"]*"/"ranAt":"DATE"/; s/"(durationMs|coverageMs)":[0-9]+/"\1":0/g; s/("name":"blood","version":")[0-9.]+/\1N/; s#"[^"]*/pricing([/"])#"/…/pricing\1#g'; }
 # expect NAME ARGS...: one command, run in the copy.
 expect() {
     name=$1; shift
@@ -32,8 +32,10 @@ update=0
 in=pricing
 [ "${1:-}" != --update ] || update=1
 expect mutants mutants
+expect doctor-no-run doctor
 expect estimate-none mutants --operators=stronger
 expect run-full run --format=full
+expect doctor-fine doctor
 expect estimate-recorded mutants --operators=stronger
 expect estimate mutants --estimate
 expect run-agent run --format=agent
@@ -75,6 +77,14 @@ printf 'rules:\n  - skip: pricing.Pricing.discount\n    reason: decided by law\n
 expect configured run --format=full
 printf 'rules:\n  - skip: pricing.Pricing.discount\n' > "$work/pricing/mutastic.yaml"
 expect config-refused run
+expect doctor-broken doctor
+printf 'doctor:\n  - skip: untested-code\n    reason: the importer goes in March\n' > "$work/pricing/mutastic.yaml"
+rm "$work/pricing/.mutastic/baseline.yaml"
+cp samples/pricing/pricing_tests.blood "$work/pricing/"
+expect held-high run --format=concise --threshold=95
+expect doctor doctor
+expect doctor-agent doctor --format=agent
+expect doctor-events doctor --format=jsonl
 # Every operator's mutants, on a place for each: that they compile, and how each reads.
 in=operators
 expect operators mutants --operators=all

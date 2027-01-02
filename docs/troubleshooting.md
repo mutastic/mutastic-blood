@@ -29,10 +29,81 @@ A test that fails with no mutant in would seem to catch every one it reaches, so
 names it. Fix it, or leave it out with `--exclude-tests`, or with a reason in `mutastic.yaml`'s
 `exclude-tests:`.
 
-## It takes too long
+## Ask mutastic doctor
 
-Run only the lines you changed, with `--since`. `mutastic mutants --estimate` says what each set of
-operators would take, and `--shard` splits a run across machines.
+When you don't know where to start, `mutastic doctor` looks at how a project is set up and at what
+its last run said of its tests, and says what to fix, with the command that does it. This is the
+pricing sample after a run held to a threshold above its score:
+
+```sh
+mutastic doctor samples/pricing
+```
+
+<!-- output: troubleshooting/doctor -->
+```text
+ ! Your tests run this code but miss 1 of the 11 changes made to it  weak-tests
+     pricing.blood     1 of   11 missed  ━━━━━━━━━━━━━━━━━━━━━━──
+     fix  mutastic next samples/pricing   the one most worth a test, and the test to write
+
+      From  the run on 2 January, today
+    Doctor   PASS  1 to improve · 10 fine
+```
+
+It only reads files. It builds nothing, runs no test and changes nothing, so it's quick and safe to
+run anywhere. What it can find, by the name each finding ends its first line with:
+
+| Check | What it finds |
+|---|---|
+| `config-unreadable` | `mutastic.yaml` has a mistake, so every run stops |
+| `records-unreadable` | The ignores or proposals in `.mutastic` have a mistake, so every run stops |
+| `no-run` | There's no full run on record, so nothing is known of the tests |
+| `weak-tests` | Tests run the code and don't notice it change: coverage is high and the score isn't |
+| `untested-code` | No test reaches the code at all |
+| `slow-tests` | A few tests take most of the tests' time: see [A few slow tests](#a-few-slow-tests) |
+| `long-run` | A full run takes ten minutes or more: see [A full run that takes too long](#a-full-run-that-takes-too-long) |
+| `baseline-caught` | The baseline lists misses your tests catch now, so losing those tests wouldn't count as new |
+| `proposals-waiting` | An agent proposed an ignore, and a person has to accept or withdraw it |
+| `agent-notes-old` | The notes `mutastic init --agents` wrote are an older version's |
+| `agent-notes-unread` | The notes are in `AGENTS.md`, and `CLAUDE.md` doesn't read it |
+
+The first two are broken, and doctor exits with 1 for them. The rest are to improve: doctor says
+them and exits with 0, so its advice never fails a build. `weak-tests` and `untested-code` show only
+when the last run is below its threshold, as a run that reaches it is as good as you asked for.
+
+A check that doesn't suit a project can be [skipped, with a
+reason](running.md#skipping-a-doctor-check).
+
+### A few slow tests
+
+mutastic tries each mutant against the tests that reach it, so you pay for a slow test again and
+again. `slow-tests` names the tests that take a second or more, and ten times as long as most of the
+others, when together they take half of the tests' time.
+
+Make them faster if you can: look for a sleep, a server started for one test, or a large file read
+each time. If a test has to be slow, leave it out of the runs you wait for, and keep it in the full
+one:
+
+```sh
+mutastic run --since=origin/main --exclude-tests="shop.tests.a statement is whole"
+```
+
+A mutant that only that test catches then shows as missed, so go by the full run.
+
+### A full run that takes too long
+
+`long-run` shows when a full run takes ten minutes or more. On each pull request, run only the
+mutants on changed lines, with `mutastic run --since=origin/main`, and give the full run a schedule:
+
+| A full run takes | When to run it |
+|---|---|
+| Under ten minutes | On each merge to main |
+| Ten minutes to an hour | Every night |
+| Over an hour | Once a week or before a release, split across machines with `--shard` |
+
+Keep the full run somewhere. A run of changed lines can't see that a change to a test stopped it
+catching mutants elsewhere.
+
+`mutastic mutants --estimate` says what each set of operators would take, before you run it.
 
 ## It stops with a message from Blood
 

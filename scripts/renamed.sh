@@ -44,11 +44,12 @@ keep() {
 }
 keep version 0 --version
 keep help 0 --help
-for c in run verify explain ignore next baseline 'gate open' 'gate check' 'gate close' mutants init; do
+for c in run verify explain ignore next baseline 'gate open' 'gate check' 'gate close' mutants init doctor; do
     # shellcheck disable=SC2086 # `gate open` is two words
     keep "help-$c" 0 $c --help
 done
 keep notes 0 init --agents
+keep doctor-no-run 0 doctor
 keep unknown 2 rnu
 keep no-operator 2 run --operators=zebra
 keep mutants 0 mutants --operators=all
@@ -60,6 +61,8 @@ sed '/^ *\/\//d' .blood/plain/mutation.html > "$said/missed.html"
 # A tool of one's own, over the engine alone.
 got=0; "$work/library" . > "$said/library" 2>&1 || got=$?
 [ "$got" = 1 ] && grep -q '^10 caught, 1 missed$' "$said/library" || { cat "$said/library"; echo "renamed: samples/library ended with $got" >&2; exit 1; }
+keep doctor 0 doctor --format=agent
+keep doctor-events 0 doctor --format=jsonl
 keep events 1 run --format=jsonl --threshold=100
 keep agent 0 explain m70d30f81 --format=agent
 keep person 0 explain m70d30f81
@@ -68,6 +71,9 @@ keep verify 1 verify m70d30f81
 keep ignore 0 ignore m70d30f81 --reason='decided elsewhere'
 keep baseline 0 baseline
 printf 'operators:\n  - plain/boundary\nrules:\n  - mutate: pricing.**\n    arid: [plain:output]\n    reason: a try\n' > plain.yaml
+printf 'doctor:\n  - skip: zebra\n' >> plain.yaml
+keep doctor-broken 1 doctor
+sed -i.old '/^doctor:/,$d' plain.yaml && rm plain.yaml.old
 keep configured 0 run --threshold=0
 for file in .plain/ignores.yaml .plain/baseline.yaml .blood/plain/mutation.json .blood/plain/mutation.html .blood/plain/mutation.sarif; do
     [ -s "$file" ] || { echo "renamed: no $file" >&2; exit 1; }

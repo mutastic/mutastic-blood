@@ -29,7 +29,7 @@ Exits 0 when the score reaches the threshold, 1 when it doesn't; with --fail-on-
 | `--exclude-tests=TEST` | A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another. |
 | `--operators=OPERATORS` | Which operators run: defaults, stronger, extended, all, or an operator's id or namespace, split by commas, with - in front to leave one out. |
 | `--report=KIND[:PATH]` | A report a full run writes, in .blood/mutastic unless a path is given: json, html or sarif, several split by commas or given again, or none; json and html unless set. |
-| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set. |
+| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set; doctor takes full, agent and jsonl. |
 | `--each-mutant` | A card for every missed mutant, not one for the mutants of each line. |
 | `--vocabulary=WORDS` | plain says caught and missed; classic says killed and survived. |
 | `--color=WHEN` | Colour: auto, always or never; auto uses it on a terminal that wants it. |
@@ -71,7 +71,7 @@ Exits 0 whatever the mutant's result: it explains, it doesn't judge.
 | `--confirm-catches` | Run each catching test again on its own, to confirm the catch. |
 | `--no-suggestions` | Don't look for a test that catches each missed mutant. |
 | `--exclude-tests=TEST` | A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another. |
-| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set. |
+| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set; doctor takes full, agent and jsonl. |
 | `--vocabulary=WORDS` | plain says caught and missed; classic says killed and survived. |
 | `--color=WHEN` | Colour: auto, always or never; auto uses it on a terminal that wants it. |
 | `--hyperlinks=WHEN` | File locations as links a terminal can open: auto, always or never; auto uses them on a terminal. |
@@ -116,7 +116,7 @@ Exits 0 when nothing missed is left, or only mutants proposed for ignoring; 1 wh
 | `--no-suggestions` | Don't look for a test that catches each missed mutant. |
 | `--exclude-tests=TEST` | A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another. |
 | `--operators=OPERATORS` | Which operators run: defaults, stronger, extended, all, or an operator's id or namespace, split by commas, with - in front to leave one out. |
-| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set. |
+| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set; doctor takes full, agent and jsonl. |
 | `--vocabulary=WORDS` | plain says caught and missed; classic says killed and survived. |
 | `--color=WHEN` | Colour: auto, always or never; auto uses it on a terminal that wants it. |
 | `--hyperlinks=WHEN` | File locations as links a terminal can open: auto, always or never; auto uses them on a terminal. |
@@ -226,6 +226,22 @@ Exits 0 once the notes are printed, written, or found there already.
 | `--write[=FILE]` | Write the notes in DIR's AGENTS.md, or in FILE there, in place of an older version's. |
 | `--edition=NAME` | Which edition answers: blood, here. |
 
+## doctor
+
+Say what's wrong with a project's setup and tests, and what fixes each. Reads mutastic.yaml, what's in .mutastic, a coding agent's notes and the last full run on record. It builds nothing, runs no test and changes nothing. What's broken stops mutastic doing what the project asks; what's to improve works, and could work better: tests that run code and don't check it, code no test reaches, a baseline to prune. Each has a name, and doctor: in mutastic.yaml skips one by it, with a reason.
+
+```sh
+mutastic doctor [DIR]
+```
+
+Exits 0 when nothing is broken, whatever there is to improve; 1 when something is.
+
+| Option | What it does |
+|---|---|
+| `--format=FORMAT` | How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set; doctor takes full, agent and jsonl. |
+| `--color=WHEN` | Colour: auto, always or never; auto uses it on a terminal that wants it. |
+| `--edition=NAME` | Which edition answers: blood, here. |
+
 ## Environment
 
 | Variable | What it does |
@@ -253,6 +269,6 @@ Exits 0 once the notes are printed, written, or found there already.
 | Status | Means |
 |---|---|
 | `0` | The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is done; for next, nothing missed is left but what's proposed for ignoring. |
-| `1` | The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant named is still missed or not covered; for gate check, the task isn't done; for ignore --accept or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline, there's one already, or none to prune. |
+| `1` | The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant named is still missed or not covered; for gate check, the task isn't done; for ignore --accept or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline, there's one already, or none to prune; for doctor, something is broken. |
 | `2` | mutastic couldn't run: an unknown option, a word the command doesn't take, a directory with no package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of the package, shares --from-shards can't put together as one run, --fail-on-new with no baseline, or no task open for gate check. |
 | `3` | The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for run and verify, a test that caught mutants fails on its own, with no mutant in. |

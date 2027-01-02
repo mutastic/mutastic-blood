@@ -424,6 +424,8 @@ pub struct Run {
     /// The tests, each with its file.
     pub tests: Vec<(str, str)>
     pub test_files: Vec<SourceFile>
+    /// What each test takes with no mutant in, in milliseconds: none when none ran here.
+    pub test_times: Vec<(str, u64)> = []
     /// The tests left out, each with why.
     pub left_out: Vec<LeftOut>
     /// Which share of a run it is, when it's one.
@@ -1050,6 +1052,7 @@ pub fn run(asked: Asked) -> Run
     done.workers = count
     done.build = asked.build.clone()
     done.coverage_ms = since(covering_from)
+    done.test_times = recorded.reaches.map { r => (r.name.clone(), times.lookup(r.name) ?? 0) }
     done.setup_ms = since(from_ns)
     say(asked, phase_finished("coverage", done.coverage_ms))
     let flaky = recorded.flaky.len()
