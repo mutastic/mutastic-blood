@@ -98,6 +98,7 @@ priv fn dispatch(line: Line) -> u8
         "next" => next_command(line)?
         "baseline" => baseline_command(line)?
         "init" => init_command(line)?
+        "doctor" => doctor_command(line)?
         "gate open" | "gate check" | "gate close" => gate_command(line)?
         _ => mutants_command(line)?
     }
@@ -407,6 +408,7 @@ priv fn run_command(line: Line) -> u8
     let checking = std.sys.Clock.now()
     let found = if shares is .Some(_) { given_tests } else { suggestions(line, went) }
     if shares is .None && found.len() > 0 { went.checking_ms = std.num.max(1, mutation.since(checking)); went.took_ms += went.checking_ms }
+    if whole { mutation.keep_run_times(folder, now, went)? }
     if line.has("--since") { went.changed = changed_said(p, wanted, line.given("--since") ?? "")? }
     keep_share(line, went, found)?
     let part = line.has("--only") || line.has("--at")
@@ -443,7 +445,7 @@ priv fn run_command(line: Line) -> u8
 }
 
 /// How far the machine's clock is ahead of UTC, as `date` says it: `+0530`.
-priv fn clock_offset() -> i64 needs { std.sys.Process } {
+pub fn clock_offset() -> i64 needs { std.sys.Process } {
     let cmd = std.sys.command("date")
     std.sys.arg(mut cmd, "+%z")
     std.sys.timeout(mut cmd, 5_000_000_000)

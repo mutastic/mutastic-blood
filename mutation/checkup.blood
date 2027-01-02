@@ -1,0 +1,301 @@
+namespace mutation
+
+// What `mutastic doctor` finds, and how it's said: for a person, for an agent and as events. The
+// verdict is a person's last line, as a run's score is, and an agent's first. `mutastic/doctor.blood`
+// looks for it.
+
+/// What doctor looks for, in the order it's said. An id is named in `mutastic.yaml`, scripts and the
+/// docs, so it never changes.
+@derive(Copy, Eq)
+pub enum Check {
+    /// A `mutastic.yaml`, or an ignores or proposals file, that a run refuses.
+    ConfigUnreadable, RecordsUnreadable
+    /// No full run on record.
+    NoRun
+    /// Mutants the tests reach and don't catch, and those no test reaches.
+    WeakTests, UntestedCode
+    /// A few tests that take most of the tests' time, and a full run too long for every change.
+    SlowTests, LongRun
+    /// Misses in the baseline that the last run caught.
+    BaselineCaught
+    /// Proposed ignores, which wait for a person.
+    ProposalsWaiting
+    /// An older mutastic's notes for a coding agent, and notes Claude Code doesn't read.
+    AgentNotesOld, AgentNotesUnread
+}
+
+pub const CHECKS: [Check; 11] = [
+    .ConfigUnreadable, .RecordsUnreadable, .NoRun, .WeakTests, .UntestedCode, .SlowTests, .LongRun
+    .BaselineCaught, .ProposalsWaiting, .AgentNotesOld, .AgentNotesUnread
+]
+
+/// As it's named: `weak-tests`.
+pub fn Check.id(c: Check) -> str {
+    match c {
+        .ConfigUnreadable => "config-unreadable"
+        .RecordsUnreadable => "records-unreadable"
+        .NoRun => "no-run"
+        .WeakTests => "weak-tests"
+        .UntestedCode => "untested-code"
+        .SlowTests => "slow-tests"
+        .LongRun => "long-run"
+        .BaselineCaught => "baseline-caught"
+        .ProposalsWaiting => "proposals-waiting"
+        .AgentNotesOld => "agent-notes-old"
+        .AgentNotesUnread => "agent-notes-unread"
+    }
+}
+
+/// Whether it finds what stops a run doing what the project asks: that alone fails the command, and
+/// can't be skipped.
+pub fn Check.broken(c: Check) -> bool { c is .ConfigUnreadable | .RecordsUnreadable }
+
+/// The ids of the checks a project can skip.
+pub fn skippable() -> Vec<str> {
+    let out: Vec<str> = []
+    for c in CHECKS { if !c.broken() { out.push(c.id()) } }
+    out
+}
+
+/// What fixes a finding.
+pub struct Fix {
+    /// A command to run, whole; empty for an edit, which `why` says.
+    pub command: str = ""
+    /// What it does, or the edit to make.
+    pub why: str = ""
+    /// Whether it's a person's to decide, not an agent's.
+    pub person: bool = false
+}
+
+/// A source file's mutants in the last run, as the score counts them.
+@derive(Eq)
+pub struct FileCounts { pub path: str = "", pub caught: u64 = 0, pub missed: u64 = 0, pub not_covered: u64 = 0 }
+
+pub struct Checked {
+    pub check: Check
+    /// What's found, in a line.
+    pub says: str
+    /// The file it's in, as typed from here, and its line; empty and 0 where there's none.
+    pub file: str = ""
+    pub line: u64 = 0
+    /// More, a line each.
+    pub detail: Vec<str> = []
+    /// The source files it's about, the worst first.
+    pub files: Vec<FileCounts> = []
+    /// The tests it's about, the slowest first, and what every test takes, in milliseconds.
+    pub slow: Vec<(str, u64)> = []
+    pub all_ms: u64 = 0
+    pub fix: Option<Fix> = .None
+    /// A file to read about it, as typed from here, or a page of the docs.
+    pub open: str = ""
+}
+
+/// Each finding, what was left out and why, and the run it went by.
+pub struct Checkup {
+    /// What to fix, what's broken first.
+    pub found: Vec<Checked> = []
+    pub skipped: Vec<SkippedCheck> = []
+    /// The checks with nothing to go by yet.
+    pub waiting: Vec<Check> = []
+    /// When the run it went by started.
+    pub ran_at: Option<std.time.Timestamp> = .None
+    /// The command that looks again.
+    pub again: str = ""
+    /// Now, and how far the clock here is ahead of UTC, in seconds: to say which day the run was.
+    pub now: std.time.Timestamp = std.time.Timestamp { ns: 0 }
+    pub ahead_s: i64 = 0
+}
+
+pub fn Checkup.broken(c: Checkup) -> u64 { c.found.filter({ f => f.check.broken() }).len() }
+pub fn Checkup.to_improve(c: Checkup) -> u64 { c.found.len() - c.broken() }
+pub fn Checkup.fine(c: Checkup) -> u64 { CHECKS.len() - c.found.len() - c.skipped.len() - c.waiting.len() }
+
+/// Files, or tests, shown for a finding; the rest are counted.
+const ROWS: u64 = 3
+/// How wide a row's bar is.
+const ROW_BAR: u64 = 24
+/// The longest name that's padded to, so that one doesn't push every count away.
+const NAME_PAD: u64 = 32
+const CYAN: str = "36"
+const CALENDAR: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+/// What an agent is told before the findings.
+const DOCTOR_RULES: str = "fix what's broken first, one at a time; change tests and setup, never production code; skipping a check, leaving a test out, lowering a threshold or accepting an ignore is for a person to decide"
+
+/// The mutants of a file it's about: those missed, or those no test reaches.
+priv fn Checked.about(c: Checked, f: FileCounts) -> u64 { if c.check is .WeakTests { f.missed } else { f.not_covered } }
+/// Of how many: the mutants the tests reach, or all that count.
+priv fn Checked.out_of(c: Checked, f: FileCounts) -> u64 { f.caught + f.missed + (if c.check is .WeakTests { 0 } else { f.not_covered }) }
+priv fn Checked.fate(c: Checked) -> str { if c.check is .WeakTests { "missed" } else { "not covered" } }
+priv fn Checked.place(c: Checked) -> str { if c.line == 0 { c.file.clone() } else { "${c.file}:${c.line}" } }
+/// The lines of what more there is to say.
+priv fn Checked.details(c: Checked) -> Vec<str> {
+    let out: Vec<str> = []
+    for d in c.detail { for l in d.lines() { out.push(safe(cut(l))) } }
+    out
+}
+
+/// `on 30 December, 2 days ago`, by the days here; with its year when that's most of a year back.
+pub fn day_of(at: std.time.Timestamp, now: std.time.Timestamp, ahead_s: i64) -> str {
+    let day = (at.ns / 1_000_000_000 + ahead_s).div_floor(86_400)
+    let ago = (now.ns / 1_000_000_000 + ahead_s).div_floor(86_400) - day
+    let since = if ago <= 0 { "today" } else if ago == 1 { "yesterday" } else { "$ago days ago" }
+    let parts = std.time.format_rfc3339(std.time.Timestamp { ns: day * 86_400_000_000_000 })[..10].clone().split("-")
+    let month = std.num.parse_u64(parts[1]) ?? 1
+    let date = if parts[2].starts_with("0") { parts[2][1..].clone() } else { parts[2].clone() }
+    "on $date ${CALENDAR[month - 1]}${if ago < 300 { "" } else { " ${parts[0]}" }}, $since"
+}
+
+priv fn Checkup.needs_run(c: Checkup) -> str { if c.waiting.len() == 1 { "1 check needs a run" } else { "${c.waiting.len()} checks need a run" } }
+
+/// Text in lines of at most `width` columns, broken between words.
+pub fn broken_at(text: str, width: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let line = ""
+    for word in text.split(" ") {
+        if line != "" && width_of(line) + 1 + width_of(word) > width { out.push(line); line = "" }
+        if line != "" { line.push(" ") }
+        line.push(word)
+    }
+    out.push(line)
+    out
+}
+
+priv fn to_right(text: str, columns: u64) -> str { "${spaces(columns - std.num.min(columns, width_of(text)))}$text" }
+priv fn to_left(text: str, columns: u64) -> str { "$text${spaces(columns - std.num.min(columns, width_of(text)))}" }
+priv fn row(s: Style, label: str, value: str) -> str { "${s.dim(to_right(label, 10))}  $value" }
+
+/// A bar with `part` of `whole` filled, to the nearest column.
+priv fn filled_to(part: u64, whole: u64) -> u64 { let of = std.num.max(1, whole); std.num.min(ROW_BAR, (2 * ROW_BAR * part + of) / (2 * of)) }
+
+/// The findings, then the rows a run's summary has, in lines of at most `width` columns, but for a
+/// command, which is never broken.
+pub fn Checkup.person(c: Checkup, s: Style, width: u64) -> str {
+    let lines: Vec<str> = []
+    for f in c.found {
+        for l in headline_of(f, s, width) { lines.push(l.clone()) }
+        for l in body_of(f, s, width) { lines.push("     $l") }
+        lines.push("")
+    }
+    for k in c.skipped {
+        lines.push(row(s, "Skipped", k.check))
+        for l in broken_at(safe(cut(k.reason)), width - 12) { lines.push("${spaces(12)}${s.dim(l)}") }
+    }
+    if c.waiting.len() > 0 { lines.push(row(s, "Waiting", c.needs_run())) }
+    if c.ran_at is .Some(at) { lines.push(row(s, "From", "the run ${day_of(at, c.now, c.ahead_s)}")) }
+    let counts: Vec<str> = []
+    if c.broken() > 0 { counts.push(s.red("${c.broken()} broken")) }
+    if c.to_improve() > 0 { counts.push(s.amber("${c.to_improve()} to improve")) }
+    counts.push(s.green("${c.fine()} fine"))
+    lines.push(row(s, "Doctor", "${s.label(if c.broken() == 0 { "PASS" } else { "FAIL" }, c.broken() == 0)} ${std.text.join(counts, s.dim(" · "))}"))
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// ` ! Your tests run this code but miss … weak-tests`: its id on a line of its own where it doesn't fit.
+priv fn headline_of(f: Checked, s: Style, width: u64) -> Vec<str> {
+    let mark = if f.check.broken() { s.red("✗") } else { s.amber("!") }
+    let out: Vec<str> = []
+    for l in broken_at(safe(cut(f.says)), width - 3) { out.push("${if out.len() == 0 { " $mark " } else { "   " }}${s.bold(l)}") }
+    let id = f.check.id()
+    let last = out.len() - 1
+    if width_of(out[last]) + 2 + id.len() <= width { out[last].push("  ${s.dim(id)}") } else { out.push("   ${s.dim(id)}") }
+    out
+}
+
+priv fn body_of(f: Checked, s: Style, width: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if f.file != "" { out.push(s.dim(safe(f.place()))) }
+    for d in f.details() { for l in broken_at(d, width - 5) { out.push(l.clone()) } }
+    for l in file_rows(f, s, width) { out.push(l.clone()) }
+    for l in test_rows(f, s, width) { out.push(l.clone()) }
+    if f.fix is .Some(fix) { for l in fix_rows(fix, s, width) { out.push(l.clone()) } }
+    if f.open != "" { out.push("${s.dim("open")} ${s.paint(CYAN, safe(f.open))}") }
+    out
+}
+
+/// Names padded to the longest, but for one that's too long to.
+priv fn padded(names: Vec<str>) -> Vec<str> {
+    let longest: u64 = 0
+    for n in names { longest = std.num.max(longest, width_of(n)) }
+    names.map { n => to_left(n, std.num.min(longest, NAME_PAD)) }
+}
+
+/// A row, with its bar where there's room for one.
+priv fn with_bar(text: str, bar: str, width: u64) -> str { if 5 + width_of(text) + 2 + ROW_BAR <= width { "$text  $bar" } else { text.clone() } }
+
+/// A row for each of the worst files, its bar how much of it is fine, then how many more there are.
+priv fn file_rows(f: Checked, s: Style, width: u64) -> Vec<str> {
+    let shown = std.num.min(ROWS, f.files.len())
+    let names = padded(f.files.slice(0, shown).map { x => { let parts = x.path.split("/"); safe(cut(parts[parts.len() - 1])) } })
+    let out: Vec<str> = []
+    for i in 0..shown {
+        let (about, of) = (f.about(f.files[i]), f.out_of(f.files[i]))
+        let fine = filled_to(of - about, of)
+        out.push(with_bar("${names[i]}  ${s.bold(to_right("$about", 4))}${s.dim(" of ${to_right("$of", 4)} ${f.fate()}")}", "${s.green(std.text.repeat("━", fine))}${s.red(std.text.repeat("─", ROW_BAR - fine))}", width))
+    }
+    let (rest, more) = (f.files.len() - shown, 0u64)
+    for i in shown..f.files.len() { more += f.about(f.files[i]) }
+    if rest > 0 { out.push(s.dim("and $more more in $rest file${s_of(rest)}")) }
+    out
+}
+
+/// A row for each of the slowest tests, its bar its share of every test's time, then what the rest take.
+priv fn test_rows(f: Checked, s: Style, width: u64) -> Vec<str> {
+    let shown = std.num.min(ROWS, f.slow.len())
+    let names = padded(f.slow.slice(0, shown).map { t => safe(cut(t.0)) })
+    let out: Vec<str> = []
+    for i in 0..shown {
+        let share = filled_to(f.slow[i].1, f.all_ms)
+        out.push(with_bar("${names[i]}  ${s.bold(to_right(lasted(f.slow[i].1), 6))}", "${s.amber(std.text.repeat("━", share))}${s.dim(std.text.repeat("─", ROW_BAR - share))}", width))
+    }
+    let (rest, more) = (f.slow.len() - shown, 0u64)
+    for i in shown..f.slow.len() { more += f.slow[i].1 }
+    if rest > 0 { out.push(s.dim("and ${lasted(more)} in $rest more")) }
+    out
+}
+
+/// `fix  mutastic next   the one most worth a test`: what it does goes under where it doesn't fit.
+priv fn fix_rows(fix: Fix, s: Style, width: u64) -> Vec<str> {
+    let label = "${s.dim("fix")}  "
+    let under = broken_at(fix.why, width - 10)
+    let out: Vec<str> = []
+    if fix.command == "" {
+        for l in under { out.push("${if out.len() == 0 { label } else { spaces(5) }}$l") }
+        return out
+    }
+    let line = "$label${s.paint(CYAN, safe(fix.command))}"
+    if fix.why == "" { return [line] }
+    if 5 + width_of(line) + 3 + width_of(fix.why) <= width { return ["$line   ${s.dim(fix.why)}"] }
+    out.push(line)
+    for l in under { out.push("${spaces(5)}${s.dim(l)}") }
+    out
+}
+
+/// The verdict first, then each finding with its evidence and when it's done, the project's own text
+/// fenced.
+pub fn Checkup.agent(c: Checkup, fence: str) -> str {
+    let out = "${brand.NAME} doctor: ${if c.broken() == 0 { "PASS" } else { "FAIL" }} · ${c.broken()} broken, ${c.to_improve()} to improve, ${c.fine()} fine\n"
+    if c.ran_at is .Some(at) { out.push("from: the run ${day_of(at, c.now, c.ahead_s)}\n") }
+    if c.waiting.len() > 0 { out.push("waiting: ${c.needs_run()} (${std.text.join(c.waiting.map { w => w.id() }, ", ")})\n") }
+    if c.found.len() > 0 { out.push("rules: $DOCTOR_RULES\n") }
+    let said: Vec<str> = []
+    for k in c.skipped { said.push("skipped ${k.check}: ${safe(cut(k.reason))}\n") }
+    for i in 0..c.found.len() { said.push(entry_of(c.found[i], i + 1, c.again)) }
+    if said.len() > 0 { out.push(fenced(std.text.join(said, "\n"), fence)) }
+    out
+}
+
+priv fn entry_of(f: Checked, number: u64, again: str) -> str {
+    let id = f.check.id()
+    let lines: Vec<str> = ["$number. ${if f.check.broken() { "broken" } else { "to improve" }} $id: ${safe(cut(f.says))}"]
+    if f.file != "" { lines.push("at ${safe(cut(f.place()))}") }
+    for d in f.details() { lines.push("evidence: $d") }
+    for x in f.files.slice(0, std.num.min(ROWS, f.files.len())) { lines.push("evidence: ${safe(cut(x.path))}, ${f.about(x)} of ${f.out_of(x)} ${f.fate()}") }
+    for t in f.slow.slice(0, std.num.min(ROWS, f.slow.len())) { lines.push("evidence: ${safe(cut(t.0))}, ${lasted(t.1)}") }
+    if f.fix is .Some(fix) {
+        let how = if fix.command == "" { fix.why.clone() } else if fix.why == "" { "`${fix.command}`" } else { "`${fix.command}` (${fix.why})" }
+        lines.push("${if fix.person { "ask a person to run: " } else { "fix: " }}$how")
+    }
+    if f.open != "" { lines.push("read: ${f.open}") }
+    lines.push("done when: `$again` no longer lists $id")
+    "${std.text.join(lines, "\n   ")}\n"
+}

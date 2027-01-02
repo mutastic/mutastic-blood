@@ -1,0 +1,4 @@
+$ mutastic doctor --format=jsonl
+{"schema":"mutastic.events/v1","edition":"blood","reason":"doctor-finding","check":"weak-tests","level":"improve","message":"Your tests run this code but miss 1 of the 11 changes made to it","files":[{"file":"pricing.blood","caught":10,"missed":1,"notCovered":0}],"command":"mutastic next"}
+{"schema":"mutastic.events/v1","edition":"blood","reason":"doctor-finished","passed":true,"broken":0,"improve":1,"fine":9,"waiting":[],"skipped":[{"check":"untested-code","reason":"the importer goes in March"}],"ranAt":"DATE"}
+exit 0

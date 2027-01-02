@@ -168,6 +168,10 @@ const steps = {
   agent: (at) => at.keep('running/format-agent', 'run samples/pricing --format=agent'),
   concise: (at) => at.keep('running/format-concise', 'run samples/pricing --format=concise'),
   jsonl: (at) => at.keep('running/format-jsonl', 'run samples/pricing --format=jsonl --workers=1'),
+  doctor: (at) => {
+    at.run('run samples/pricing --threshold=95');
+    at.keep('troubleshooting/doctor', 'doctor samples/pricing');
+  },
   errors: (at) => {
     at.keep('errors/unknown-id', 'verify m70d30f18 samples/pricing');
     at.keep('errors/unknown-command', 'verfiy m70d30f81 samples/pricing');
@@ -226,6 +230,7 @@ const steady = (text) =>
     .replaceAll(/\b[0-9a-f]{40}\b|(?<=from )[0-9a-f]{7}\b|(?<=mutastic-data )[0-9a-f]{8}\b/g, 'X')
     .replaceAll(/\b\d+ workers?\b|"workers":\d+/g, 'N workers')
     .replaceAll(/(Start at +).*/g, '$1N')
+    .replaceAll(/(the run on ).*/g, '$1N')
     // The quickest test runs first, so how many it takes follows the machine.
     .replaceAll(/(Test runs +)\d+/g, '$1N')
     .replaceAll(/"testsRun":\d+/g, '"testsRun":N')

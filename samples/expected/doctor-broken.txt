@@ -1,0 +1,8 @@
+$ mutastic doctor
+ ✗ mutastic.yaml doesn't read, so every run stops  config-unreadable
+     mutastic.yaml:2
+     the rule `skip: pricing.Pricing.discount` needs a `reason:` under it
+
+      From  the run on DATE
+    Doctor  [FAIL] 1 broken · 10 fine
+exit 1

@@ -30,5 +30,5 @@ This is the edition for [Blood](https://github.com/anomalyco/blood). It's writte
 - [Operators](operators.md): the 47 kinds of change, and how to add your own.
 - [Skipped mutants](arid.md) and [equivalent ones](equivalence.md): what mutastic leaves out, and why.
 - [Commands](reference/commands.md): each with every option it takes.
-- [Troubleshooting](troubleshooting.md), and [differences from the other
+- [Troubleshooting](troubleshooting.md), with what `mutastic doctor` finds, and [differences from the other
   editions](differences.md).

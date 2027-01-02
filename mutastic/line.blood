@@ -48,7 +48,7 @@ pub fn choices() -> Vec<Choice> {
         Choice { name: "--exclude-tests", takes: .Value, shows: "=TEST", says: "A test to leave out of the run, by its name as a run shows it, or a namespace of tests; several split by commas, or give it again for another" }
         Choice { name: "--operators", takes: .Value, shows: "=OPERATORS", says: "Which operators run: defaults, stronger, extended, all, or an operator's id or namespace, split by commas, with - in front to leave one out" }
         Choice { name: "--report", takes: .Value, shows: "=KIND[:PATH]", says: "A report a full run writes, in ${brand.WORK} unless a path is given: json, html or sarif, several split by commas or given again, or none; json and html unless set" }
-        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set. Also: ${brand.VARIABLES}_FORMAT, ${brand.VARIABLES}_AGENT" }
+        Choice { name: "--format", takes: .Value, shows: "=FORMAT", says: "How the result is shown: full for a person, brief for the cards' heads, concise for a line each, grouped by function, agent for a coding agent, or jsonl for a tool, an event a line; full on a terminal and concise elsewhere unless set; doctor takes full, agent and jsonl. Also: ${brand.VARIABLES}_FORMAT, ${brand.VARIABLES}_AGENT" }
         Choice { name: "--each-mutant", takes: .Nothing, shows: "", says: "A card for every missed mutant, not one for the mutants of each line" }
         Choice { name: "--vocabulary", takes: .Value, shows: "=WORDS", says: "plain says caught and missed; classic says killed and survived. Also: ${brand.VARIABLES}_VOCABULARY" }
         Choice { name: "--color", takes: .Value, shows: "=WHEN", says: "Colour: auto, always or never; auto uses it on a terminal that wants it. Also: NO_COLOR, FORCE_COLOR" }
@@ -159,6 +159,14 @@ pub fn commands() -> Vec<Command> {
             exits: "0 once the notes are printed, written, or found there already."
             examples: ["${brand.COMMAND} init --agents", "${brand.COMMAND} init --agents --write", "${brand.COMMAND} init --agents --write=CLAUDE.md"]
             options: ["--agents", "--write", "--edition"]
+        }
+        Command {
+            name: "doctor", synopsis: "${brand.COMMAND} doctor [DIR]", ids: false
+            says: "Say what's wrong with a project's setup and tests, and what fixes each"
+            detail: "Reads ${brand.CONFIG}, what's in ${brand.DECISIONS}, a coding agent's notes and the last full run on record. It builds nothing, runs no test and changes nothing. What's broken stops ${brand.NAME} doing what the project asks; what's to improve works, and could work better: tests that run code and don't check it, code no test reaches, a baseline to prune. Each has a name, and doctor: in ${brand.CONFIG} skips one by it, with a reason."
+            exits: "0 when nothing is broken, whatever there is to improve; 1 when something is."
+            examples: ["${brand.COMMAND} doctor", "${brand.COMMAND} doctor samples/pricing", "${brand.COMMAND} doctor --format=agent"]
+            options: ["--format", "--color", "--edition"]
         }
     ]
 }

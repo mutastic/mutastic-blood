@@ -94,6 +94,7 @@ dist/mutastic run samples/pricing
 | `mutastic baseline [DIR]` | Record today's misses, so that later ones stand out |
 | `mutastic gate open\|check\|close [DIR]` | Hold a coding agent's task until its changed lines are tested |
 | `mutastic init --agents [DIR]` | Print notes for a coding agent's AGENTS.md, or write them with `--write` |
+| `mutastic doctor [DIR]` | Say what's wrong with a package's setup and tests, and what fixes each |
 | `mutastic mutants [DIR]` | List the mutants without running anything; `--estimate` says what each set of operators would take |
 
 A run makes the most telling kinds of change. `--operators=stronger` and `--operators=all` make
@@ -150,6 +151,9 @@ plugins:
 gate:
   operators:        # a gated task's, in place of the ones above
     - stronger
+doctor:
+  - skip: untested-code  # a check `mutastic doctor` leaves out
+    reason: the importer goes in March
 ```
 
 What `blood` needs when it builds and tests goes after `--`, as in `mutastic run -- --release`, or in

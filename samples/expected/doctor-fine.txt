@@ -1,0 +1,4 @@
+$ mutastic doctor
+      From  the run on DATE
+    Doctor  [PASS] 11 fine
+exit 0

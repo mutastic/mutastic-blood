@@ -1,0 +1,7 @@
+$ mutastic doctor
+ ! There's no full run on record here, so nothing is known of the tests  no-run
+     fix  mutastic run   to see how long it would take first: mutastic mutants --estimate
+
+   Waiting  5 checks need a run
+    Doctor  [PASS] 1 to improve · 5 fine
+exit 0

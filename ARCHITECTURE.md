@@ -51,11 +51,14 @@ There are three packages: `brand`, the name and all that carries it; `mutation`,
 - `mutation/hints.blood`: what to run next, after a run.
 - `mutation/shares.blood`: a run split with `--shard`, and put back with `--from-shards`.
 - `mutation/times.blood`: what the tests take at each mutant, for `mutants --estimate`.
+- `mutation/runtimes.blood`: how long the last full run and its tests took. `checkup.blood`: what
+  `doctor` can find, and how it's said to a person and an agent.
 - `mutation/report.blood`, `page.blood`: `mutation.json` and `mutation.html`.
 - `mutastic/line.blood`, `commands.blood`: the command line, and each command. `help.blood`: what
   `--help` says. `environment.blood`: the variables it reads.
 - `mutation/progress.blood`: what a run says on stderr as it goes, and the live block.
 - `mutation/events.blood`: `--format=jsonl`, an event a line, in the editions' shared schema.
+- `mutastic/doctor.blood`: each of `doctor`'s checks, from files alone.
 - `mutastic/gate.blood`: a coding agent's task, held to the lines it changed.
 - `mutastic/init.blood`: the notes `init --agents` gives, the same words as every edition's.
 - `mutation/config.blood`: `mutastic.yaml`. `callrules.blood`: the rules files it lists. `build.blood`: what

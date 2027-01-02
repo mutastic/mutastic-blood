@@ -417,3 +417,56 @@ pub fn explained(run: Run, r: Result_) -> str {
     o.push("lastRun", last.finish())
     o.finish().encode()
 }
+
+/// A `doctor-finding` for each thing found, then `doctor-finished` with the verdict, each a line.
+pub fn Checkup.events(c: Checkup) -> str {
+    let out = ""
+    for f in c.found {
+        let o = event("doctor-finding")
+        o.push("check", told(f.check.id()))
+        o.push("level", told(if f.check.broken() { "broken" } else { "improve" }))
+        o.push("message", told(f.says))
+        if f.file != "" {
+            let location = std.json.object()
+            location.push("file", told(f.file))
+            if f.line > 0 { location.push("line", count(f.line)) }
+            o.push("location", location.finish())
+        }
+        if f.detail.len() > 0 { o.push("detail", words_of(f.detail)) }
+        if f.files.len() > 0 {
+            o.push("files", array(f.files.map { x => {
+                let counts = std.json.object()
+                counts.push("file", told(x.path))
+                counts.push("caught", count(x.caught))
+                counts.push("missed", count(x.missed))
+                counts.push("notCovered", count(x.not_covered))
+                counts.finish()
+            } }))
+        }
+        if f.slow.len() > 0 {
+            o.push("tests", array(f.slow.map { t => {
+                let each = std.json.object()
+                each.push("test", told(t.0))
+                each.push("durationMs", count(t.1))
+                each.finish()
+            } }))
+        }
+        if f.fix is .Some(fix) && fix.command != "" { o.push("command", told(fix.command)) }
+        out.push("${o.finish().encode()}\n")
+    }
+    let o = event("doctor-finished")
+    o.push("passed", flag(c.broken() == 0))
+    o.push("broken", count(c.broken()))
+    o.push("improve", count(c.to_improve()))
+    o.push("fine", count(c.fine()))
+    o.push("waiting", words_of(c.waiting.map { w => w.id() }))
+    o.push("skipped", array(c.skipped.map { k => {
+        let each = std.json.object()
+        each.push("check", told(k.check))
+        each.push("reason", told(k.reason))
+        each.finish()
+    } }))
+    // To the second, as every edition gives it.
+    if c.ran_at is .Some(at) { o.push("ranAt", told(std.time.format_rfc3339(std.time.Timestamp { ns: at.ns / 1_000_000_000 * 1_000_000_000 }))) }
+    "$out${o.finish().encode()}\n"
+}

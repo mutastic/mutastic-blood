@@ -1,0 +1,24 @@
+$ mutastic run --format=concise --threshold=95
+mutastic 0.1.1 · reading the Blood package…
+building  11 mutants in N copies · N workers
+built     11 mutants in N s · none withdrawn
+coverage  3 tests on blood N in N s · 11 mutants
+ ❯ pricing.blood (11 mutants | 1 missed) N s
+   × Pricing.discount() :13 >= becomes >
+ran       11 mutants in N s · ✓ 10 caught · ✗ 1 missed · ○ 0 not covered · ⏱ 0 timed out
+
+ Missed ────────────────────────────────────────────────────────────
+ ✗ pricing.blood:13 no test checks discount() at total == 100 m70d30f81
+
+ hint: mutastic explain m70d30f81 .   (why no test catches it; then mutastic verify m70d30f81 . once one does)
+
+     Files  0 clean | 1 with misses
+   Mutants  ✓ 10 caught · ✗ 1 missed (11)
+  Worst at  Pricing.discount() 1 ✗
+ Test runs  14 (33 without coverage selection)
+  Start at N
+  Duration N
+     Tests  3 on blood N · N workers
+   Reports  .blood/mutastic/mutation.json · .blood/mutastic/mutation.html
+     Score  90.9%  [FAIL] Below the threshold of 95: 1 missed, 0 not covered.  ▼ 9.1 vs last run (code changed)
+exit 1

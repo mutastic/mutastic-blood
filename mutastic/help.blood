@@ -15,13 +15,14 @@ priv fn start_here() -> str {
         ("${brand.COMMAND} verify ID", "Whether a test catches it now")
         ("${brand.COMMAND} baseline", "Today's misses, so run --fail-on-new fails only on new ones")
         ("${brand.COMMAND} init --agents", "Notes for a coding agent's AGENTS.md; agents read --format=agent")
+        ("${brand.COMMAND} doctor", "What to fix in the setup and the tests, and how")
     ])
 }
 
 priv fn exit_codes() -> str {
     section("Exit codes:", [
         ("0", "The score reaches the threshold, or with --fail-on-new no miss is new; for verify, each mutant named is caught, skipped, or crashed where a crash proves nothing; for gate check, the task is done; for next, nothing missed is left but what's proposed for ignoring")
-        ("1", "The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant named is still missed or not covered; for gate check, the task isn't done; for ignore --accept or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline, there's one already, or none to prune")
+        ("1", "The score is below the threshold, or with --fail-on-new a miss is new; for verify, a mutant named is still missed or not covered; for gate check, the task isn't done; for ignore --accept or --remove, the mutant isn't proposed or ignored; for next, something is queued; for baseline, there's one already, or none to prune; for doctor, something is broken")
         ("2", "${brand.NAME} couldn't run: an unknown option, a word the command doesn't take, a directory with no package.blood, a workspace's root, a package that doesn't compile, an id that isn't a mutant of the package, shares --from-shards can't put together as one run, --fail-on-new with no baseline, or no task open for gate check")
         ("3", "The tests fail without any mutant: a test fails with no mutant in, so the run stops; or, for run and verify, a test that caught mutants fails on its own, with no mutant in")
     ])
